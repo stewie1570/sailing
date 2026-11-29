@@ -38,21 +38,22 @@ const fragmentShader = /* glsl */ `
   void main() {
     vec3 albedo = texture2D(uColorMap, vUv).rgb;
 
-    // Break up the 23 m/px painted texture near the camera with tiling noise at two scales.
+    // Quiet, wide mottling. The cover is already a soft meadow; a fine grain
+    // here is what read as pixels beside the boat.
     float dist = distance(cameraPosition, vWorldPos);
-    float detailFade = 1.0 - smoothstep(600.0, 3000.0, dist);
-    float d1 = texture2D(uDetailMap, vWorldPos.xz / 55.0).r;
-    float detail = mix(1.0, 0.72 + 0.56 * d1, detailFade * 0.8);
+    float detailFade = 1.0 - smoothstep(800.0, 2800.0, dist);
+    float d1 = texture2D(uDetailMap, vWorldPos.xz / 90.0).r;
+    float detail = mix(1.0, 0.92 + 0.16 * d1, detailFade * 0.7);
     if (uFineDetail > 0.5) {
-      float d2 = texture2D(uDetailMap, vWorldPos.xz / 9.0).r;
-      detail *= mix(1.0, 0.85 + 0.3 * d2, (1.0 - smoothstep(80.0, 500.0, dist)) * 0.8);
+      float d2 = texture2D(uDetailMap, vWorldPos.xz / 32.0).r;
+      detail *= mix(1.0, 0.96 + 0.08 * d2, (1.0 - smoothstep(70.0, 380.0, dist)) * 0.55);
     }
     albedo *= detail;
 
     // Steep slopes read as rock; the lakebed is already coloured in the texture.
     vec3 n = normalize(vNormal);
     float slope = 1.0 - n.y;
-    vec3 rock = vec3(0.30, 0.28, 0.25) * (0.7 + 0.6 * d1);
+    vec3 rock = vec3(0.30, 0.28, 0.25) * (0.86 + 0.28 * d1);
     albedo = mix(albedo, rock, smoothstep(0.28, 0.5, slope) * step(0.0, vWorldPos.y));
 
     float ndl = max(dot(n, uSunDir), 0.0);

@@ -15,7 +15,7 @@ export interface MapDataJson {
 export type TreeInstance = [x: number, z: number, scale: number]
 
 export interface MapTextures {
-  /** Painted colour of the land / lakebed, sRGB. */
+  /** Soft meadow cover for the land, with the painted lakebed, sRGB. */
   color: THREE.Texture
   /** 8-bit depth below the water surface, see mapdata.waterDepth for the encoding. Linear. */
   waterDepth: THREE.Texture
@@ -149,7 +149,7 @@ export function loadMapData(anisotropy = 2): Promise<MapData> {
       fetchJson<MapDataJson>(`${BASE}/mapdata.json`),
       fetchJson<TreeInstance[]>(`${BASE}/trees.json`),
       decodePixels(`${BASE}/heightmap.png`),
-      loadTexture(`${BASE}/landcolor.jpg`, true, anisotropy),
+      loadTexture(`${BASE}/terraincolor.jpg`, true, anisotropy),
       loadTexture(`${BASE}/waterdepth.png`, false, 1),
       loadTexture(`${BASE}/detail.png`, false, anisotropy),
       loadTexture(`${BASE}/waternormal.png`, false, anisotropy),
