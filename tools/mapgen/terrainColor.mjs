@@ -1,8 +1,8 @@
-// Soft meadow cover for the 3D terrain.
+// Soft meadow cover for the 3D terrain, with shrub-sized green clumps.
 // landcolor.jpg stays the nav chart. Beside the boat that chart is only about
 // 8 m per pixel, so tree crowns and roads become hard blocks. This file blurs
-// the land, squeezes its brightness, and paints it as a low-contrast green.
-// The lakebed is copied through unchanged.
+// the land, squeezes its brightness, and paints deeper and lighter green masses
+// where bushes sit. Smaller shrubs are drawn in the terrain shader.
 
 import sharp from 'sharp'
 import { resolve } from 'node:path'
@@ -44,11 +44,21 @@ export async function writeTerrainColor(dir) {
     let [r, g, b] = meadow(rgb[i * 3], rgb[i * 3 + 1], rgb[i * 3 + 2])
     const x = i % W
     const y = (i - x) / W
-    // Broad soft patches, hundreds of metres across, so the fill is not one flat colour.
-    const lift = (fbm(x / 52, y / 52) - 0.5) * 34
-    r += lift * 0.62
-    g += lift
-    b += lift * 0.38
+    // Shrub masses a few dozen metres across: deeper green clumps and lighter
+    // leaf clumps. Soft enough that an 8 m texel does not become a hard block.
+    const mass = fbm(x / 6.5, y / 6.5)
+    const thick = fbm(x / 14, y / 14)
+    const t = Math.max(-1, Math.min(1, (mass - 0.5) * 2.4 + (thick - 0.5) * 1.2))
+    const amt = Math.abs(t) * 0.5
+    if (t < 0) {
+      r = r * (1 - amt) + 46 * amt
+      g = g * (1 - amt) + 98 * amt
+      b = b * (1 - amt) + 40 * amt
+    } else {
+      r = r * (1 - amt) + 128 * amt
+      g = g * (1 - amt) + 174 * amt
+      b = b * (1 - amt) + 68 * amt
+    }
     const d = dist[i]
     // Ease into the sandy shallows so the mask edge is not a hard green cut.
     if (d < SHORE_PX) {
