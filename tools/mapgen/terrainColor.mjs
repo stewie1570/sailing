@@ -1,10 +1,12 @@
 // Soft meadow cover for the 3D terrain, with shrub-sized green clumps.
 // landcolor.jpg stays the nav chart. Beside the boat that chart is only about
 // 8 m per pixel, so tree crowns and roads become hard blocks. This file blurs
-// the land, squeezes its brightness, and paints deeper and lighter green masses
-// where bushes sit. Smaller shrubs are drawn in the terrain shader.
+// the land and paints the same darker and lighter green thickets the shader
+// used to draw per pixel. The clumps live in this 1024×768 map so the tablet
+// does not spend fill rate on them.
 
 import sharp from 'sharp'
+import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
 const BLUR_RADIUS = 9
@@ -34,6 +36,10 @@ export async function writeTerrainColor(dir) {
   }
   for (let pass = 0; pass < BLUR_PASSES; pass++) rgb = boxBlur(rgb, land, W, H, BLUR_RADIUS)
 
+  const map = JSON.parse(readFileSync(resolve(dir, 'mapdata.json'), 'utf8'))
+  const mpp = map.metersPerPixel
+  const hMin = map.height.min
+  const hSpan = map.height.max - hMin
   const dist = distToWater(land, W, H)
   const out = Buffer.from(src)
   let lumaSum = 0
@@ -44,21 +50,10 @@ export async function writeTerrainColor(dir) {
     let [r, g, b] = meadow(rgb[i * 3], rgb[i * 3 + 1], rgb[i * 3 + 2])
     const x = i % W
     const y = (i - x) / W
-    // Shrub masses a few dozen metres across: deeper green clumps and lighter
-    // leaf clumps. Soft enough that an 8 m texel does not become a hard block.
-    const mass = fbm(x / 6.5, y / 6.5)
-    const thick = fbm(x / 14, y / 14)
-    const t = Math.max(-1, Math.min(1, (mass - 0.5) * 2.4 + (thick - 0.5) * 1.2))
-    const amt = Math.abs(t) * 0.5
-    if (t < 0) {
-      r = r * (1 - amt) + 46 * amt
-      g = g * (1 - amt) + 98 * amt
-      b = b * (1 - amt) + 40 * amt
-    } else {
-      r = r * (1 - amt) + 128 * amt
-      g = g * (1 - amt) + 174 * amt
-      b = b * (1 - amt) + 68 * amt
-    }
+    const hv = (height[i * hc] << 8) | height[i * hc + 1]
+    const metres = hMin + (hv / 65535) * hSpan
+    const inland = smoothstep(0.3, 2.0, metres)
+    ;[r, g, b] = shrubs(r, g, b, (x - W / 2) * mpp, (y - H / 2) * mpp, inland)
     const d = dist[i]
     // Ease into the sandy shallows so the mask edge is not a hard green cut.
     if (d < SHORE_PX) {
@@ -81,7 +76,7 @@ export async function writeTerrainColor(dir) {
   console.log(`terrain color: land luma ${mean.toFixed(1)} ± ${Math.sqrt(Math.max(0, variance)).toFixed(1)} over ${landCount} px`)
 
   await sharp(out, { raw: { width: W, height: H, channels: 3 } })
-    .jpeg({ quality: 90, chromaSubsampling: '4:2:0' })
+    .jpeg({ quality: 92, chromaSubsampling: '4:4:4' })
     .toFile(resolve(dir, 'terraincolor.jpg'))
 }
 
@@ -103,30 +98,83 @@ function clamp8(v) {
   return v < 0 ? 0 : v > 255 ? 255 : Math.round(v)
 }
 
-function fade(t) {
+function smoothstep(e0, e1, x) {
+  const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)))
   return t * t * (3 - 2 * t)
 }
 
-function hash2(x, y) {
-  let n = Math.imul(x, 374761393) + Math.imul(y, 668265263)
-  n = Math.imul(n ^ (n >>> 13), 1274126177)
-  return ((n ^ (n >>> 16)) >>> 0) / 4294967296
+function fract(v) {
+  return v - Math.floor(v)
 }
 
-function valueNoise(x, y) {
+/** Same hash the terrain shader used, so the baked clumps match that picture. */
+function hash21(px, py) {
+  let qx = fract(px * 0.1031)
+  let qy = fract(py * 0.1031)
+  let qz = fract(px * 0.1031)
+  const dot = qx * (qy + 33.33) + qy * (qz + 33.33) + qz * (qx + 33.33)
+  qx += dot
+  qy += dot
+  qz += dot
+  return fract((qx + qy) * qz)
+}
+
+function vnoise(x, y) {
   const x0 = Math.floor(x)
   const y0 = Math.floor(y)
-  const sx = fade(x - x0)
-  const sy = fade(y - y0)
-  const a = hash2(x0, y0)
-  const b = hash2(x0 + 1, y0)
-  const c = hash2(x0, y0 + 1)
-  const d = hash2(x0 + 1, y0 + 1)
-  return a * (1 - sx) * (1 - sy) + b * sx * (1 - sy) + c * (1 - sx) * sy + d * sx * sy
+  const fx = fract(x)
+  const fy = fract(y)
+  const sx = fx * fx * (3 - 2 * fx)
+  const sy = fy * fy * (3 - 2 * fy)
+  const a = hash21(x0, y0)
+  const b = hash21(x0 + 1, y0)
+  const c = hash21(x0, y0 + 1)
+  const d = hash21(x0 + 1, y0 + 1)
+  return (a * (1 - sx) + b * sx) * (1 - sy) + (c * (1 - sx) + d * sx) * sy
 }
 
-function fbm(x, y) {
-  return valueNoise(x, y) * 0.62 + valueNoise(x * 2.07, y * 2.07) * 0.28 + valueNoise(x * 4.13, y * 4.13) * 0.1
+function shaderFbm(x, y) {
+  return vnoise(x, y) * 0.55 + vnoise(x * 2.05, y * 2.05) * 0.3 + vnoise(x * 4.1, y * 4.1) * 0.15
+}
+
+function toLinear(c) {
+  const s = c / 255
+  return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
+}
+
+function fromLinear(c) {
+  const s = c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055
+  return clamp8(s * 255)
+}
+
+/**
+ * The thicket mix that used to run in the fragment shader. Linear multipliers,
+ * same thresholds, so the hills keep that green without the per-pixel cost.
+ */
+function shrubs(r, g, b, wx, wz, inland) {
+  const masses = shaderFbm(wx / 42, wz / 42)
+  const bushes = shaderFbm(wx / 15 + 8, wz / 15 + 8)
+  const thicket = smoothstep(0.44, 0.6, masses)
+  const crown = smoothstep(0.56, 0.74, masses)
+  const bush = smoothstep(0.46, 0.64, bushes)
+  const deep = [0.36, 0.55, 0.3]
+  const sun = [0.78, 1.16, 0.52]
+  let lr = toLinear(r)
+  let lg = toLinear(g)
+  let lb = toLinear(b)
+  const apply = (k, tint) => {
+    lr = lr * (1 - k) + lr * tint[0] * k
+    lg = lg * (1 - k) + lg * tint[1] * k
+    lb = lb * (1 - k) + lb * tint[2] * k
+  }
+  apply(thicket * 0.9 * inland, deep)
+  apply(crown * (1 - thicket) * 0.65 * inland, sun)
+  apply(bush * thicket * 0.55 * inland, [
+    deep[0] * 0.45 + sun[0] * 0.55,
+    deep[1] * 0.45 + sun[1] * 0.55,
+    deep[2] * 0.45 + sun[2] * 0.55,
+  ])
+  return [fromLinear(lr), fromLinear(lg), fromLinear(lb)]
 }
 
 /** Separable box blur that skips water, so the lakebed does not tint the shore. */

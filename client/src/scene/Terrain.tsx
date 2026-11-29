@@ -35,60 +35,25 @@ const fragmentShader = /* glsl */ `
   varying vec3 vWorldPos;
   #include <fog_pars_fragment>
 
-  float hash21(vec2 p) {
-    vec3 q = fract(vec3(p.xyx) * 0.1031);
-    q += dot(q, q.yzx + 33.33);
-    return fract((q.x + q.y) * q.z);
-  }
-
-  float vnoise(vec2 p) {
-    vec2 i = floor(p);
-    vec2 f = fract(p);
-    f = f * f * (3.0 - 2.0 * f);
-    float a = hash21(i);
-    float b = hash21(i + vec2(1.0, 0.0));
-    float c = hash21(i + vec2(0.0, 1.0));
-    float d = hash21(i + vec2(1.0, 1.0));
-    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
-  }
-
-  float fbm(vec2 p) {
-    return vnoise(p) * 0.55 + vnoise(p * 2.05) * 0.3 + vnoise(p * 4.1) * 0.15;
-  }
-
   void main() {
     vec3 albedo = texture2D(uColorMap, vUv).rgb;
 
+    // One detail tap, same as before the shrub pass. The green clumps are in
+    // the colour map, so the hills do not pay for per-pixel noise.
     float dist = distance(cameraPosition, vWorldPos);
-    vec2 ground = vWorldPos.xz;
-    // Procedural, so the clumps are not averaged away by the detail-map mips
-    // when the shore is a few hundred metres off.
-    float masses = fbm(ground / 42.0);
-    float bushes = fbm(ground / 15.0 + 8.0);
-    float inland = smoothstep(0.3, 2.0, vWorldPos.y);
-    float thicket = smoothstep(0.44, 0.60, masses);
-    float crown = smoothstep(0.56, 0.74, masses);
-    float bush = smoothstep(0.46, 0.64, bushes);
-    vec3 deep = vec3(0.36, 0.55, 0.30);
-    vec3 sunlit = vec3(0.78, 1.16, 0.52);
-    albedo = mix(albedo, albedo * deep, thicket * 0.9 * inland);
-    albedo = mix(albedo, albedo * sunlit, crown * (1.0 - thicket) * 0.65 * inland);
-    albedo = mix(albedo, albedo * mix(deep, sunlit, 0.55), bush * thicket * 0.55 * inland);
-
-    // Finer shrubs beside the boat. They drop out before they speckle the far hills.
-    float close = 1.0 - smoothstep(80.0, 640.0, dist);
-    if (close > 0.02) {
-      float sprigs = fbm(ground / 7.5 + 21.0);
-      float clump = smoothstep(0.52, 0.7, sprigs);
-      float gain = 0.5 + 0.5 * step(0.5, uFineDetail);
-      float grain = texture2D(uDetailMap, ground / 24.0).r;
-      albedo = mix(albedo, albedo * vec3(0.44, 0.66, 0.36) * (0.9 + 0.2 * grain), clump * inland * close * gain);
+    float detailFade = 1.0 - smoothstep(600.0, 3000.0, dist);
+    float d1 = texture2D(uDetailMap, vWorldPos.xz / 55.0).r;
+    float detail = mix(1.0, 0.72 + 0.56 * d1, detailFade * 0.8);
+    if (uFineDetail > 0.5) {
+      float d2 = texture2D(uDetailMap, vWorldPos.xz / 9.0).r;
+      detail *= mix(1.0, 0.85 + 0.3 * d2, (1.0 - smoothstep(80.0, 500.0, dist)) * 0.8);
     }
+    albedo *= detail;
 
     // Steep slopes read as rock; the lakebed is already coloured in the texture.
     vec3 n = normalize(vNormal);
     float slope = 1.0 - n.y;
-    vec3 rock = vec3(0.30, 0.28, 0.25) * (0.86 + 0.28 * masses);
+    vec3 rock = vec3(0.30, 0.28, 0.25) * (0.7 + 0.6 * d1);
     albedo = mix(albedo, rock, smoothstep(0.28, 0.5, slope) * step(0.0, vWorldPos.y));
 
     float ndl = max(dot(n, uSunDir), 0.0);
