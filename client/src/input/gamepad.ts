@@ -117,9 +117,10 @@ export function rateStep(value: number, input: number, rate: number, dt: number,
 /**
  * Ease a partial stick command. 1 would leave it linear. Full travel stays
  * at 1, so a hard push and a button held all the way still swing the wheel
- * at the full rate. The middle is where a fine helm correction lives.
+ * at the full rate. The middle is where a fine helm correction lives, and
+ * the curve is steep enough that a small stick movement is not a hard turn.
  */
-export const STEER_CURVE = 1.5
+export const STEER_CURVE = 1.8
 
 export function steerResponse(input: number) {
   const mag = Math.min(1, Math.abs(input))

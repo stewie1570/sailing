@@ -350,7 +350,7 @@ const dragName = {
 
 const RATE = {
   throttle: 0.9,
-  rudder: 1.1,
+  rudder: 0.88,
   sheet: 0.45,
   furler: 0.45,
   zoom: 0.85,
@@ -451,8 +451,9 @@ function apply(pads: readonly PadSample[], dt: number) {
   }
 
   // The rudder is shared, so the wheel still steers after the mode button.
-  // A partial stick is eased, so a nudge is a small helm change. A full
-  // push, and a button held down, still turn the wheel at RATE.rudder.
+  // A partial stick is eased (STEER_CURVE), and the wheel rate sits under the
+  // other levers, so a nudge is a small helm change. A full push, and a
+  // button held down, still turn the wheel at RATE.rudder.
   patch.rudder = lever(helm.rudder, 'rudderStbd', 'rudderPort', RATE.rudder, 'rudder', -1, 1, null, steerResponse)
   if (mode === 'engine') {
     const portPosition = active ? activeLever('portAhead', 'portAstern', pads) : null
