@@ -1816,6 +1816,15 @@ html:-webkit-full-screen {
     width: min(340px, calc(100vw - 184px - env(safe-area-inset-left) - env(safe-area-inset-right)));
   }
 
+  /* Ferry pods own the right edge. Shift the chart left and stop short of them. */
+  .app:has(.throttles.mode-pods) .hud.navmap,
+  .app:has(.throttles.mode-pods) .hud.navmap.wide {
+    left: max(8px, env(safe-area-inset-left));
+    right: auto;
+    margin: 0;
+    width: calc(100vw - max(8px, env(safe-area-inset-left)) - env(safe-area-inset-right) - 164px);
+  }
+
   /* The bar is the control. A taller box left a band above it that steered. */
   .wheel-slider { height: 28px; }
   .wheel-track {
