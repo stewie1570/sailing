@@ -653,13 +653,34 @@ html:-webkit-full-screen {
   font-variant-numeric: tabular-nums;
   color: rgba(232, 238, 244, 0.8);
 }
-.navmap canvas {
-  display: block;
+.navmap-scroll {
   width: 100%;
   /* 7% shorter so the north mark, wind, and scale clear the rudder slider. */
   height: calc(168px * 0.93);
+  overflow: auto;
+  overscroll-behavior: contain;
   border-radius: 6px;
   background: #16324a;
+  touch-action: none;
+  cursor: grab;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(244, 247, 251, 0.55) rgba(8, 16, 28, 0.35);
+}
+.navmap-scroll.panning { cursor: grabbing; }
+.navmap-scroll::-webkit-scrollbar { width: 8px; height: 8px; }
+.navmap-scroll::-webkit-scrollbar-thumb {
+  background: rgba(244, 247, 251, 0.55);
+  border-radius: 8px;
+}
+.navmap-scroll::-webkit-scrollbar-track { background: rgba(8, 16, 28, 0.28); }
+.navmap-sheet { position: relative; }
+.navmap-scroll canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: block;
+  background: #16324a;
+  cursor: inherit;
 }
 .navmap-zoom {
   display: flex;
@@ -820,7 +841,7 @@ html:-webkit-full-screen {
     padding: 8px;
   }
   .navmap { width: 148px; }
-  .navmap canvas { height: calc(112px * 0.93); }
+  .navmap-scroll { height: calc(112px * 0.93); }
   .helm-tabs { margin-bottom: 4px; gap: 3px; }
   .helm-tablist { gap: 3px; }
   .helm-tabs button {
@@ -870,7 +891,7 @@ html:-webkit-full-screen {
   .throttles.mode-sailing {
     width: min(420px, calc(100vw - 184px - env(safe-area-inset-left) - env(safe-area-inset-right)));
   }
-  .navmap canvas { height: calc(96px * 0.93); }
+  .navmap-scroll { height: calc(96px * 0.93); }
   .tick { font-size: 8px; letter-spacing: 0; }
   .sail-panel {
     display: grid;
@@ -1006,7 +1027,7 @@ html:-webkit-full-screen {
   flex-direction: column;
   z-index: 8;
 }
-.navmap.wide canvas {
+.navmap.wide .navmap-scroll {
   flex: 1 1 auto;
   width: 100%;
   height: auto;
@@ -1582,14 +1603,11 @@ html:-webkit-full-screen {
 
 /*
  * Phones only — the same cutoff as PHONE_HELM in WheelSlider.tsx.
- * A tablet (short side 744+) and a desktop do not match, so their panel,
- * chart, and rudder stay put. On a phone the engine levers move to the
- * side edges. Landscape levers run nearly the full height. Portrait levers
- * are half the screen and sit on the bottom, with the chart between them.
- * The rudder takes the gap
- * between them. Portrait keeps the chart behind those controls, with its
- * scale buttons in a row along the bottom. Landscape lifts only the chart
- * above the helm; that scale row stays on the bottom edge.
+ * A tablet (short side 744+) and a desktop do not match, so their panel
+ * and rudder stay put. On a phone the engine levers move to the side
+ * edges. The chart fills the gap between them, from under the top readouts
+ * down to the rudder. The rudder sits just above the scale buttons.
+ * Landscape sailing keeps the chart beside the sail panel.
  */
 @media (max-width: 500px), (max-height: 500px) and (max-width: 950px) {
   :root {
@@ -1598,6 +1616,8 @@ html:-webkit-full-screen {
     --m-dock: 48px;
     --m-bar: min(300px, calc(100vw - env(safe-area-inset-left) - env(safe-area-inset-right) - 2 * (var(--m-lever) + var(--m-gap))));
     --m-zoom: 40px;
+    /* Readout, track, and a gap, so the chart ends above the rudder. */
+    --m-rudder: 64px;
   }
 
   .throttles.mode-engine {
@@ -1682,7 +1702,7 @@ html:-webkit-full-screen {
     left: auto;
   }
   .throttles.mode-sailing {
-    bottom: calc(max(8px, env(safe-area-inset-bottom)) + var(--m-dock) + 6px);
+    bottom: calc(max(6px, env(safe-area-inset-bottom)) + var(--m-zoom) + var(--m-rudder));
   }
 
   .hud.navmap,
@@ -1693,9 +1713,11 @@ html:-webkit-full-screen {
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
     pointer-events: none;
+    display: flex;
+    flex-direction: column;
     left: 0;
     right: 0;
-    width: min(260px, calc(100vw - env(safe-area-inset-left) - env(safe-area-inset-right) - 2 * (var(--m-lever) + var(--m-gap))));
+    width: calc(100vw - env(safe-area-inset-left) - env(safe-area-inset-right) - 2 * (var(--m-lever) + var(--m-gap)));
     max-width: none;
     min-width: 0;
     height: auto;
@@ -1703,24 +1725,21 @@ html:-webkit-full-screen {
     max-height: none;
     margin-left: auto;
     margin-right: auto;
-    bottom: calc(max(6px, env(safe-area-inset-bottom)) + var(--m-zoom) + 8px);
+    padding: 4px 4px 2px;
+    top: calc(max(8px, env(safe-area-inset-top)) + 96px);
+    bottom: calc(max(6px, env(safe-area-inset-bottom)) + var(--m-zoom) + var(--m-rudder));
   }
   .hud.navmap.wide {
     top: calc(max(8px, env(safe-area-inset-top)) + 72px);
-    width: min(380px, calc(100vw - env(safe-area-inset-left) - env(safe-area-inset-right) - 2 * (var(--m-lever) + var(--m-gap))));
-    display: flex;
-    flex-direction: column;
+    width: calc(100vw - env(safe-area-inset-left) - env(safe-area-inset-right) - 2 * (var(--m-lever) + 6px));
   }
   .hud.navmap .navmap-head,
-  .hud.navmap canvas {
+  .hud.navmap .navmap-scroll {
     position: relative;
     z-index: 3;
     pointer-events: auto;
   }
-  .hud.navmap canvas {
-    height: clamp(64px, 16dvh, 112px);
-  }
-  .hud.navmap.wide canvas {
+  .hud.navmap .navmap-scroll {
     flex: 1 1 auto;
     height: auto;
     min-height: 0;
@@ -1754,6 +1773,7 @@ html:-webkit-full-screen {
   }
   /* The scale row stays. The chart itself is gone until a scale is chosen again. */
   .hud.navmap.off {
+    top: auto;
     width: 0;
     height: 0;
     min-height: 0;
@@ -1766,7 +1786,7 @@ html:-webkit-full-screen {
     pointer-events: none;
   }
   .hud.navmap.off .navmap-head,
-  .hud.navmap.off canvas,
+  .hud.navmap.off .navmap-scroll,
   .hud.navmap.off .navmap-tip {
     display: none;
   }
@@ -1778,32 +1798,41 @@ html:-webkit-full-screen {
     position: fixed;
     left: 50%;
     right: auto;
-    bottom: calc(max(6px, env(safe-area-inset-bottom)) + var(--m-zoom) + 12px);
+    bottom: calc(max(6px, env(safe-area-inset-bottom)) + var(--m-zoom) + var(--m-rudder) + 8px);
     width: min(280px, calc(100vw - 48px));
     transform: translateX(-50%);
   }
 
   body[data-helm='sailing'] .hud.navmap,
   body[data-helm='sailing'] .hud.navmap.wide {
-    left: max(10px, env(safe-area-inset-left));
+    left: max(8px, env(safe-area-inset-left));
     right: auto;
-    top: auto;
     margin: 0;
-    width: min(210px, calc(100vw - 196px - env(safe-area-inset-left) - env(safe-area-inset-right)));
-    bottom: calc(max(6px, env(safe-area-inset-bottom)) + var(--m-dock) + 6px);
+    width: min(280px, calc(100vw - 200px - env(safe-area-inset-left) - env(safe-area-inset-right)));
+    top: calc(max(8px, env(safe-area-inset-top)) + 56px);
+    bottom: calc(max(6px, env(safe-area-inset-bottom)) + var(--m-zoom) + var(--m-rudder));
   }
   body[data-helm='sailing'] .hud.navmap.wide {
-    width: min(46vw, calc(100vw - 196px - env(safe-area-inset-left) - env(safe-area-inset-right)));
-  }
-  body[data-helm='sailing'] .hud.navmap.wide canvas {
-    flex: none;
-    height: min(30dvh, 168px);
+    width: min(340px, calc(100vw - 184px - env(safe-area-inset-left) - env(safe-area-inset-right)));
   }
 
+  /* Ferry pods own the right edge. Shift the chart left and stop short of them. */
+  .app:has(.throttles.mode-pods) .hud.navmap,
+  .app:has(.throttles.mode-pods) .hud.navmap.wide {
+    left: max(8px, env(safe-area-inset-left));
+    right: auto;
+    margin: 0;
+    width: calc(100vw - max(8px, env(safe-area-inset-left)) - env(safe-area-inset-right) - 164px);
+  }
+
+  /* The bar is the control. A taller box left a band above it that steered. */
+  .wheel-slider { height: 28px; }
   .wheel-track {
+    top: 4px;
     height: 20px;
     background: rgba(232, 238, 244, 0.24);
   }
+  .wheel-readout { top: -16px; }
 
   /* One line beside the speed, in the open sky between the menu and the readout. */
   .hud-room {
@@ -1916,6 +1945,7 @@ html:-webkit-full-screen {
     width: min(236px, calc(100vw - 156px));
     transform: translateX(-50%);
   }
+  .hud.navmap,
   .hud.navmap.wide {
     top: calc(max(8px, env(safe-area-inset-top)) + 108px);
   }
@@ -1941,10 +1971,13 @@ html:-webkit-full-screen {
   .app:has(.hud-room):has(.challenge-banner) .throttles.mode-engine .helm-tabs {
     top: calc(max(8px, env(safe-area-inset-top)) + 104px);
   }
+  .app:has(.challenge-banner) .hud.navmap,
   .app:has(.challenge-banner) .hud.navmap.wide,
+  .app:has(.hud-room) .hud.navmap,
   .app:has(.hud-room) .hud.navmap.wide {
     top: calc(max(8px, env(safe-area-inset-top)) + 128px);
   }
+  .app:has(.hud-room):has(.challenge-banner) .hud.navmap,
   .app:has(.hud-room):has(.challenge-banner) .hud.navmap.wide {
     top: calc(max(8px, env(safe-area-inset-top)) + 148px);
   }
@@ -1954,21 +1987,6 @@ html:-webkit-full-screen {
     top: auto;
     bottom: calc(max(6px, env(safe-area-inset-bottom)) + var(--m-dock));
     height: 50dvh;
-  }
-
-  /*
-   * The bar is the control. The 44px box left a band above that bar which
-   * steered, while the STRAIGHT label just above it fell through to the camera.
-   */
-  .wheel-slider {
-    height: 28px;
-  }
-  .wheel-track {
-    top: 4px;
-    height: 20px;
-  }
-  .wheel-readout {
-    top: -16px;
   }
 }
 
@@ -2036,34 +2054,27 @@ html:-webkit-full-screen {
     top: calc(max(2px, env(safe-area-inset-top)) + 46px);
   }
 
-  /*
-   * The helm sits near the middle of this short frame. Lift only the chart
-   * above it. The scale row stays on the bottom edge, where the shared phone
-   * rule pinned it, and still toggles the chart.
-   */
+  /* The rudder is on the bottom edge. The chart fills down to it. */
   .hud.navmap,
-  .hud.navmap.wide,
+  .hud.navmap.wide {
+    top: calc(max(2px, env(safe-area-inset-top)) + 36px);
+    bottom: calc(max(6px, env(safe-area-inset-bottom)) + var(--m-zoom) + var(--m-rudder));
+    height: auto;
+  }
+  .app:has(.hud-room) .hud.navmap,
+  .app:has(.hud-room) .hud.navmap.wide,
+  .app:has(.challenge-banner) .hud.navmap,
+  .app:has(.challenge-banner) .hud.navmap.wide {
+    top: calc(max(2px, env(safe-area-inset-top)) + 48px);
+  }
+  /* Sail controls take the lower right. The chart keeps the left side, still tall. */
   body[data-helm='sailing'] .hud.navmap,
   body[data-helm='sailing'] .hud.navmap.wide {
-    top: auto;
-    bottom: calc(50% + 16px);
-  }
-  .hud.navmap.wide,
-  body[data-helm='sailing'] .hud.navmap.wide {
+    left: max(8px, env(safe-area-inset-left));
+    right: auto;
+    width: min(360px, max(210px, calc(100vw - 440px - env(safe-area-inset-left) - env(safe-area-inset-right))));
     top: calc(max(2px, env(safe-area-inset-top)) + 36px);
-  }
-  .app:has(.hud-room) .hud.navmap.wide {
-    top: calc(max(2px, env(safe-area-inset-top)) + 78px);
-  }
-  .hud.navmap canvas,
-  body[data-helm='sailing'] .hud.navmap canvas {
-    height: 64px;
-  }
-  .hud.navmap.wide canvas,
-  body[data-helm='sailing'] .hud.navmap.wide canvas {
-    flex: 1 1 auto;
-    height: auto;
-    min-height: 48px;
+    bottom: calc(max(6px, env(safe-area-inset-bottom)) + var(--m-zoom) + var(--m-rudder));
   }
 }
 
