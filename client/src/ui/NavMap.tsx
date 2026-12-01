@@ -84,8 +84,9 @@ function fitSheet(
  * over the whole chart, so any part of the lake can be brought into view.
  * Until you scroll, Mid and Near stay centred on the boat. A shared room also
  * plots the other boats. Hover one for her speed and whether she is under
- * engine, sail, or both. Expand grows the chart to a little under half the
- * screen in both width and height.
+ * engine, sail, or both. On a tablet or desktop, Expand grows the chart to a
+ * little under half the screen in both width and height. Phones have no
+ * Expand control; the chart already fills the space above the scale row.
  */
 export function NavMap() {
   const session = useSession()
@@ -104,6 +105,7 @@ export function NavMap() {
   const [open, setOpen] = useState(true)
   const phone = usePhoneHelm()
   const chartOn = !phone || open
+  const grown = wide && !phone
   const spanRef = useRef<ChartSpan>('lake')
   const sharedRef = useRef(false)
   const pointerRef = useRef<{ x: number; y: number } | null>(null)
@@ -126,9 +128,9 @@ export function NavMap() {
   }, [shared])
 
   useEffect(() => {
-    setAisChartWide(shared && wide && chartOn)
+    setAisChartWide(shared && grown && chartOn)
     return () => setAisChartWide(false)
-  }, [shared, wide, chartOn])
+  }, [shared, grown, chartOn])
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -558,7 +560,7 @@ export function NavMap() {
   }
 
   return (
-    <div className={['hud', 'navmap', chartOn && wide ? 'wide' : '', chartOn ? '' : 'off'].filter(Boolean).join(' ')}>
+    <div className={['hud', 'navmap', chartOn && grown ? 'wide' : '', chartOn ? '' : 'off'].filter(Boolean).join(' ')}>
       {banner && (
         <button
           type="button"
@@ -629,21 +631,16 @@ export function NavMap() {
         <button type="button" className={lit('near') ? 'active' : ''} aria-pressed={lit('near')} onClick={() => chooseSpan('near')}>
           Near
         </button>
-        <button
-          type="button"
-          className={chartOn && wide ? 'active' : ''}
-          aria-pressed={chartOn && wide}
-          onClick={() => {
-            if (phone && !open) {
-              followRef.current = true
-              setOpen(true)
-              return
-            }
-            setWide((on) => !on)
-          }}
-        >
-          {chartOn && wide ? 'Shrink' : 'Expand'}
-        </button>
+        {!phone && (
+          <button
+            type="button"
+            className={chartOn && wide ? 'active' : ''}
+            aria-pressed={chartOn && wide}
+            onClick={() => setWide((on) => !on)}
+          >
+            {chartOn && wide ? 'Shrink' : 'Expand'}
+          </button>
+        )}
       </div>
     </div>
   )
