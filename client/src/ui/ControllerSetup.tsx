@@ -127,6 +127,7 @@ export function ControllerSetup({ onClose }: { onClose: () => void }) {
             Close
           </button>
         </div>
+        <div className="controller-scroll">
 
         <p className="controller-status">
           {pads.length === 0
@@ -243,6 +244,7 @@ export function ControllerSetup({ onClose }: { onClose: () => void }) {
               </div>
             )
           })}
+        </div>
         </div>
       </div>
     </div>
