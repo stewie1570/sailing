@@ -22,6 +22,9 @@ import {
 import {
   autoBindings,
   bindingsFor,
+  choosePad,
+  DEFAULT_PAD_ID,
+  defaultBindings,
   isLayoutId,
   layoutFromSaved,
   padForLayout,
@@ -90,8 +93,29 @@ function bindingsFrom(stored: unknown): BindingSets {
   return sets
 }
 
+function hasAny(bindings: BindingSets) {
+  return Object.keys(bindings.shared).length > 0
+    || Object.keys(bindings.engine).length > 0
+    || Object.keys(bindings.sailing).length > 0
+}
+
 function emptySaved(): SavedController {
-  return { activeThrottles: false, helmMode: 'engine', bindings: emptyBindings(), layout: 'auto' }
+  throttlesChosen = true
+  return {
+    activeThrottles: true,
+    helmMode: 'engine',
+    bindings: defaultBindings(DEFAULT_PAD_ID),
+    layout: 'default',
+  }
+}
+
+function writeFresh(saved: SavedController) {
+  try {
+    const stored: StoredController = { ...saved, throttlesSet: true }
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(stored))
+  } catch {
+    // Private mode still plays. The next visit starts from the same default.
+  }
 }
 
 /** True after the checkbox is used, or when a saved map was already the sailor's own. */
@@ -100,12 +124,17 @@ let throttlesChosen = false
 function loadSaved(): SavedController {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
-    if (!raw) return emptySaved()
+    if (!raw) {
+      const fresh = emptySaved()
+      writeFresh(fresh)
+      return fresh
+    }
     const parsed = JSON.parse(raw) as Partial<StoredController>
     const helmMode = parsed.helmMode === 'sailing' ? 'sailing' : 'engine'
-    const bindings = bindingsFrom(parsed.bindings)
+    let bindings = bindingsFrom(parsed.bindings)
     const layout = layoutFromSaved(parsed.layout, bindings)
-    throttlesChosen = parsed.throttlesSet === true || layout === 'custom'
+    if (layout === 'default' && !hasAny(bindings)) bindings = defaultBindings(DEFAULT_PAD_ID)
+    throttlesChosen = parsed.throttlesSet === true || layout === 'custom' || layout === 'default'
     return { activeThrottles: parsed.activeThrottles === true, helmMode, bindings, layout }
   } catch {
     return emptySaved()
@@ -220,6 +249,22 @@ export function applyLayout(id: LayoutId) {
   }, true)
 }
 
+/**
+ * Put back the universal standard map. The helm mode stays where the sailor
+ * left it. Active throttles come back on, which is part of that map.
+ */
+export function restoreDefaultLayout() {
+  const pad = choosePad(state.pads)
+  const bindings = defaultBindings(pad?.id ?? DEFAULT_PAD_ID)
+  if (state.layout === 'default' && state.activeThrottles && sameBindingSets(state.bindings, bindings)) return
+  throttlesChosen = true
+  replace({
+    layout: 'default',
+    activeThrottles: true,
+    bindings,
+  }, true)
+}
+
 /** Drop a chosen or edited map and follow the pad that is plugged in. */
 export function followConnectedController() {
   const applied = autoBindings(state.pads)
@@ -231,19 +276,20 @@ export function followConnectedController() {
 }
 
 /**
- * The poll reports the pads it just read. Until the sailor edits a row or
- * picks a layout, a standard pad supplies its own default map. A layout they
- * picked keeps its buttons and moves onto the pad that is plugged in now.
+ * The poll reports the pads it just read. A default or automatic map follows
+ * a standard pad: the same positions, pointed at whoever is plugged in.
+ * Plugging a pad back in does not change helm mode or the throttle switch.
+ * A layout the sailor picked keeps its buttons and moves onto that pad.
  */
 export function setConnectedPads(pads: PadSample[]) {
   const patch: Partial<ControllerState> = {}
   if (padsChanged(pads)) patch.pads = pads
 
-  if (state.layout === 'auto') {
+  if (state.layout === 'auto' || state.layout === 'default') {
     const applied = autoBindings(pads)
     if (applied && !sameBindingSets(state.bindings, applied)) {
       patch.bindings = applied
-      if (!throttlesChosen && !state.activeThrottles) patch.activeThrottles = true
+      if (state.layout === 'auto' && !throttlesChosen && !state.activeThrottles) patch.activeThrottles = true
     }
   } else if (isLayoutId(state.layout)) {
     const stamped = retargetLayout(state.layout, state.bindings, pads)
@@ -307,10 +353,19 @@ function padsChanged(next: PadSample[]) {
   return next.some((pad, index) => pad.id !== state.pads[index]?.id || pad.index !== state.pads[index]?.index)
 }
 
+/**
+ * A preset map is not a real device. It drives a standard pad only, so a
+ * generic joystick is not given Xbox indexes by being the only one plugged in.
+ */
+function padForBinding(binding: Binding, pads: readonly PadSample[]) {
+  if (binding.padId.startsWith('preset:')) return choosePad(pads)
+  return padFor(binding, pads)
+}
+
 function readAction(id: ActionId, pads: readonly PadSample[]) {
   const binding = state.bindings[scopeOf(id)][id]
   if (!binding) return 0
-  const pad = padFor(binding, pads)
+  const pad = padForBinding(binding, pads)
   if (!pad) return 0
   return bindingValue(binding, pad)
 }
@@ -323,13 +378,13 @@ function readAction(id: ActionId, pads: readonly PadSample[]) {
 function activeLever(ahead: ActionId, astern: ActionId, pads: readonly PadSample[]) {
   const aheadBinding = state.bindings.engine[ahead]
   if (aheadBinding?.source === 'axis') {
-    const pad = padFor(aheadBinding, pads)
+    const pad = padForBinding(aheadBinding, pads)
     if (!pad) return null
     return axisLever(pad.axes[aheadBinding.index] ?? 0, aheadBinding.sign)
   }
   const asternBinding = state.bindings.engine[astern]
   if (asternBinding?.source === 'axis') {
-    const pad = padFor(asternBinding, pads)
+    const pad = padForBinding(asternBinding, pads)
     if (!pad) return null
     return -axisLever(pad.axes[asternBinding.index] ?? 0, asternBinding.sign)
   }
@@ -372,7 +427,7 @@ const stickMemory: StickMemory = { bow: false, stern: false }
 function drivingPad(pads: readonly PadSample[]) {
   const bound = Object.values(state.bindings.shared).find((binding) => binding)
   if (bound) {
-    const pad = padFor(bound, pads)
+    const pad = padForBinding(bound, pads)
     if (pad) return pad
   }
   return pads.find((pad) => pad.mapping === 'standard') ?? (pads.length === 1 ? pads[0] : undefined)
@@ -472,6 +527,19 @@ function apply(pads: readonly PadSample[], dt: number) {
   applyLook(pads, dt)
 }
 
+/** Run one sample. `held` remembers the last button values so a hold does not repeat. */
+export function driveController(pads: readonly PadSample[], dt: number, held: Map<ActionId, number>) {
+  const activeEdge = rising('toggleActive', pads, held)
+  const helmEdge = rising('toggleHelm', pads, held)
+  if (getVessel() === 'ferry') {
+    if (activeEdge) setActiveThrottles(!state.activeThrottles)
+  } else {
+    if (helmEdge) setHelmMode(state.helmMode === 'engine' ? 'sailing' : 'engine')
+    if (state.helmMode === 'engine' && activeEdge) setActiveThrottles(!state.activeThrottles)
+  }
+  apply(pads, dt)
+}
+
 /** Poll pads. While a function is selected, the next press binds it and moves on. */
 export function useControllerLoop() {
   useEffect(() => {
@@ -492,9 +560,10 @@ export function useControllerLoop() {
       if (padsChanged(pads)) setConnectedPads(pads)
 
       const listening = state.listening
-      const activeEdge = rising('toggleActive', pads, held)
-      const helmEdge = rising('toggleHelm', pads, held)
       if (listening) {
+        // Swallow the press that assigns a row, so closing the dialog does not also toggle.
+        rising('toggleActive', pads, held)
+        rising('toggleHelm', pads, held)
         for (const pad of pads) {
           const hit = captureInput(seen.get(pad.index) ?? null, pad)
           seen.set(pad.index, pad)
@@ -509,13 +578,7 @@ export function useControllerLoop() {
         return
       }
       seen.clear()
-      if (getVessel() === 'ferry') {
-        if (activeEdge) setActiveThrottles(!state.activeThrottles)
-      } else {
-        if (helmEdge) setHelmMode(state.helmMode === 'engine' ? 'sailing' : 'engine')
-        if (state.helmMode === 'engine' && activeEdge) setActiveThrottles(!state.activeThrottles)
-      }
-      apply(pads, dt)
+      driveController(pads, dt, held)
     }
     const onPadChange = () => {
       try {

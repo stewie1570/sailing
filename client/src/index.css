@@ -1243,6 +1243,9 @@ html:-webkit-full-screen {
   flex: 1 1 calc(50% - 6px);
   font-size: 12px;
 }
+.controller-layouts button.controller-default {
+  flex-basis: 100%;
+}
 .controller-match {
   align-self: flex-start;
   font: inherit;

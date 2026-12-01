@@ -4,6 +4,7 @@ import {
   clearBinding,
   followConnectedController,
   getController,
+  restoreDefaultLayout,
   setActiveThrottles,
   setHelmMode,
   setListening,
@@ -13,6 +14,7 @@ import {
 import {
   bindingLabel,
   detectedLayout,
+  f310HardwareNote,
   labelsFor,
   LAYOUTS,
   layoutName,
@@ -59,7 +61,11 @@ function otherModeUse(id: ActionId, binding: Binding | undefined, mode: HelmMode
 function layoutHelp(layout: LayoutChoice, detected: LayoutId | null, active: boolean) {
   const levers = active ? ' Active throttles are on.' : ''
   if (layout === 'custom') {
-    return 'These assignments are yours. Pick a controller above to replace them with its defaults, including active throttles.'
+    return 'These assignments are yours. Pick Default or a controller above to replace them, including active throttles.'
+  }
+  if (layout === 'default') {
+    const who = detected ? `${layoutName(detected)} is connected. ` : ''
+    return `${who}Default uses the standard positions, so the same physical control does the same thing on an Xbox, PlayStation, Nintendo, or other standard pad.${levers} Change a row and your assignments stay.`
   }
   if (layout === 'auto') {
     if (!detected) return 'Plug in a standard controller and it uses that layout, with active throttles. Or pick one above.'
@@ -101,7 +107,8 @@ export function ControllerSetup({ onClose }: { onClose: () => void }) {
 
   const names = pads.map((pad) => shortPadName(pad.id))
   const detected = detectedLayout(pads)
-  const pressed: LayoutId | null = layout === 'auto' ? detected : layout === 'custom' ? null : layout
+  const pressed: LayoutId | null = layout === 'auto' ? detected : layout === 'custom' || layout === 'default' ? null : layout
+  const hardware = f310HardwareNote(pads)
 
   return (
     <div className="controller-backdrop" onPointerDown={onClose}>
@@ -129,6 +136,14 @@ export function ControllerSetup({ onClose }: { onClose: () => void }) {
 
         <p className="controller-kicker">Default layout</p>
         <div className="controller-modes controller-layouts" role="group" aria-label="Default layout">
+          <button
+            type="button"
+            className={layout === 'default' ? 'active controller-default' : 'controller-default'}
+            aria-pressed={layout === 'default'}
+            onClick={() => restoreDefaultLayout()}
+          >
+            Default
+          </button>
           {LAYOUTS.map((item) => (
             <button
               key={item.id}
@@ -142,7 +157,8 @@ export function ControllerSetup({ onClose }: { onClose: () => void }) {
           ))}
         </div>
         <p className="controller-help">{layoutHelp(layout, detected, activeThrottles)}</p>
-        {layout !== 'auto' && detected && (
+        {hardware && <p className="controller-help">{hardware}</p>}
+        {layout !== 'auto' && layout !== 'default' && detected && (
           <button type="button" className="controller-match" onClick={() => followConnectedController()}>
             {layout === 'custom'
               ? `Replace with the connected ${layoutName(detected)}`

@@ -11,14 +11,19 @@ import {
  * fits all of them. The layout only changes the names printed on the buttons.
  * A pad that does not report that mapping is left alone: its indexes may not
  * mean these positions, and the sailor can still pick a layout or assign rows.
+ *
+ * The universal default is that one assignment. It is not tied to a controller
+ * id or a brand. Triggers are analog buttons, 0 at rest and 1 fully pulled.
+ * Guide (button 16) may be missing, and an F310 Mode switch has no standard
+ * index, so neither is bound.
  */
 
 export const LAYOUT_IDS = ['xbox', 'playstation', 'nintendo', 'standard'] as const
 
 export type LayoutId = (typeof LAYOUT_IDS)[number]
 
-/** `auto` follows the connected pad. `custom` is a map the sailor edited. */
-export type LayoutChoice = 'auto' | 'custom' | LayoutId
+/** `default` is the universal standard map. `auto` is an older follow-the-pad save. `custom` was edited. */
+export type LayoutChoice = 'auto' | 'custom' | 'default' | LayoutId
 
 export interface LayoutBindings {
   shared: Partial<Record<ActionId, Binding>>
@@ -48,6 +53,7 @@ const axis = (index: number, sign: 1 | -1): ControlAssignment => ({ source: 'axi
  * Right stick vertical is the starboard lever (or the starboard sheet); sideways furls the spinnaker.
  * Bottom face button toggles active throttles, or sheets the main in. Top face button eases the main.
  * Left face button zooms in, right zooms out. Bumpers furl the jib, triggers hoist the main.
+ * The triggers are buttons 6 and 7, analog from 0 to 1, not extra stick axes.
  * Start switches engine and sailing. The d-pad looks around.
  */
 const STANDARD_ASSIGNMENTS = {
@@ -155,6 +161,9 @@ export function presetPadId(layout: LayoutId) {
   return `preset:${layout}`
 }
 
+/** Pad id for the universal default before a standard controller is plugged in. */
+export const DEFAULT_PAD_ID = 'preset:default'
+
 export function bindingLabel(binding: Binding, buttons?: readonly string[]) {
   if (binding.source === 'button') {
     const names = buttons ?? XBOX_BUTTONS
@@ -177,9 +186,10 @@ function familyFromId(id: string): LayoutId | null {
   return null
 }
 
-function presetLayout(padId: string): LayoutId | null {
+function presetLayout(padId: string): LayoutId | 'default' | null {
   if (!padId.startsWith('preset:')) return null
   const id = padId.slice('preset:'.length)
+  if (id === 'default') return 'default'
   return isLayoutId(id) ? id : null
 }
 
@@ -232,12 +242,15 @@ export function bindingsFor(layout: LayoutId, padId: string): LayoutBindings {
   return stamp(ASSIGNMENTS[layout], padId)
 }
 
+/** The universal map. `padId` is the connected pad, never a manufacturer name. */
+export function defaultBindings(padId = DEFAULT_PAD_ID): LayoutBindings {
+  return stamp(STANDARD_ASSIGNMENTS, padId)
+}
+
 export function autoBindings(pads: readonly { id: string; index: number; mapping: string }[]): LayoutBindings | null {
   const pad = choosePad(pads)
   if (!pad) return null
-  const layout = detectLayout(pad)
-  if (!layout) return null
-  return bindingsFor(layout, pad.id)
+  return defaultBindings(pad.id)
 }
 
 function listed(bindings: LayoutBindings) {
@@ -278,8 +291,8 @@ function hasAssignment(bindings: LayoutBindings) {
  * assigned stay theirs. An empty map follows whatever pad is connected.
  */
 export function layoutFromSaved(layout: unknown, bindings: LayoutBindings): LayoutChoice {
-  if (layout === 'auto' || layout === 'custom' || isLayoutId(layout)) return layout
-  return hasAssignment(bindings) ? 'custom' : 'auto'
+  if (layout === 'auto' || layout === 'custom' || layout === 'default' || isLayoutId(layout)) return layout
+  return hasAssignment(bindings) ? 'custom' : 'default'
 }
 
 /** Point a chosen layout at a pad that is plugged in now, when it still matches that layout. */
@@ -308,11 +321,13 @@ type PadLike = { id: string; index: number; mapping: string }
 /** Button names for the layout on screen, so a DualSense row says Cross rather than A. */
 export function labelsFor(layout: LayoutChoice, pads: readonly PadLike[], binding?: Binding) {
   if (isLayoutId(layout)) return layoutButtons(layout)
-  if (layout === 'auto') {
+  if (layout === 'auto' || layout === 'default') {
     const detected = detectedLayout(pads)
-    return detected ? layoutButtons(detected) : undefined
+    if (detected) return layoutButtons(detected)
+    return layout === 'default' ? layoutButtons('standard') : undefined
   }
   const preset = binding ? presetLayout(binding.padId) : null
+  if (preset === 'default') return layoutButtons('standard')
   if (preset) return layoutButtons(preset)
   if (binding) {
     const family = familyFromId(binding.padId)
@@ -324,4 +339,14 @@ export function labelsFor(layout: LayoutChoice, pads: readonly PadLike[], bindin
   }
   const fallback = detectedLayout(pads)
   return fallback ? layoutButtons(fallback) : undefined
+}
+
+/**
+ * An F310 reports the standard map only in XInput, with Mode off.
+ * Mode swaps the left stick and the D-pad in hardware and has no button index.
+ */
+export function f310HardwareNote(pads: readonly { id: string }[]): string | null {
+  const f310 = pads.some((pad) => /f310/i.test(pad.id) || /046d[\s\S]{0,40}c21d/i.test(pad.id))
+  if (!f310) return null
+  return 'On this Logitech F310, set the rear switch to X and leave Mode off. Mode swaps the left stick and the D-pad, and it has no standard button.'
 }

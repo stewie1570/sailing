@@ -38,28 +38,53 @@ beforeEach(() => {
 describe('controller defaults', () => {
   it('applies the connected pad when nothing has been assigned', async () => {
     const api = await load()
+    const fresh = api.getController()
+    expect(fresh.layout).toBe('default')
+    expect(fresh.helmMode).toBe('engine')
+    expect(fresh.activeThrottles).toBe(true)
+    expect(fresh.bindings.shared.zoomIn).toEqual({ padId: 'preset:default', source: 'button', index: 2, sign: 1 })
+
     api.setConnectedPads([
       pad('Generic USB Joystick', 0, ''),
       pad('Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 09cc)', 2),
       pad(XBOX_ID, 1),
     ])
     const state = api.getController()
-    expect(state.layout).toBe('auto')
+    expect(state.layout).toBe('default')
     expect(state.helmMode).toBe('engine')
     expect(state.activeThrottles).toBe(true)
     expect(state.bindings.shared.toggleHelm).toEqual({ padId: XBOX_ID, source: 'button', index: 9, sign: 1 })
     expect(state.bindings.sailing.sheetIn).toEqual({ padId: XBOX_ID, source: 'button', index: 0, sign: 1 })
-    const stored = JSON.parse(memory.get('sailing.controller') ?? '{}') as { layout?: string; throttlesSet?: boolean }
-    expect(stored.layout).toBe('auto')
-    expect(stored.throttlesSet).toBeUndefined()
+    const stored = JSON.parse(memory.get('sailing.controller') ?? '{}') as {
+      layout?: string
+      throttlesSet?: boolean
+      helmMode?: string
+      activeThrottles?: boolean
+    }
+    expect(stored.layout).toBe('default')
+    expect(stored.helmMode).toBe('engine')
+    expect(stored.activeThrottles).toBe(true)
+    expect(stored.throttlesSet).toBe(true)
   })
 
   it('leaves a pad alone when the browser has not remapped it', async () => {
     const api = await load()
     api.setConnectedPads([pad('Xbox 360 Controller', 0, '')])
-    expect(api.getController().bindings.shared.toggleHelm).toBeUndefined()
-    expect(api.getController().activeThrottles).toBe(false)
-    expect(api.getController().layout).toBe('auto')
+    expect(api.getController().bindings.shared.toggleHelm?.padId).toBe('preset:default')
+    expect(api.getController().activeThrottles).toBe(true)
+    expect(api.getController().layout).toBe('default')
+    const held = new Map()
+    api.driveController([{
+      id: 'Xbox 360 Controller',
+      index: 0,
+      mapping: '',
+      buttons: Array(17).fill(1),
+      axes: [-1, -1, 1, -1],
+    }], 1, held)
+    const { getHelm } = await import('../scene/boat/helm')
+    expect(getHelm().rudder).toBe(0)
+    expect(getHelm().port).toBe(0)
+    expect(getHelm().sheet).toBe(0.5)
   })
 
   it('keeps a map that was saved before layouts existed', async () => {
@@ -89,7 +114,8 @@ describe('controller defaults', () => {
     const dualsense = 'DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)'
     api.setConnectedPads([pad(dualsense)])
     expect(api.getController().activeThrottles).toBe(false)
-    expect(api.getController().layout).toBe('auto')
+    expect(api.getController().layout).toBe('default')
+    expect(api.getController().helmMode).toBe('engine')
     expect(api.getController().bindings.shared.toggleHelm?.padId).toBe(dualsense)
     expect(JSON.parse(memory.get('sailing.controller') ?? '{}').throttlesSet).toBe(true)
 
@@ -140,5 +166,239 @@ describe('controller defaults', () => {
     expect(api.getController().bindings.shared.zoomOut?.index).toBe(1)
     api.setConnectedPads([pad(XBOX_ID)])
     expect(api.getController().bindings.shared.zoomOut?.padId).toContain('Logitech')
+  })
+})
+
+const GENERIC_ID = 'Generic HID (Vendor: 1234 Product: abcd)'
+
+async function rig() {
+  const api = await load()
+  const helmApi = await import('../scene/boat/helm')
+  const vessel = await import('../scene/boat/vessel')
+  const camera = await import('../scene/cameraDrive')
+  vessel.setVessel('sail')
+  helmApi.resetHelm()
+  camera.consumeCameraNudge()
+  api.setConnectedPads([pad(GENERIC_ID)])
+  const held = new Map()
+  const play = (axes: number[] = [], down: Record<number, number> = {}, dt = 1) => {
+    const buttons = Array(17).fill(0)
+    for (const [index, value] of Object.entries(down)) buttons[Number(index)] = value
+    const axis = [0, 0, 0, 0]
+    axes.forEach((value, index) => {
+      axis[index] = value
+    })
+    api.driveController([{ id: GENERIC_ID, index: 0, mapping: 'standard', buttons, axes: axis }], dt, held)
+  }
+  return { api, helmApi, camera, play }
+}
+
+describe('default layout on the water', () => {
+  it('points the engine sticks and the shared rudder the standard way, and leaves the sails alone', async () => {
+    const { api, helmApi, play } = await rig()
+    const { getHelm, resetHelm } = helmApi
+    expect(api.getController().helmMode).toBe('engine')
+    expect(api.getController().activeThrottles).toBe(true)
+    expect(api.getController().bindings.shared.zoomIn?.padId).toBe(GENERIC_ID)
+
+    play([0, -1, 0, 0])
+    expect(getHelm().port).toBeCloseTo(1)
+    expect(getHelm().starboard).toBeCloseTo(0)
+    play([0, 1, 0, 0])
+    expect(getHelm().port).toBeCloseTo(-1)
+    play([0, 0, 0, -1])
+    expect(getHelm().starboard).toBeCloseTo(1)
+    play([0, 0, 0, 1])
+    expect(getHelm().starboard).toBeCloseTo(-1)
+
+    resetHelm()
+    play([1, 0, 0, 0])
+    expect(getHelm().rudder).toBeCloseTo(0.88)
+    resetHelm()
+    play([-1, 0, 0, 0])
+    expect(getHelm().rudder).toBeCloseTo(-0.88)
+
+    resetHelm()
+    play([0, 0, 1, 0], { 3: 1, 4: 1, 5: 1, 6: 1, 7: 1 })
+    expect(getHelm().sheet).toBe(0.5)
+    expect(getHelm().halyard).toBe(0)
+    expect(getHelm().jib).toBe(0)
+    expect(getHelm().spin).toBe(0)
+    expect(getHelm().port).toBe(0)
+
+    play([0, -1, 0, 0])
+    expect(getHelm().port).toBeCloseTo(1)
+    api.setActiveThrottles(false)
+    play([0, 0, 0, 0])
+    expect(getHelm().port).toBeCloseTo(1)
+    play([0, 1, 0, 0], {}, 0.2)
+    expect(getHelm().port).toBeGreaterThan(0.7)
+    expect(getHelm().port).toBeLessThan(1)
+  })
+
+  it('sheets, furls, and hoists in sailing, while the shared rudder still steers', async () => {
+    const { api, helmApi, play } = await rig()
+    const { getHelm, resetHelm, updateHelm } = helmApi
+    api.setHelmMode('sailing')
+    updateHelm({ port: 0.4, starboard: -0.3 })
+
+    play([0, 1, 0, 0])
+    expect(getHelm().jibPort).toBeCloseTo(0.45)
+    expect(getHelm().port).toBeCloseTo(0.4)
+    play([0, -1, 0, 0])
+    expect(getHelm().jibPort).toBeCloseTo(0)
+    expect(getHelm().port).toBeCloseTo(0.4)
+
+    resetHelm()
+    updateHelm({ starboard: 0.2 })
+    play([0, 0, 0, 1])
+    expect(getHelm().jibStarboard).toBeCloseTo(0.45)
+    expect(getHelm().starboard).toBeCloseTo(0.2)
+    play([0, 0, 0, -1])
+    expect(getHelm().jibStarboard).toBeCloseTo(0)
+    expect(getHelm().starboard).toBeCloseTo(0.2)
+
+    resetHelm()
+    play([], { 0: 1 })
+    expect(getHelm().sheet).toBeCloseTo(0.05)
+    expect(api.getController().activeThrottles).toBe(true)
+    expect(api.getController().helmMode).toBe('sailing')
+    play([], { 3: 1 })
+    expect(getHelm().sheet).toBeCloseTo(0.5)
+
+    resetHelm()
+    play([], { 7: 1 })
+    expect(getHelm().halyard).toBeCloseTo(0.45)
+    play([], { 6: 1 })
+    expect(getHelm().halyard).toBeCloseTo(0)
+
+    resetHelm()
+    play([], { 7: 1 })
+    const fullHalyard = getHelm().halyard
+    resetHelm()
+    play([], { 7: 0.5 })
+    expect(getHelm().halyard).toBeGreaterThan(0)
+    expect(getHelm().halyard).toBeLessThan(fullHalyard)
+
+    resetHelm()
+    play([], { 5: 1 })
+    expect(getHelm().jib).toBeCloseTo(0.45)
+    expect(getHelm().spin).toBe(0)
+    play([], { 4: 1 })
+    expect(getHelm().jib).toBeCloseTo(0)
+
+    resetHelm()
+    play([0, 0, 1, 0])
+    expect(getHelm().spin).toBeCloseTo(0.45)
+    expect(getHelm().jib).toBe(0)
+    play([0, 0, -1, 0])
+    expect(getHelm().spin).toBeCloseTo(0)
+
+    resetHelm()
+    play([-1, 0, 0, 0])
+    expect(getHelm().rudder).toBeCloseTo(-0.88)
+    expect(getHelm().port).toBe(0)
+    play([1, 0, 0, 0])
+    expect(getHelm().rudder).toBeCloseTo(0)
+  })
+
+  it('looks and zooms from the d-pad and face buttons in both helm modes', async () => {
+    const { api, camera, play } = await rig()
+    const check = () => {
+      camera.consumeCameraNudge()
+      play([], { 14: 1 })
+      expect(camera.consumeCameraNudge().yaw).toBeLessThan(0)
+      play([], { 15: 1 })
+      expect(camera.consumeCameraNudge().yaw).toBeGreaterThan(0)
+      play([], { 12: 1 })
+      expect(camera.consumeCameraNudge().height).toBeGreaterThan(0)
+      play([], { 13: 1 })
+      expect(camera.consumeCameraNudge().height).toBeLessThan(0)
+      play([], { 2: 1 })
+      expect(camera.consumeCameraNudge().distance).toBeLessThan(1)
+      play([], { 1: 1 })
+      expect(camera.consumeCameraNudge().distance).toBeGreaterThan(1)
+    }
+    expect(api.getController().helmMode).toBe('engine')
+    check()
+    api.setHelmMode('sailing')
+    check()
+  })
+
+  it('switches helm with Start, and the south button toggles active throttles only in engine', async () => {
+    const { api, play } = await rig()
+    play([], { 9: 1 })
+    expect(api.getController().helmMode).toBe('sailing')
+    expect(api.getController().activeThrottles).toBe(true)
+    play([])
+    play([], { 9: 1 })
+    expect(api.getController().helmMode).toBe('engine')
+
+    play([], { 0: 1 })
+    expect(api.getController().activeThrottles).toBe(false)
+    play([])
+    play([], { 0: 1 })
+    expect(api.getController().activeThrottles).toBe(true)
+
+    api.setHelmMode('sailing')
+    play([])
+    play([], { 0: 1 })
+    expect(api.getController().helmMode).toBe('sailing')
+    expect(api.getController().activeThrottles).toBe(true)
+    play([], { 8: 1, 10: 1, 11: 1, 16: 1 })
+    expect(api.getController().helmMode).toBe('sailing')
+    expect(api.getController().activeThrottles).toBe(true)
+  })
+
+  it('keeps helm mode and the throttle switch when a different standard pad is plugged in', async () => {
+    const { api } = await rig()
+    api.setHelmMode('sailing')
+    api.setActiveThrottles(false)
+    const other = 'Other Standard (Vendor: 1111 Product: 2222)'
+    api.setConnectedPads([])
+    api.setConnectedPads([pad(other)])
+    const state = api.getController()
+    expect(state.helmMode).toBe('sailing')
+    expect(state.activeThrottles).toBe(false)
+    expect(state.layout).toBe('default')
+    expect(state.bindings.shared.zoomIn).toEqual({ padId: other, source: 'button', index: 2, sign: 1 })
+    expect(state.bindings.sailing.halyardUp).toEqual({ padId: other, source: 'button', index: 7, sign: 1 })
+    expect(state.bindings.engine.portAstern).toEqual({ padId: other, source: 'axis', index: 1, sign: 1 })
+  })
+
+  it('restores the default map without changing helm mode', async () => {
+    const { api } = await rig()
+    api.setHelmMode('sailing')
+    api.clearBinding('zoomIn')
+    api.setActiveThrottles(false)
+    expect(api.getController().layout).toBe('custom')
+    api.restoreDefaultLayout()
+    const state = api.getController()
+    expect(state.layout).toBe('default')
+    expect(state.helmMode).toBe('sailing')
+    expect(state.activeThrottles).toBe(true)
+    expect(state.bindings.shared.zoomIn).toEqual({ padId: GENERIC_ID, source: 'button', index: 2, sign: 1 })
+    expect(state.bindings.engine.portAhead).toEqual({ padId: GENERIC_ID, source: 'axis', index: 1, sign: -1 })
+    expect(state.bindings.sailing.spinIn).toEqual({ padId: GENERIC_ID, source: 'axis', index: 2, sign: -1 })
+  })
+
+  it('holds the levers when the pad disappears, and still steers if buttons are missing', async () => {
+    const { api, helmApi, play } = await rig()
+    const { getHelm, resetHelm } = helmApi
+    play([0, -1, 0, 0])
+    expect(getHelm().port).toBeCloseTo(1)
+    api.driveController([], 1, new Map())
+    expect(getHelm().port).toBeCloseTo(1)
+
+    resetHelm()
+    api.driveController([{
+      id: GENERIC_ID,
+      index: 0,
+      mapping: 'standard',
+      buttons: [],
+      axes: [1, 0, 0, 0],
+    }], 1, new Map())
+    expect(getHelm().rudder).toBeCloseTo(0.88)
+    expect(getHelm().port).toBe(0)
   })
 })
