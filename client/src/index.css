@@ -1042,22 +1042,30 @@ html:-webkit-full-screen {
   .throttles.mode-sailing .sheet-track {
     height: min(154px, max(96px, calc(100dvh - var(--m-zoom) - var(--m-rudder) - 78px)));
   }
+  .throttles.mode-sailing {
+    right: 8px;
+    width: min(300px, calc(100vw - 196px - env(safe-area-inset-left)));
+  }
+  .throttles.mode-sailing .sail-panel { width: 100%; }
   .throttles.mode-sailing .furler-block {
     display: flex;
     align-items: center;
     gap: 6px;
     margin-top: 3px;
+    width: 100%;
   }
   .throttles.mode-sailing .furler-head {
-    flex: none;
-    width: auto;
+    flex: 0 0 46px;
+    width: 46px;
     margin: 0;
   }
+  .throttles.mode-sailing .furler-head .sail-toggle-name { white-space: nowrap; }
   .throttles.mode-sailing .furler-line { flex: 1 1 auto; min-width: 0; }
+  .throttles.mode-sailing .furler-end { width: 28px; }
   .throttles.mode-sailing .furler {
     flex: 1 1 auto;
     width: auto;
-    min-width: 88px;
+    min-width: 0;
   }
 }
 /* Expand is 10% under half the width and 7% under half the height, so the chart labels clear the rudder. */
@@ -2130,7 +2138,7 @@ html:-webkit-full-screen {
   body[data-helm='sailing'] .hud.navmap.wide {
     left: calc(max(8px, env(safe-area-inset-left)) + 168px);
     right: auto;
-    width: min(360px, max(0px, calc(100vw - 168px - 292px - env(safe-area-inset-left) - env(safe-area-inset-right))));
+    width: min(360px, max(0px, calc(100vw - 168px - 340px - env(safe-area-inset-left))));
     top: calc(max(2px, env(safe-area-inset-top)) + 36px);
     bottom: calc(max(6px, env(safe-area-inset-bottom)) + var(--m-zoom) + var(--m-rudder));
   }
