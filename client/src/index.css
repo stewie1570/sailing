@@ -1171,12 +1171,19 @@ html:-webkit-full-screen {
   flex-direction: column;
   gap: 10px;
   padding: 16px 16px 12px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
   color: #e8eef4;
   background: rgba(10, 20, 32, 0.94);
   border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 12px;
   box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
   outline: none;
+}
+.controller-modal > * {
+  flex-shrink: 0;
 }
 .controller-head {
   display: flex;
@@ -1280,11 +1287,7 @@ html:-webkit-full-screen {
   font-weight: 600;
 }
 .controller-list {
-  overflow: auto;
-  overscroll-behavior: contain;
-  min-height: 0;
-  margin: 0 -6px;
-  padding: 0 6px 4px;
+  padding: 0 0 4px;
 }
 .controller-group {
   margin: 10px 2px 4px;
