@@ -7,6 +7,13 @@ import { formatKnots, propulsionLabel, telemetry } from '../scene/boat/telemetry
 import { berthEnds, getChallenge, packageWorld } from '../scene/challenge'
 import { HARBOR_BASINS, harborPieces, type HarborPiece } from '../scene/harborLayout'
 import { compassPoint, getWind, MS_TO_KN, windFromDegrees } from '../scene/boat/wind'
+import {
+  chartFrame,
+  chartScrollTo,
+  chartViewOf,
+  type ChartSpan,
+} from './chartFrame'
+import { useCancelSliderTouch } from './sliderTouch'
 
 interface ChartMeta {
   name: string
@@ -15,16 +22,6 @@ interface ChartMeta {
   worldSize: [number, number]
   buoys: { type: 'port' | 'starboard'; x: number; z: number }[]
   harbors: { name: string; x: number; z: number }[]
-}
-
-/** Close chart window. A third of the old 1.8 km, matching the scaled lake. */
-const NEAR_METRES = 600
-
-type ChartSpan = 'lake' | 'mid' | 'near'
-
-/** Boat-centred width halfway in scale between the whole chart and Near. */
-function midMetres(worldW: number) {
-  return Math.sqrt(worldW * NEAR_METRES)
 }
 
 function buoyRadius(span: ChartSpan) {
@@ -57,17 +54,45 @@ interface ChartShip {
   y: number
 }
 
+/** Size the scroll sheet to the whole chart. A scrollbar can shrink the frame, so measure twice. */
+function fitSheet(
+  scroll: HTMLElement,
+  sheet: HTMLElement,
+  worldW: number,
+  worldH: number,
+  span: ChartSpan,
+) {
+  let viewW = scroll.clientWidth
+  let viewH = scroll.clientHeight
+  let frame = chartFrame(span, worldW, worldH, viewW, viewH)
+  sheet.style.width = `${frame.sheetW}px`
+  sheet.style.height = `${frame.sheetH}px`
+  const nextW = scroll.clientWidth
+  const nextH = scroll.clientHeight
+  if (Math.abs(nextW - viewW) > 1 || Math.abs(nextH - viewH) > 1) {
+    viewW = nextW
+    viewH = nextH
+    frame = chartFrame(span, worldW, worldH, viewW, viewH)
+    sheet.style.width = `${frame.sheetW}px`
+    sheet.style.height = `${frame.sheetH}px`
+  }
+  return { ...frame, viewW, viewH }
+}
+
 /**
- * North-up aerial chart. Lake shows the whole of Windermere. Mid and Near stay
- * centred on the boat; Mid is the scale step between the lake and the close shore.
- * A shared room also plots the other boats. Hover one for her speed and whether
- * she is under engine, sail, or both. Expand grows the chart to a little under
- * half the screen in both width and height.
+ * North-up aerial chart. Lake, Mid, and Near set the scale. The frame scrolls
+ * over the whole chart, so any part of the lake can be brought into view.
+ * Until you scroll, Mid and Near stay centred on the boat. A shared room also
+ * plots the other boats. Hover one for her speed and whether she is under
+ * engine, sail, or both. Expand grows the chart to a little under half the
+ * screen in both width and height.
  */
 export function NavMap() {
   const session = useSession()
   const shared = session.role === 'host' || session.role === 'guest'
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const sheetRef = useRef<HTMLDivElement>(null)
   const titleRef = useRef<HTMLSpanElement>(null)
   const readRef = useRef<HTMLSpanElement>(null)
   const tipRef = useRef<HTMLDivElement>(null)
@@ -84,12 +109,21 @@ export function NavMap() {
   const pointerRef = useRef<{ x: number; y: number } | null>(null)
   const heldRef = useRef<ChartShip | null>(null)
   const stickRef = useRef(false)
+  const followRef = useRef(true)
+  const dragOnRef = useRef(false)
+  const pinnedRef = useRef({ left: 0, top: 0 })
+  const frameRef = useRef({ mpp: 0, sheetW: 0, sheetH: 0, viewW: 0, viewH: 0 })
   const mail = useAisMail()
+  useCancelSliderTouch(scrollRef)
 
   useEffect(() => {
     spanRef.current = span
+    followRef.current = true
+  }, [span])
+
+  useEffect(() => {
     sharedRef.current = shared
-  }, [span, shared])
+  }, [shared])
 
   useEffect(() => {
     setAisChartWide(shared && wide && chartOn)
@@ -98,7 +132,9 @@ export function NavMap() {
 
   useEffect(() => {
     const canvas = canvasRef.current
-    if (!canvas) return
+    const scroll = scrollRef.current
+    const sheet = sheetRef.current
+    if (!canvas || !scroll || !sheet) return
     const ctx = canvas.getContext('2d')
     if (!ctx) return
 
@@ -117,12 +153,56 @@ export function NavMap() {
     let raf = 0
     const draw = () => {
       raf = requestAnimationFrame(draw)
-      const cssW = canvas.clientWidth
-      const cssH = canvas.clientHeight
+      let cssW = scroll.clientWidth
+      let cssH = scroll.clientHeight
       if (cssW < 2 || cssH < 2) {
         if (tipRef.current) tipRef.current.hidden = true
         return
       }
+      let windowM = { cx: 0, cz: 0, widthM: 0, heightM: 0 }
+      if (img.complete && img.naturalWidth > 0 && meta) {
+        const worldW = meta.worldSize[0]
+        const worldH = meta.worldSize[1]
+        const laid = fitSheet(scroll, sheet, worldW, worldH, spanRef.current)
+        cssW = laid.viewW
+        cssH = laid.viewH
+        const frame = frameRef.current
+        const sizeChanged =
+          frame.mpp <= 0 ||
+          Math.abs(frame.mpp - laid.mpp) > 1e-6 ||
+          Math.abs(frame.sheetW - laid.sheetW) > 1 ||
+          Math.abs(frame.sheetH - laid.sheetH) > 1 ||
+          frame.viewW !== cssW ||
+          frame.viewH !== cssH
+        if (!dragOnRef.current && (followRef.current || sizeChanged)) {
+          let cx = 0
+          let cz = 0
+          if (!followRef.current && frame.mpp > 0) {
+            const prev = chartViewOf(scroll.scrollLeft, scroll.scrollTop, worldW, worldH, frame.mpp, frame.viewW, frame.viewH)
+            cx = prev.cx
+            cz = prev.cz
+          } else if (spanRef.current !== 'lake' && telemetry.ready) {
+            cx = telemetry.x
+            cz = telemetry.z
+          }
+          const dest = chartScrollTo(cx, cz, worldW, worldH, laid.mpp, laid.sheetW, laid.sheetH, cssW, cssH)
+          if (Math.abs(scroll.scrollLeft - dest.left) > 0.5 || Math.abs(scroll.scrollTop - dest.top) > 0.5) {
+            pinnedRef.current = dest
+            scroll.scrollLeft = dest.left
+            scroll.scrollTop = dest.top
+          }
+        }
+        frameRef.current = { mpp: laid.mpp, sheetW: laid.sheetW, sheetH: laid.sheetH, viewW: cssW, viewH: cssH }
+        windowM = chartViewOf(scroll.scrollLeft, scroll.scrollTop, worldW, worldH, laid.mpp, cssW, cssH)
+      } else {
+        sheet.style.width = `${cssW}px`
+        sheet.style.height = `${cssH}px`
+      }
+      // The sheet is the whole chart. Keep the canvas on the bit currently in the frame.
+      canvas.style.left = `${scroll.scrollLeft}px`
+      canvas.style.top = `${scroll.scrollTop}px`
+      canvas.style.width = `${cssW}px`
+      canvas.style.height = `${cssH}px`
       const dpr = Math.min(2, window.devicePixelRatio || 1)
       const bw = Math.floor(cssW * dpr)
       const bh = Math.floor(cssH * dpr)
@@ -139,46 +219,46 @@ export function NavMap() {
         return
       }
 
-      const mpp = meta.metersPerPixel
-      const worldW = meta.worldSize[0]
-      const aspect = cssW / cssH
-      let viewW = worldW
-      let viewH = viewW / aspect
-      let cx = 0
-      let cz = 0
+      const srcMpp = meta.metersPerPixel
       const chartSpan = spanRef.current
-      if (chartSpan !== 'lake' && telemetry.ready) {
-        viewW = chartSpan === 'near' ? NEAR_METRES : midMetres(worldW)
-        viewH = viewW / aspect
-        cx = telemetry.x
-        cz = telemetry.z
-      }
+      const cx = windowM.cx
+      const cz = windowM.cz
       // Source pixels. Image row 0 is north, matching toPixel.
-      const px = (x: number) => x / mpp + meta!.image.width / 2
-      const py = (z: number) => z / mpp + meta!.image.height / 2
-      let sw = viewW / mpp
-      let sh = viewH / mpp
+      const px = (x: number) => x / srcMpp + meta!.image.width / 2
+      const py = (z: number) => z / srcMpp + meta!.image.height / 2
+      let sw = windowM.widthM / srcMpp
+      let sh = windowM.heightM / srcMpp
       let sx = px(cx) - sw / 2
       let sy = py(cz) - sh / 2
-      if (sw > img.naturalWidth) {
-        sw = img.naturalWidth
-        viewW = sw * mpp
-      }
-      if (sh > img.naturalHeight) {
-        sh = img.naturalHeight
-        viewH = sh * mpp
-      }
+      const reqSw = sw
+      const reqSh = sh
+      if (sw > img.naturalWidth) sw = img.naturalWidth
+      if (sh > img.naturalHeight) sh = img.naturalHeight
       if (sx < 0) sx = 0
       if (sy < 0) sy = 0
-      if (sx + sw > img.naturalWidth) sx = img.naturalWidth - sw
-      if (sy + sh > img.naturalHeight) sy = img.naturalHeight - sh
-      ctx.drawImage(img, sx, sy, sw, sh, 0, 0, cssW, cssH)
+      if (sx + sw > img.naturalWidth) sx = Math.max(0, img.naturalWidth - sw)
+      if (sy + sh > img.naturalHeight) sy = Math.max(0, img.naturalHeight - sh)
+      // Keep the chart's shape when the frame is larger than the lake. Stretching
+      // used to hide the ends that scrolling is meant to reach.
+      let destX = 0
+      let destY = 0
+      let destW = cssW
+      let destH = cssH
+      if (reqSw > 0 && sw < reqSw - 0.5) {
+        destW = cssW * (sw / reqSw)
+        destX = (cssW - destW) / 2
+      }
+      if (reqSh > 0 && sh < reqSh - 0.5) {
+        destH = cssH * (sh / reqSh)
+        destY = (cssH - destH) / 2
+      }
+      ctx.drawImage(img, sx, sy, sw, sh, destX, destY, destW, destH)
 
       const toScreen = (x: number, z: number) => ({
-        x: ((px(x) - sx) / sw) * cssW,
-        y: ((py(z) - sy) / sh) * cssH,
+        x: destX + ((px(x) - sx) / sw) * destW,
+        y: destY + ((py(z) - sy) / sh) * destH,
       })
-      const chartTo = (cx: number, cy: number) => toScreen((cx - meta!.image.width / 2) * mpp, (cy - meta!.image.height / 2) * mpp)
+      const chartTo = (chartX: number, chartY: number) => toScreen((chartX - meta!.image.width / 2) * srcMpp, (chartY - meta!.image.height / 2) * srcMpp)
 
       ctx.fillStyle = '#1b6486'
       for (const basin of HARBOR_BASINS) {
@@ -203,7 +283,7 @@ export function NavMap() {
         const dx = b.x - a.x
         const dy = b.y - a.y
         const len = Math.hypot(dx, dy)
-        const thick = Math.max(piece.kind === 'mole' ? 2.2 : 1.7, (piece.thickness / viewW) * cssW)
+        const thick = Math.max(piece.kind === 'mole' ? 2.2 : 1.7, (piece.thickness / (sw * srcMpp)) * destW)
         if (len < (piece.kind === 'mole' ? 1 : 2)) continue
         ctx.save()
         ctx.translate((a.x + b.x) / 2, (a.y + b.y) / 2)
@@ -363,7 +443,7 @@ export function NavMap() {
       ctx.fillStyle = '#f4f7fb'
       ctx.fillText(windLabel, roseX, roseY + 24)
 
-      const metresPerPx = viewW / cssW
+      const metresPerPx = (sw * srcMpp) / Math.max(1, destW)
       const target = metresPerPx > 40 ? 5000 : metresPerPx > 12 ? 1000 : 500
       const bar = Math.min(cssW * 0.42, target / metresPerPx)
       const label = target >= 1000 ? `${target / 1000} km` : `${target} m`
@@ -380,11 +460,36 @@ export function NavMap() {
       const rect = canvas.getBoundingClientRect()
       return { x: ev.clientX - rect.left, y: ev.clientY - rect.top }
     }
+    let drag: { id: number; x: number; y: number; left: number; top: number; moved: boolean } | null = null
+    const placeCanvas = () => {
+      canvas.style.left = `${scroll.scrollLeft}px`
+      canvas.style.top = `${scroll.scrollTop}px`
+    }
+    const onScroll = () => {
+      placeCanvas()
+      const pin = pinnedRef.current
+      if (Math.abs(scroll.scrollLeft - pin.left) < 1 && Math.abs(scroll.scrollTop - pin.top) < 1) return
+      followRef.current = false
+    }
     const onMove = (ev: PointerEvent) => {
+      if (drag && drag.id === ev.pointerId) {
+        const dx = ev.clientX - drag.x
+        const dy = ev.clientY - drag.y
+        if (!drag.moved && Math.hypot(dx, dy) < 6) return
+        drag.moved = true
+        followRef.current = false
+        pointerRef.current = null
+        dragOnRef.current = true
+        scroll.classList.add('panning')
+        scroll.scrollLeft = drag.left - dx
+        scroll.scrollTop = drag.top - dy
+        return
+      }
       if (ev.pointerType === 'touch') return
       pointerRef.current = pointFrom(ev)
     }
     const onLeave = (ev: PointerEvent) => {
+      if (drag) return
       if (ev.pointerType === 'touch') return
       const next = ev.relatedTarget
       if (tipRef.current && next instanceof Node && tipRef.current.contains(next)) {
@@ -395,22 +500,45 @@ export function NavMap() {
       pointerRef.current = null
     }
     const onDown = (ev: PointerEvent) => {
-      if (ev.pointerType === 'mouse') return
+      if (ev.pointerType === 'mouse' && ev.button !== 0) return
+      drag = {
+        id: ev.pointerId,
+        x: ev.clientX,
+        y: ev.clientY,
+        left: scroll.scrollLeft,
+        top: scroll.scrollTop,
+        moved: false,
+      }
+      canvas.setPointerCapture(ev.pointerId)
+    }
+    const onUp = (ev: PointerEvent) => {
+      if (!drag || drag.id !== ev.pointerId) return
+      const moved = drag.moved
+      drag = null
+      dragOnRef.current = false
+      scroll.classList.remove('panning')
+      if (moved || ev.pointerType === 'mouse') return
       const next = pointFrom(ev)
       const prev = pointerRef.current
       if (prev && Math.hypot(prev.x - next.x, prev.y - next.y) < 8) pointerRef.current = null
       else pointerRef.current = next
     }
+    scroll.addEventListener('scroll', onScroll, { passive: true })
     canvas.addEventListener('pointermove', onMove)
     canvas.addEventListener('pointerleave', onLeave)
     canvas.addEventListener('pointerdown', onDown)
+    canvas.addEventListener('pointerup', onUp)
+    canvas.addEventListener('pointercancel', onUp)
     raf = requestAnimationFrame(draw)
     return () => {
       dead = true
       cancelAnimationFrame(raf)
+      scroll.removeEventListener('scroll', onScroll)
       canvas.removeEventListener('pointermove', onMove)
       canvas.removeEventListener('pointerleave', onLeave)
       canvas.removeEventListener('pointerdown', onDown)
+      canvas.removeEventListener('pointerup', onUp)
+      canvas.removeEventListener('pointercancel', onUp)
     }
   }, [])
 
@@ -424,6 +552,7 @@ export function NavMap() {
       setOpen(false)
       return
     }
+    followRef.current = true
     setSpan(next)
     setOpen(true)
   }
@@ -448,7 +577,11 @@ export function NavMap() {
         <span ref={titleRef}>Chart</span>
         <span ref={readRef} className="navmap-read">—</span>
       </div>
-      <canvas ref={canvasRef} />
+      <div className="navmap-scroll" ref={scrollRef} role="region" aria-label="Chart">
+        <div className="navmap-sheet" ref={sheetRef}>
+          <canvas ref={canvasRef} />
+        </div>
+      </div>
       <div
         ref={tipRef}
         className="navmap-tip"
@@ -502,6 +635,7 @@ export function NavMap() {
           aria-pressed={chartOn && wide}
           onClick={() => {
             if (phone && !open) {
+              followRef.current = true
               setOpen(true)
               return
             }
@@ -646,9 +780,13 @@ function placeTip(
   speedNode.textContent = formatKnots(ship.speed, ship.sway)
   driveNode.textContent = propulsionLabel(ship.port, ship.starboard, ship.hoist, ship.jibHoist, ship.spinHoist)
   tip.hidden = false
-  const parentW = canvas.parentElement?.clientWidth ?? canvas.clientWidth
-  const left = canvas.offsetLeft + other.x
-  const top = canvas.offsetTop + other.y
+  const frame = canvas.closest('.navmap')
+  if (!(frame instanceof HTMLElement)) return
+  const host = canvas.getBoundingClientRect()
+  const parent = frame.getBoundingClientRect()
+  const parentW = frame.clientWidth
+  const left = host.left - parent.left - frame.clientLeft + other.x
+  const top = host.top - parent.top - frame.clientTop + other.y
   tip.style.left = `${left}px`
   tip.style.top = `${top}px`
   const tipW = tip.offsetWidth
