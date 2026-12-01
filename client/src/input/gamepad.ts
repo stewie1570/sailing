@@ -85,6 +85,7 @@ export interface PadSample {
 }
 
 export function deflection(raw: number, sign: 1 | -1, dead = DEADZONE) {
+  if (!Number.isFinite(raw)) return 0
   const pressed = raw * sign
   if (pressed <= dead) return 0
   return Math.min(1, (pressed - dead) / (1 - dead))
@@ -92,6 +93,7 @@ export function deflection(raw: number, sign: 1 | -1, dead = DEADZONE) {
 
 /** Full lever position from a stick, −1 to +1, with a small stop at the centre. */
 export function axisLever(raw: number, sign: 1 | -1) {
+  if (!Number.isFinite(raw)) return 0
   const pressed = raw * sign
   const dead = 0.12
   const mag = Math.abs(pressed)

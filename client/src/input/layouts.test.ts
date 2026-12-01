@@ -5,7 +5,9 @@ import {
   bindingLabel,
   bindingsFor,
   choosePad,
+  defaultBindings,
   detectLayout,
+  f310HardwareNote,
   labelsFor,
   layoutButtons,
   layoutFromSaved,
@@ -66,6 +68,16 @@ describe('standard controller layouts', () => {
     expect(withoutPad(bindingsFor('playstation', 'pad'))).toEqual(withoutPad(map))
     expect(withoutPad(bindingsFor('nintendo', 'pad'))).toEqual(withoutPad(map))
     expect(withoutPad(bindingsFor('standard', 'pad'))).toEqual(withoutPad(map))
+    expect(withoutPad(defaultBindings('pad'))).toEqual(withoutPad(map))
+
+    const all = [
+      ...Object.values(defaultBindings().shared),
+      ...Object.values(defaultBindings().engine),
+      ...Object.values(defaultBindings().sailing),
+    ]
+    expect(all.length).toBe(ACTIONS.length)
+    expect(all.some((binding) => binding && binding.source === 'button' && [8, 10, 11, 16].includes(binding.index))).toBe(false)
+    expect(JSON.stringify(defaultBindings())).not.toMatch(/xbox|playstation|nintendo|logitech|045e|054c|057e/i)
   })
 
   it('names the face buttons the way that pad prints them', () => {
@@ -92,6 +104,29 @@ describe('standard controller layouts', () => {
     expect(detectLayout({ id: 'Logitech Gamepad F310 (STANDARD GAMEPAD Vendor: 046d Product: c21d)', mapping: 'standard' })).toBe('standard')
     expect(detectLayout({ id: 'Generic USB Joystick', mapping: '' })).toBeNull()
     expect(detectLayout({ id: 'Xbox 360 Controller', mapping: '' })).toBeNull()
+    expect(detectLayout({ id: 'Generic HID (Vendor: 1234 Product: abcd)', mapping: 'standard' })).toBe('standard')
+  })
+
+  it('applies the default map to any standard pad, whatever its name', () => {
+    const id = 'Generic HID (Vendor: 1234 Product: abcd)'
+    const map = autoBindings([{ id, index: 3, mapping: 'standard' }])
+    expect(map?.shared.zoomIn).toEqual(control('button', 2, 1, id))
+    expect(map?.shared.rudderPort).toEqual(control('axis', 0, -1, id))
+    expect(map?.engine.portAhead).toEqual(control('axis', 1, -1, id))
+    expect(map?.engine.stbdAstern).toEqual(control('axis', 3, 1, id))
+    expect(map?.sailing.halyardUp).toEqual(control('button', 7, 1, id))
+    expect(map?.sailing.halyardDown).toEqual(control('button', 6, 1, id))
+    expect(map?.sailing.spinOut).toEqual(control('axis', 2, 1, id))
+    expect(map?.sailing.spinIn).toEqual(control('axis', 2, -1, id))
+    expect(autoBindings([{ id: 'Generic USB Joystick', index: 0, mapping: '' }])).toBeNull()
+  })
+
+  it('warns when an F310 can swap the stick and the d-pad', () => {
+    expect(f310HardwareNote([])).toBeNull()
+    expect(f310HardwareNote([{ id: XBOX_ID }])).toBeNull()
+    const note = f310HardwareNote([{ id: 'Logitech Gamepad F310 (STANDARD GAMEPAD Vendor: 046d Product: c21d)' }])
+    expect(note).toMatch(/rear switch to X/)
+    expect(note).toMatch(/Mode/)
   })
 
   it('picks the lowest-index standard pad', () => {
@@ -105,18 +140,19 @@ describe('standard controller layouts', () => {
     expect(autoBindings([{ id: 'Generic USB Joystick', index: 0, mapping: '' }])).toBeNull()
   })
 
-  it('keeps an older hand-made map and follows an empty one', () => {
+  it('keeps an older hand-made map and treats an empty one as the default', () => {
     const empty: LayoutBindings = { shared: {}, engine: {}, sailing: {} }
     const made: LayoutBindings = {
       shared: { zoomIn: control('button', 4, 1) },
       engine: {},
       sailing: {},
     }
-    expect(layoutFromSaved(undefined, empty)).toBe('auto')
+    expect(layoutFromSaved(undefined, empty)).toBe('default')
     expect(layoutFromSaved(undefined, made)).toBe('custom')
     expect(layoutFromSaved('auto', made)).toBe('auto')
+    expect(layoutFromSaved('default', empty)).toBe('default')
     expect(layoutFromSaved('playstation', empty)).toBe('playstation')
-    expect(layoutFromSaved('nope', empty)).toBe('auto')
+    expect(layoutFromSaved('nope', empty)).toBe('default')
     expect(layoutFromSaved('custom', empty)).toBe('custom')
   })
 
@@ -141,6 +177,8 @@ describe('standard controller layouts', () => {
     const pads = [{ id: 'DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)', index: 0, mapping: 'standard' }]
     const binding = bindingsFor('playstation', pads[0].id).sailing.sheetIn!
     expect(labelsFor('auto', pads, binding)).toEqual(layoutButtons('playstation'))
+    expect(labelsFor('default', pads, binding)).toEqual(layoutButtons('playstation'))
+    expect(labelsFor('default', [])).toEqual(layoutButtons('standard'))
     expect(labelsFor('custom', [], { ...binding, padId: XBOX_ID })).toEqual(layoutButtons('xbox'))
     expect(labelsFor('custom', pads, { ...binding, padId: 'Logitech Gamepad F310 (STANDARD GAMEPAD Vendor: 046d Product: c21d)' })).toEqual(layoutButtons('standard'))
     expect(labelsFor('nintendo', pads)).toEqual(layoutButtons('nintendo'))

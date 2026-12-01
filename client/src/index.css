@@ -1017,6 +1017,57 @@ html:-webkit-full-screen {
   .sail-panel .sheet-row { align-self: end; }
   .sheet-track { width: 36px; height: 154px; }
 }
+/* Landscape phones. The sheet sliders leave the right stack and sit on the
+   left, so the mode switch and the controller gear fit above the furlers. */
+@media (max-height: 500px) and (max-width: 950px) and (min-width: 501px) {
+  .throttles.mode-sailing .sail-panel {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "wind"
+      "jib"
+      "spin"
+      "main";
+  }
+  .throttles.mode-sailing .sheet-row {
+    position: fixed;
+    z-index: 7;
+    left: max(8px, env(safe-area-inset-left));
+    right: auto;
+    bottom: calc(max(6px, env(safe-area-inset-bottom)) + var(--m-zoom) + var(--m-rudder));
+    margin: 0;
+    width: max-content;
+    pointer-events: auto;
+  }
+  /* Stay under the menu button. Taller phones keep the full track. */
+  .throttles.mode-sailing .sheet-track {
+    height: min(154px, max(96px, calc(100dvh - var(--m-zoom) - var(--m-rudder) - 78px)));
+  }
+  .throttles.mode-sailing {
+    right: 8px;
+    width: min(300px, calc(100vw - 196px - env(safe-area-inset-left)));
+  }
+  .throttles.mode-sailing .sail-panel { width: 100%; }
+  .throttles.mode-sailing .furler-block {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 3px;
+    width: 100%;
+  }
+  .throttles.mode-sailing .furler-head {
+    flex: 0 0 46px;
+    width: 46px;
+    margin: 0;
+  }
+  .throttles.mode-sailing .furler-head .sail-toggle-name { white-space: nowrap; }
+  .throttles.mode-sailing .furler-line { flex: 1 1 auto; min-width: 0; }
+  .throttles.mode-sailing .furler-end { width: 28px; }
+  .throttles.mode-sailing .furler {
+    flex: 1 1 auto;
+    width: auto;
+    min-width: 0;
+  }
+}
 /* Expand is 10% under half the width and 7% under half the height, so the chart labels clear the rudder. */
 .navmap.wide {
   width: min(45vw, calc((100vw - max(12px, env(safe-area-inset-left)) - 12px) * 0.9));
@@ -1171,6 +1222,7 @@ html:-webkit-full-screen {
   flex-direction: column;
   gap: 10px;
   padding: 16px 16px 12px;
+  overflow: hidden;
   color: #e8eef4;
   background: rgba(10, 20, 32, 0.94);
   border: 1px solid rgba(255, 255, 255, 0.14);
@@ -1179,10 +1231,25 @@ html:-webkit-full-screen {
   outline: none;
 }
 .controller-head {
+  flex: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+}
+.controller-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.controller-scroll > * {
+  flex-shrink: 0;
 }
 .controller-head h2 {
   margin: 0;
@@ -1243,6 +1310,9 @@ html:-webkit-full-screen {
   flex: 1 1 calc(50% - 6px);
   font-size: 12px;
 }
+.controller-layouts button.controller-default {
+  flex-basis: 100%;
+}
 .controller-match {
   align-self: flex-start;
   font: inherit;
@@ -1277,11 +1347,7 @@ html:-webkit-full-screen {
   font-weight: 600;
 }
 .controller-list {
-  overflow: auto;
-  overscroll-behavior: contain;
-  min-height: 0;
-  margin: 0 -6px;
-  padding: 0 6px 4px;
+  padding: 0 0 4px;
 }
 .controller-group {
   margin: 10px 2px 4px;
@@ -1607,7 +1673,7 @@ html:-webkit-full-screen {
  * and rudder stay put. On a phone the engine levers move to the side
  * edges. The chart fills the gap between them, from under the top readouts
  * down to the rudder. The rudder sits just above the scale buttons.
- * Landscape sailing keeps the chart beside the sail panel.
+ * Landscape sailing puts the sheets on the left and the chart between them and the furlers.
  */
 @media (max-width: 500px), (max-height: 500px) and (max-width: 950px) {
   :root {
@@ -2067,12 +2133,12 @@ html:-webkit-full-screen {
   .app:has(.challenge-banner) .hud.navmap.wide {
     top: calc(max(2px, env(safe-area-inset-top)) + 48px);
   }
-  /* Sail controls take the lower right. The chart keeps the left side, still tall. */
+  /* Sheets own the lower left. The chart sits between them and the furlers. */
   body[data-helm='sailing'] .hud.navmap,
   body[data-helm='sailing'] .hud.navmap.wide {
-    left: max(8px, env(safe-area-inset-left));
+    left: calc(max(8px, env(safe-area-inset-left)) + 168px);
     right: auto;
-    width: min(360px, max(210px, calc(100vw - 440px - env(safe-area-inset-left) - env(safe-area-inset-right))));
+    width: min(360px, max(0px, calc(100vw - 168px - 340px - env(safe-area-inset-left))));
     top: calc(max(2px, env(safe-area-inset-top)) + 36px);
     bottom: calc(max(6px, env(safe-area-inset-bottom)) + var(--m-zoom) + var(--m-rudder));
   }
