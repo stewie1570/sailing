@@ -3,7 +3,6 @@ import {
   BEACON_COLUMN,
   BEACON_LAMP,
   BEACONS,
-  BUILDING_SINK,
   ROOF_CONE_RADIUS,
   ROOF_PAD,
   chartToWorld,
@@ -152,14 +151,15 @@ export function colliderWorld(
   const roofHalf = ROOF_CONE_RADIUS * Math.SQRT1_2
   for (const b of townBuildings(map)) {
     const rot = b.rotationY
-    const base = b.ground - BUILDING_SINK
+    const base = b.ground
+    const wallTop = base + b.stone + b.h
     boxes.push({
-      x: b.x, z: b.z, y0: base, y1: base + b.h,
+      x: b.x, z: b.z, y0: base, y1: wallTop,
       cos: Math.cos(rot), sin: Math.sin(rot),
-      halfX: b.w / 2, halfZ: b.d / 2,
+      halfX: b.w / 2 + 0.2, halfZ: b.d / 2 + 0.2,
     })
     const roofH = roofHeight(b.shed)
-    const y0 = base + b.h
+    const y0 = wallTop
     boxes.push({
       x: b.x, z: b.z, y0, y1: y0 + roofH,
       cos: Math.cos(rot), sin: Math.sin(rot),

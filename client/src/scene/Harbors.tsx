@@ -1,19 +1,37 @@
 import { useMemo } from 'react'
 import * as THREE from 'three'
 import type { MapData } from '../map/mapData'
-import { BEACON_COLUMN, BEACON_LAMP, BEACONS, BUILDING_SINK, ROOF_CONE_RADIUS, ROOF_PAD, chartToWorld, dockBoxes, roofHeight, townBuildings } from './harborLayout'
+import { BEACON_COLUMN, BEACON_LAMP, BEACONS, ROOF_CONE_RADIUS, ROOF_PAD, chartToWorld, dockBoxes, roofHeight, townBuildings, type DeckSeam, type TownBuilding } from './harborLayout'
 
 const DECK = new THREE.Color(0.73, 0.69, 0.6)
 const PONTOON = new THREE.Color(0.9, 0.9, 0.86)
 const ROCK = new THREE.Color(0.62, 0.55, 0.45)
-const WALLS = [new THREE.Color(0.85, 0.82, 0.74), new THREE.Color(0.7, 0.68, 0.6), new THREE.Color(0.6, 0.35, 0.25)]
-const ROOFS = [new THREE.Color(0.55, 0.18, 0.12), new THREE.Color(0.3, 0.32, 0.36), new THREE.Color(0.45, 0.25, 0.15)]
+const STONE = [new THREE.Color(0.46, 0.44, 0.4), new THREE.Color(0.4, 0.38, 0.35), new THREE.Color(0.52, 0.48, 0.43)]
+const WALLS = [new THREE.Color(0.91, 0.89, 0.83), new THREE.Color(0.84, 0.79, 0.69), new THREE.Color(0.76, 0.73, 0.64), new THREE.Color(0.68, 0.7, 0.68)]
+const ROOFS = [new THREE.Color(0.26, 0.28, 0.31), new THREE.Color(0.2, 0.22, 0.25), new THREE.Color(0.38, 0.25, 0.18), new THREE.Color(0.44, 0.22, 0.15)]
+const WINDOW = new THREE.Color(0.13, 0.16, 0.2)
+const DOOR = new THREE.Color(0.34, 0.21, 0.13)
+const CHIMNEY = new THREE.Color(0.34, 0.27, 0.24)
+/** Shade fill for the cottages only. The west fronts look away from the sun. */
+const HOUSE_SHADE = new THREE.Color(0.15, 0.14, 0.12)
+
+/** Gable eaves match the old hip: cone radius × √2 × pad, on a mesh that spans ±0.5. */
+const ROOF_SPAN = ROOF_CONE_RADIUS * Math.SQRT2 * ROOF_PAD
 
 interface Placement { position: THREE.Vector3; rotationY: number; scale: THREE.Vector3; color: THREE.Color }
 
-function instanced(geometry: THREE.BufferGeometry, placements: Placement[]): THREE.InstancedMesh | null {
+function instanced(geometry: THREE.BufferGeometry, placements: Placement[], seam: DeckSeam = 0, shade: THREE.Color | null = null): THREE.InstancedMesh | null {
   if (placements.length === 0) return null
-  const mesh = new THREE.InstancedMesh(geometry, new THREE.MeshLambertMaterial(), placements.length)
+  // Crossing docks lose the depth test to the piece they meet. The bias is a
+  // raster state on one extra instanced draw, so the join does not shimmer.
+  const material = new THREE.MeshLambertMaterial({
+    polygonOffset: seam > 0,
+    polygonOffsetFactor: seam,
+    polygonOffsetUnits: seam * 2,
+  })
+  // Set after construction. Passing emissive: undefined warns and still allocates a color.
+  if (shade) material.emissive.copy(shade)
+  const mesh = new THREE.InstancedMesh(geometry, material, placements.length)
   const m = new THREE.Matrix4()
   const q = new THREE.Quaternion()
   placements.forEach((p, i) => {
@@ -23,30 +41,70 @@ function instanced(geometry: THREE.BufferGeometry, placements: Placement[]): THR
     mesh.setColorAt(i, p.color)
   })
   mesh.frustumCulled = false
+  if (seam > 0) mesh.renderOrder = -seam
   return mesh
+}
+
+/** Hip replacement: ridge along local X, slopes toward ±Z, flat face normals. */
+function gableGeometry() {
+  const p: [number, number, number][] = [
+    [-0.5, 0, -0.5],
+    [0.5, 0, -0.5],
+    [0.5, 0, 0.5],
+    [-0.5, 0, 0.5],
+    [-0.5, 1, 0],
+    [0.5, 1, 0],
+  ]
+  const faces = [
+    [2, 4, 3], [2, 5, 4],
+    [0, 5, 1], [0, 4, 5],
+    [0, 3, 4],
+    [1, 5, 2],
+    [0, 1, 2], [0, 2, 3],
+  ]
+  const positions: number[] = []
+  for (const face of faces) {
+    for (const i of face) positions.push(...p[i])
+  }
+  const geometry = new THREE.BufferGeometry()
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+  geometry.computeVertexNormals()
+  return geometry
+}
+
+/** Unit box sits on y = 0, so a placement's y is the bottom of the piece. */
+function pushBox(list: Placement[], building: TownBuilding, lx: number, y: number, lz: number, sx: number, sy: number, sz: number, color: THREE.Color) {
+  const c = Math.cos(building.rotationY)
+  const s = Math.sin(building.rotationY)
+  list.push({
+    position: new THREE.Vector3(building.x + lx * c + lz * s, y, building.z - lx * s + lz * c),
+    rotationY: building.rotationY,
+    scale: new THREE.Vector3(sx, sy, sz),
+    color,
+  })
 }
 
 /**
  * Harbours taken from the painted chart: an enclosed mole, finger pontoons,
- * and the shore town beside the basin.
+ * and the shore town beside the basin. Crossing docks are a second instance
+ * of the same box, biased in the depth buffer, so the join does not shimmer.
  */
 export function Harbors({ map }: { map: MapData }) {
   const meshes = useMemo(() => {
-    const boxes: Placement[] = []
+    const boxes: Placement[][] = [[], []]
+    const homes: Placement[] = []
     const roofs: Placement[] = []
     const beacons: Placement[] = []
 
     const unitBox = new THREE.BoxGeometry(1, 1, 1)
     unitBox.translate(0, 0.5, 0)
-    const roofGeo = new THREE.ConeGeometry(ROOF_CONE_RADIUS, 1, 4, 1)
-    roofGeo.rotateY(Math.PI / 4)
-    roofGeo.translate(0, 0.5, 0)
+    const roofGeo = gableGeometry()
     const beaconGeo = new THREE.CylinderGeometry(BEACON_COLUMN.radiusTop, BEACON_COLUMN.radiusBottom, 1, 10, 1)
     beaconGeo.translate(0, 0.5, 0)
 
     for (const box of dockBoxes(map)) {
       const color = box.kind === 'mole' ? ROCK : box.kind === 'deck' ? DECK : PONTOON
-      boxes.push({
+      boxes[box.seam].push({
         position: new THREE.Vector3(box.x, box.y, box.z),
         rotationY: box.rotationY,
         scale: new THREE.Vector3(box.length, box.height, box.thickness),
@@ -71,21 +129,66 @@ export function Harbors({ map }: { map: MapData }) {
 
     for (const b of townBuildings(map)) {
       const roofH = roofHeight(b.shed)
-      boxes.push({
-        position: new THREE.Vector3(b.x, b.ground - BUILDING_SINK, b.z),
+      const stoneTop = b.ground + b.stone
+      const eave = stoneTop + b.h
+      const stone = STONE[b.k % STONE.length]
+      // A few cottages are bare stone. The rest are whitewash over the plinth.
+      const wall = b.k % 5 === 4 ? STONE[(b.k + 1) % STONE.length].clone().lerp(new THREE.Color(0.8, 0.78, 0.72), 0.65) : WALLS[b.k % WALLS.length]
+      // The plinth steps out past the storey, so the two boxes never share a face.
+      homes.push({
+        position: new THREE.Vector3(b.x, b.ground, b.z),
         rotationY: b.rotationY,
-        scale: new THREE.Vector3(b.w, b.h, b.d),
-        color: WALLS[b.k % WALLS.length],
+        scale: new THREE.Vector3(b.w + 0.4, b.stone, b.d + 0.4),
+        color: stone,
+      })
+      homes.push({
+        position: new THREE.Vector3(b.x, stoneTop - 0.02, b.z),
+        rotationY: b.rotationY,
+        scale: new THREE.Vector3(b.w, b.h + 0.02, b.d),
+        color: wall,
       })
       roofs.push({
-        position: new THREE.Vector3(b.x, b.ground - BUILDING_SINK + b.h, b.z),
+        position: new THREE.Vector3(b.x, eave, b.z),
         rotationY: b.rotationY,
-        scale: new THREE.Vector3(b.w * ROOF_PAD, roofH, b.d * ROOF_PAD),
+        scale: new THREE.Vector3(b.w * ROOF_SPAN, roofH, b.d * ROOF_SPAN),
         color: ROOFS[b.k % ROOFS.length],
       })
+
+      const face = b.d / 2 + 0.02
+      const stoneFace = (b.d + 0.4) / 2 + 0.02
+      // The stone is the ground floor on a hill: the door meets the downhill ground.
+      // Openings stay on the unlit mesh so a shaded wall does not wash them out.
+      if (b.stone > 2.15) {
+        const doorH = Math.min(2.15, b.stone - 0.35)
+        pushBox(boxes[0], b, -b.w * 0.26, b.ground + 0.12, stoneFace, 1.25, doorH, 0.12, DOOR)
+        if (b.stone > 2.5) {
+          pushBox(boxes[0], b, b.w * 0.2, b.ground + 0.55, stoneFace, Math.min(1.45, b.w * 0.14), Math.min(1.15, b.stone - 1.1), 0.1, WINDOW)
+        }
+      } else {
+        pushBox(boxes[0], b, -b.w * 0.22, stoneTop, face, 1.15, Math.min(2.15, b.h - 0.55), 0.12, DOOR)
+      }
+      const windows = b.shed ? 3 : 2
+      const span = b.w * 0.62
+      const winW = Math.min(2.4, (span / windows) * 0.62)
+      const winH = Math.min(1.35, b.h * 0.4)
+      const winY = eave - 0.5 - winH
+      for (let i = 0; i < windows; i++) {
+        const lx = -span / 2 + (span / windows) * (i + 0.5)
+        pushBox(boxes[0], b, lx, winY, face, winW, winH, 0.1, WINDOW)
+      }
+      if (b.k % 6 !== 0) {
+        const side = b.k % 2 === 0 ? 1 : -1
+        pushBox(homes, b, side * b.w * 0.22, eave + roofH - 0.45, 0, 1.15, 1.6, 1.15, CHIMNEY)
+      }
     }
 
-    return [instanced(unitBox, boxes), instanced(roofGeo, roofs), instanced(beaconGeo, beacons)].filter((m): m is THREE.InstancedMesh => m !== null)
+    return [
+      instanced(unitBox, boxes[0]),
+      instanced(unitBox, boxes[1], 1),
+      instanced(unitBox, homes, 0, HOUSE_SHADE),
+      instanced(roofGeo, roofs),
+      instanced(beaconGeo, beacons),
+    ].filter((m): m is THREE.InstancedMesh => m !== null)
   }, [map])
 
   return <>{meshes.map((m, i) => <primitive key={i} object={m} />)}</>

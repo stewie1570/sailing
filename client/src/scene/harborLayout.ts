@@ -18,6 +18,13 @@ interface Segment {
   kind: Kind
 }
 
+/**
+ * Which coplanar deck wins the depth test. Fingers run across a walkway or a
+ * quay lip, and mole arms cross at the corners. Those shared tops used to
+ * flicker. Seam 1 is drawn with a depth offset so the seam 0 piece stays put.
+ */
+export type DeckSeam = 0 | 1
+
 interface Comb {
   x0: number
   y0: number
@@ -112,6 +119,8 @@ export interface HarborPiece {
   harbor: number
   /** A sail finger a sloop can lie against. Linkspan wings are not slips. */
   slip?: 'sail'
+  /** 0 keeps the surface. 1 gives way where another dock crosses it. */
+  seam: DeckSeam
 }
 
 interface FingerSpot {
@@ -263,6 +272,7 @@ function terminalPieces(terminal: Terminal, mpp: number): HarborPiece[] {
     thickness: terminal.wall,
     kind: 'deck',
     harbor: terminal.harbor,
+    seam: 0,
   }]
   for (const lip of QUAY_LIPS) {
     if (lip.id !== terminal.id) continue
@@ -280,6 +290,7 @@ function terminalPieces(terminal: Terminal, mpp: number): HarborPiece[] {
       thickness: lip.extra,
       kind: 'deck',
       harbor: terminal.harbor,
+      seam: 0,
     })
   }
   const along = px(terminal.wall / 2 + terminal.clearLength / 2)
@@ -296,6 +307,7 @@ function terminalPieces(terminal: Terminal, mpp: number): HarborPiece[] {
       thickness: terminal.wall,
       kind: 'finger',
       harbor: terminal.harbor,
+      seam: 1,
     })
   }
   return out
@@ -305,9 +317,12 @@ function terminalPieces(terminal: Terminal, mpp: number): HarborPiece[] {
 export function harborPieces(metersPerPixel = CHART_MPP): HarborPiece[] {
   const out: HarborPiece[] = []
   MARINAS.forEach((marina, harbor) => {
-    for (const seg of marina.segments) out.push({ ...seg, harbor })
+    // Neighbouring arms share a corner. Alternating seams keeps one top continuous.
+    marina.segments.forEach((seg, index) => {
+      out.push({ ...seg, harbor, seam: index % 2 === 0 ? 0 : 1 })
+    })
     for (const comb of marina.combs) {
-      out.push({ x0: comb.x0, y0: comb.y0, x1: comb.x1, y1: comb.y1, thickness: WALK, kind: 'deck', harbor })
+      out.push({ x0: comb.x0, y0: comb.y0, x1: comb.x1, y1: comb.y1, thickness: WALK, kind: 'deck', harbor, seam: 0 })
       for (const finger of combFingers(comb, marina.basin)) {
         out.push({
           x0: finger.bx,
@@ -318,6 +333,7 @@ export function harborPieces(metersPerPixel = CHART_MPP): HarborPiece[] {
           kind: 'finger',
           harbor,
           slip: 'sail',
+          seam: 1,
         })
       }
     }
@@ -510,6 +526,8 @@ export interface DockBox {
   height: number
   thickness: number
   kind: Kind
+  /** 0 draws in front of a crossing dock. 1 is the piece that gives way. */
+  seam: DeckSeam
 }
 
 /** World-space dock, walkway and finger boxes. Shared by the harbour meshes and the boat collision. */
@@ -534,6 +552,7 @@ export function dockBoxes(map: MapData): DockBox[] {
       height: mole ? 4.3 : 0.7,
       thickness: seg.thickness,
       kind: seg.kind,
+      seam: seg.seam,
     })
   }
   return out
@@ -563,22 +582,81 @@ export interface TownBuilding {
   k: number
   x: number
   z: number
+  /** World y of the stone base. Already sunk into the slope. */
   ground: number
   rotationY: number
   w: number
   d: number
+  /** Whitewash storey above the stone, metres. */
   h: number
+  /** Stone plinth, metres. On a hillside it runs down to the low corner. */
+  stone: number
   shed: boolean
 }
 
 /** How far the wall mesh is sunk into the ground so the foundation doesn't float. */
 export const BUILDING_SINK = 0.3
+/** Stone left showing above the uphill ground, so the plaster starts clear of the hill. */
+const STONE_COURSE = 0.7
+/** Cap on how far a foundation chases the downhill corner. Steeper than this stays in the hill. */
+const SLOPE_CAP = 14
+
+/**
+ * A level floor on a slope. The base stays with the low corner and the stone
+ * tops out just above the high corner, so the downhill wall is masonry instead
+ * of a gap. `low` below the water stops at the waterline.
+ */
+export function houseSeat(low: number, high: number, storey: number) {
+  const floor = Math.max(Math.min(low, high), -0.2)
+  const crest = Math.max(low, high)
+  const drop = Math.min(Math.max(crest - floor, 0), SLOPE_CAP)
+  const ground = crest - drop - BUILDING_SINK
+  const stone = drop + BUILDING_SINK + STONE_COURSE
+  return { ground, stone, eave: ground + stone + storey }
+}
 /** ConeGeometry radius of the hip roof, in the unscaled mesh. */
 export const ROOF_CONE_RADIUS = 0.72
 export const ROOF_PAD = 1.08
 
 export function roofHeight(shed: boolean) {
   return shed ? 3.6 : 2.8
+}
+
+/** Rise per horizontal metre around a point. */
+function slopeRise(map: MapData, x: number, z: number) {
+  const step = 7
+  const hx = map.heightAt(x + step, z) - map.heightAt(x - step, z)
+  const hz = map.heightAt(x, z + step) - map.heightAt(x, z - step)
+  return Math.hypot(hx, hz) / (step * 2)
+}
+
+/** Long axis along the contour, so the front of the cottage faces downhill. */
+function contourYaw(map: MapData, x: number, z: number, jitter: number) {
+  const step = 7
+  const hx = map.heightAt(x + step, z) - map.heightAt(x - step, z)
+  const hz = map.heightAt(x, z + step) - map.heightAt(x, z - step)
+  if (hx * hx + hz * hz < 0.25) return jitter
+  const len = Math.hypot(hx, hz)
+  // Contour is the uphill gradient turned a quarter turn.
+  const cx = -hz / len
+  const cz = hx / len
+  return Math.atan2(-cz, cx) + jitter * 0.5
+}
+
+/** Lowest and highest ground under the footprint. The heightmap is smooth, so a 3×3 grid is enough. */
+function footprintRange(map: MapData, x: number, z: number, rotationY: number, w: number, d: number) {
+  const c = Math.cos(rotationY)
+  const s = Math.sin(rotationY)
+  let low = Infinity
+  let high = -Infinity
+  for (const lx of [-0.5, 0, 0.5]) {
+    for (const lz of [-0.5, 0, 0.5]) {
+      const h = map.heightAt(x + lx * w * c + lz * d * s, z - lx * w * s + lz * d * c)
+      if (h < low) low = h
+      if (h > high) high = h
+    }
+  }
+  return { low, high }
 }
 
 /** Shore buildings. The same list drives the meshes and the collision boxes. */
@@ -591,18 +669,29 @@ export function townBuildings(map: MapData): TownBuilding[] {
         const jx = px + ((k * 5) % 4) * 0.45
         const jz = py + ((k * 3) % 5) * 0.35
         const c = chartToWorld(map, jx, jz, 0)
-        const ground = map.heightAt(c.x, c.z)
-        if (ground < 0.5 || !map.isLand(c.x, c.z)) { k++; continue }
+        const center = map.heightAt(c.x, c.z)
+        if (center < 0.5 || !map.isLand(c.x, c.z)) { k++; continue }
         const shed = k % 8 === 0
+        const w = (shed ? 22 : 12) + (k % 3) * 3
+        // A steep face gets a shallower plan, so the downhill stone stays a
+        // ground storey instead of a tower. The long wall still follows the hill.
+        const rise = slopeRise(map, c.x, c.z)
+        const fullD = (shed ? 14 : 8) + ((k * 7) % 4) * 2
+        const d = rise > 0.05 ? Math.min(fullD, Math.max(3.8, 2.2 / rise)) : fullD
+        const h = (shed ? 7 : 4.5) + (k % 3) * 1.4
+        const rotationY = contourYaw(map, c.x, c.z, ((k * 37) % 9 - 4) * 0.08)
+        const slope = footprintRange(map, c.x, c.z, rotationY, w, d)
+        const seat = houseSeat(slope.low, slope.high, h)
         out.push({
           k,
           x: c.x,
           z: c.z,
-          ground,
-          rotationY: ((k * 37) % 9 - 4) * 0.08,
-          w: (shed ? 22 : 12) + (k % 3) * 3,
-          d: (shed ? 14 : 8) + ((k * 7) % 4) * 2,
-          h: (shed ? 7 : 4.5) + (k % 3) * 1.4,
+          ground: seat.ground,
+          rotationY,
+          w,
+          d,
+          h,
+          stone: seat.stone,
           shed,
         })
         k++
