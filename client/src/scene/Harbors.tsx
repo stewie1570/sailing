@@ -1,11 +1,14 @@
 import { useMemo } from 'react'
 import * as THREE from 'three'
 import type { MapData } from '../map/mapData'
-import { BEACON_COLUMN, BEACON_LAMP, BEACONS, ROOF_CONE_RADIUS, ROOF_PAD, chartToWorld, dockBoxes, roofHeight, townBuildings, type DeckSeam, type TownBuilding } from './harborLayout'
+import { BEACON_COLUMN, BEACON_LAMP, BEACONS, ROOF_CONE_RADIUS, ROOF_PAD, chartToWorld, dockBoxes, dockPiles, roofHeight, townBuildings, type DeckSeam, type TownBuilding } from './harborLayout'
+import { makePlankTexture, plankVertexShader } from './planks'
 
-const DECK = new THREE.Color(0.73, 0.69, 0.6)
-const PONTOON = new THREE.Color(0.9, 0.9, 0.86)
 const ROCK = new THREE.Color(0.62, 0.55, 0.45)
+/** Same teak family as the sloop's deck. Fingers are the lighter boards. */
+const FINGER_WOOD = new THREE.Color(0.62, 0.48, 0.32)
+const DECK_WOOD = new THREE.Color(0.54, 0.4, 0.26)
+const PILE_WOOD = new THREE.Color(0.4, 0.29, 0.18)
 const STONE = [new THREE.Color(0.46, 0.44, 0.4), new THREE.Color(0.4, 0.38, 0.35), new THREE.Color(0.52, 0.48, 0.43)]
 const WALLS = [new THREE.Color(0.91, 0.89, 0.83), new THREE.Color(0.84, 0.79, 0.69), new THREE.Color(0.76, 0.73, 0.64), new THREE.Color(0.68, 0.7, 0.68)]
 const ROOFS = [new THREE.Color(0.26, 0.28, 0.31), new THREE.Color(0.2, 0.22, 0.25), new THREE.Color(0.38, 0.25, 0.18), new THREE.Color(0.44, 0.22, 0.15)]
@@ -20,7 +23,13 @@ const ROOF_SPAN = ROOF_CONE_RADIUS * Math.SQRT2 * ROOF_PAD
 
 interface Placement { position: THREE.Vector3; rotationY: number; scale: THREE.Vector3; color: THREE.Color }
 
-function instanced(geometry: THREE.BufferGeometry, placements: Placement[], seam: DeckSeam = 0, shade: THREE.Color | null = null): THREE.InstancedMesh | null {
+function woodTone(base: THREE.Color, x: number, z: number, amount: number) {
+  const n = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453
+  const t = n - Math.floor(n)
+  return base.clone().multiplyScalar(1 - amount + t * amount * 2)
+}
+
+function instanced(geometry: THREE.BufferGeometry, placements: Placement[], seam: DeckSeam = 0, shade: THREE.Color | null = null, map: THREE.Texture | null = null): THREE.InstancedMesh | null {
   if (placements.length === 0) return null
   // Crossing docks lose the depth test to the piece they meet. The bias is a
   // raster state on one extra instanced draw, so the join does not shimmer.
@@ -29,6 +38,14 @@ function instanced(geometry: THREE.BufferGeometry, placements: Placement[], seam
     polygonOffsetFactor: seam,
     polygonOffsetUnits: seam * 2,
   })
+  // Set after construction. Passing map: undefined warns and still allocates.
+  // The tile is a brightness mask. The shader scales it to the instance's metres.
+  if (map) {
+    material.map = map
+    material.onBeforeCompile = (shader) => {
+      shader.vertexShader = plankVertexShader(shader.vertexShader)
+    }
+  }
   // Set after construction. Passing emissive: undefined warns and still allocates a color.
   if (shade) material.emissive.copy(shade)
   const mesh = new THREE.InstancedMesh(geometry, material, placements.length)
@@ -88,10 +105,14 @@ function pushBox(list: Placement[], building: TownBuilding, lx: number, y: numbe
  * Harbours taken from the painted chart: an enclosed mole, finger pontoons,
  * and the shore town beside the basin. Crossing docks are a second instance
  * of the same box, biased in the depth buffer, so the join does not shimmer.
+ * Walkways and fingers are planked. Moles stay rock. Piles are one more
+ * instanced cylinder, with no texture sample of their own.
  */
 export function Harbors({ map }: { map: MapData }) {
   const meshes = useMemo(() => {
     const boxes: Placement[][] = [[], []]
+    const wood: Placement[][] = [[], []]
+    const piles: Placement[] = []
     const homes: Placement[] = []
     const roofs: Placement[] = []
     const beacons: Placement[] = []
@@ -101,14 +122,35 @@ export function Harbors({ map }: { map: MapData }) {
     const roofGeo = gableGeometry()
     const beaconGeo = new THREE.CylinderGeometry(BEACON_COLUMN.radiusTop, BEACON_COLUMN.radiusBottom, 1, 10, 1)
     beaconGeo.translate(0, 0.5, 0)
+    // Six sides. The top cap is the part you look down on; the base sits in the deck.
+    const pileGeo = new THREE.CylinderGeometry(0.94, 1, 1, 6, 1, false)
+    pileGeo.translate(0, 0.5, 0)
+    const planks = makePlankTexture()
 
-    for (const box of dockBoxes(map)) {
-      const color = box.kind === 'mole' ? ROCK : box.kind === 'deck' ? DECK : PONTOON
-      boxes[box.seam].push({
+    const docks = dockBoxes(map)
+    for (const box of docks) {
+      if (box.kind === 'mole') {
+        boxes[box.seam].push({
+          position: new THREE.Vector3(box.x, box.y, box.z),
+          rotationY: box.rotationY,
+          scale: new THREE.Vector3(box.length, box.height, box.thickness),
+          color: ROCK,
+        })
+        continue
+      }
+      wood[box.seam].push({
         position: new THREE.Vector3(box.x, box.y, box.z),
         rotationY: box.rotationY,
         scale: new THREE.Vector3(box.length, box.height, box.thickness),
-        color,
+        color: woodTone(box.kind === 'finger' ? FINGER_WOOD : DECK_WOOD, box.x, box.z, 0.06),
+      })
+    }
+    for (const pile of dockPiles(docks)) {
+      piles.push({
+        position: new THREE.Vector3(pile.x, pile.y, pile.z),
+        rotationY: pile.rotationY,
+        scale: new THREE.Vector3(pile.radius, pile.height, pile.radius),
+        color: woodTone(PILE_WOOD, pile.x, pile.z, 0.14),
       })
     }
 
@@ -183,6 +225,9 @@ export function Harbors({ map }: { map: MapData }) {
     }
 
     return [
+      instanced(unitBox, wood[0], 0, null, planks),
+      instanced(unitBox, wood[1], 1, null, planks),
+      instanced(pileGeo, piles),
       instanced(unitBox, boxes[0]),
       instanced(unitBox, boxes[1], 1),
       instanced(unitBox, homes, 0, HOUSE_SHADE),

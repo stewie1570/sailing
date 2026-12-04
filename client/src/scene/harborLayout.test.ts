@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url'
 import { inflateSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
 import type { MapData } from '../map/mapData'
-import { CHART_MPP, dockBoxes, houseSeat, townBuildings, type DockBox } from './harborLayout'
+import { CHART_MPP, dockBoxes, dockPiles, houseSeat, townBuildings, type DockBox } from './harborLayout'
 
 const chart = { width: 1024, height: 768, metersPerPixel: CHART_MPP } as MapData
 
@@ -72,6 +72,62 @@ describe('dock seams', () => {
     }
     expect(crossings).toBeGreaterThan(10)
     expect(moleJoins).toBeGreaterThan(0)
+  })
+})
+
+describe('dock piles', () => {
+  const boxes = dockBoxes(chart)
+  const piles = dockPiles(boxes)
+  const wood = boxes.filter((box) => box.kind !== 'mole')
+
+  function inside(box: DockBox, x: number, z: number, radius: number) {
+    const dx = x - box.x
+    const dz = z - box.z
+    const c = Math.cos(box.rotationY)
+    const s = Math.sin(box.rotationY)
+    const lx = dx * c - dz * s
+    const lz = dx * s + dz * c
+    return Math.abs(lx) + radius <= box.length / 2 + 0.02 && Math.abs(lz) + radius <= box.thickness / 2 + 0.02
+  }
+
+  it('stays on the deck, clear of the slip, and small enough to instance once', () => {
+    expect(piles.length).toBeGreaterThan(80)
+    // Six-sided cylinder, caps included: 24 triangles. One draw for the lot.
+    expect(piles.length * 24).toBeLessThan(22_000)
+    for (const pile of piles) {
+      expect(wood.some((box) => inside(box, pile.x, pile.z, pile.radius))).toBe(true)
+      expect(pile.y).toBeGreaterThan(0.7)
+      expect(pile.y).toBeLessThan(0.95)
+      expect(pile.y + pile.height).toBeGreaterThan(1.9)
+      expect(pile.y + pile.height).toBeLessThan(2.7)
+      expect(pile.radius).toBeGreaterThan(0.3)
+      expect(pile.radius).toBeLessThan(0.46)
+    }
+  })
+
+  it('leaves a gap between posts so they do not z-fight', () => {
+    const cell = 2
+    const grid = new Map<string, typeof piles>()
+    for (const pile of piles) {
+      const key = `${Math.floor(pile.x / cell)},${Math.floor(pile.z / cell)}`
+      const bucket = grid.get(key)
+      if (bucket) bucket.push(pile)
+      else grid.set(key, [pile])
+    }
+    for (const pile of piles) {
+      const cx = Math.floor(pile.x / cell)
+      const cz = Math.floor(pile.z / cell)
+      for (let ix = cx - 1; ix <= cx + 1; ix++) {
+        for (let iz = cz - 1; iz <= cz + 1; iz++) {
+          for (const other of grid.get(`${ix},${iz}`) ?? []) {
+            if (other === pile) continue
+            const dx = other.x - pile.x
+            const dz = other.z - pile.z
+            expect(dx * dx + dz * dz).toBeGreaterThan(1.1 * 1.1)
+          }
+        }
+      }
+    }
   })
 })
 
