@@ -5,13 +5,11 @@ import { JIB_AREA, SAIL_AREA, SPIN_AREA } from './sail'
  *
  * Wind on the sails pushes sideways, and that push is applied high, at the
  * centre of effort. The ballast keel resists it. A little more lead in the
- * keel than the first cut, so she only takes up four fifths of the heel that
- * sail force would have made, and she firms up at 20°. The first cut kept
- * going until the rail was down, which is the lean in a hard close reach at
- * 23 knots. The hull settles where the heeling moment and the righting moment
- * match, so the angle follows the square of the apparent wind and then stops
- * getting steeper. It is a pose on the mesh. The speed model does not read it
- * back,
+ * keel than the first cut adds righting moment. That moment grows as the
+ * tangent of the heel and runs away as she nears 24°, so a harder wind always
+ * adds a little heel and the angle approaches 24° without a cutoff. A fresh
+ * close reach settles near 16°. A hard press, the 23-knot close reach, sits
+ * near 20°. It is a pose on the mesh. The speed model does not read it back,
  * which keeps the extra work to a few arithmetic operations a frame.
  *
  * The sideways share of a drawing sail is largest on a close reach. A beam
@@ -36,24 +34,23 @@ const JIB_W = JIB_AREA / PLAN
  */
 const SPIN_W = 0.38 * (SPIN_AREA / PLAN)
 /**
- * sin(heel) per (m/s)² of apparent wind, with the full working sail drawing
- * on the point of sail where the sideways share is 1.
- * About 20° in a fresh close reach, before the ballast factor below.
+ * Heeling moment per (m/s)² of apparent wind, with the full working sail
+ * drawing on the point of sail where the sideways share is 1. Divided by the
+ * keel weight below, this is the argument of the balance.
  */
-const STIFFNESS = 0.00283
+const HEEL_COUPLE = 0.017893
 /**
- * Extra weight in the keel. The sail force is unchanged; the angle she
- * settles at is this share of the heel that force would have made.
- * 0.8 is 20% less susceptible to heeling.
+ * Righting moment, relative to the hull the couple above was drawn for.
+ * 1.25 is a quarter more lead in the keel.
  */
-const BALLAST = 0.8
+const KEEL = 1.25
 /** Bare spar and topsides, as a fraction of the full working sail. */
 const HULL_WINDAGE = 0.08
 /**
- * As far as this keel will lay her over. A cruising sloop firms up here,
- * well before the rail goes under. The first cut stopped at 32°.
+ * The angle the righting moment runs away toward. The balance approaches it
+ * and does not cross it. There is no clamp on the result.
  */
-export const HEEL_MAX = (20 * Math.PI) / 180
+export const HEEL_MAX = (24 * Math.PI) / 180
 /**
  * Seconds for a heavy keel to take up about two thirds of a new angle.
  * A gust and a tack roll her over. They do not snap her there.
@@ -101,11 +98,10 @@ export function heelTarget(awa: number, aws: number, main: number, jib: number, 
   const powered = heelingShare(abs) * cloth
   const side = powered > hullShare(abs) * HULL_WINDAGE ? powered : hullShare(abs) * HULL_WINDAGE
   const q = aws > 0 ? aws * aws : 0
-  let sine = STIFFNESS * q * side
-  if (sine > 1) sine = 1
-  if (sine <= 0) return 0
-  let angle = Math.asin(sine) * BALLAST
-  if (angle > HEEL_MAX) angle = HEEL_MAX
+  if (q <= 0 || side <= 0) return 0
+  // Heeling moment over righting moment. The righting moment is modeled as
+  // tan(π/2 · heel / HEEL_MAX), so the match is an atan that firms up at HEEL_MAX.
+  const angle = HEEL_MAX * (2 / Math.PI) * Math.atan((HEEL_COUPLE * q * side) / KEEL)
   return awa < 0 ? -angle : angle
 }
 

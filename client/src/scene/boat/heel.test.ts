@@ -55,16 +55,18 @@ describe('heel angle', () => {
     expect(heelTarget(-reach, 11, 1, 1, 0)).toBeCloseTo(-heelTarget(reach, 11, 1, 1, 0), 8)
   })
 
-  it('is a clear lean in a fresh breeze and firms up at 20° in a near gale', () => {
+  it('is a clear lean in a fresh breeze and firms up short of the keel angle in a gale', () => {
     const fresh = Math.abs(heelTarget(reach, 11, 1, 1, 0))
     const gale = Math.abs(heelTarget(reach, 16, 1, 1, 0))
-    // Extra keel ballast keeps four fifths of the heel in ordinary wind, so a
-    // fresh reach is about 16°. A near gale, and a hard close reach at 23 knots,
-    // stop at 20° instead of the old rail-down 32°.
+    const harder = Math.abs(heelTarget(reach, 30, 1, 1, 0))
+    // A quarter more keel. A fresh reach is about 16°. More wind always adds
+    // a little, and the angle approaches 24° without landing on a cutoff.
     expect(fresh * (180 / Math.PI)).toBeCloseTo(16, 0)
     expect(gale).toBeGreaterThan(fresh)
-    expect(gale).toBeCloseTo(HEEL_MAX, 5)
-    expect(Math.abs(heelTarget(deg(43), 16.5, 1, 1, 0))).toBeCloseTo(HEEL_MAX, 5)
+    expect(gale * (180 / Math.PI)).toBeCloseTo(20, 0)
+    expect(harder).toBeGreaterThan(gale)
+    expect(harder).toBeLessThan(HEEL_MAX)
+    expect(Math.abs(heelTarget(deg(43), 16.5, 1, 1, 0)) * (180 / Math.PI)).toBeCloseTo(20, 0)
   })
 
   it('is only a whisper in light air and with the sails off', () => {
@@ -82,7 +84,7 @@ describe('heel angle', () => {
     const main = Math.abs(heelTarget(reach, 11, 1, 0, 0))
     expect(luffing).toBeLessThan(drawing * 0.25)
     expect(main).toBeGreaterThan(drawing * 0.5)
-    expect(main).toBeLessThan(drawing * 0.8)
+    expect(main).toBeLessThan(drawing * 0.9)
   })
 
   it('heels on a close reach and a beam reach, and stands up on a run', () => {
