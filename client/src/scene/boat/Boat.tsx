@@ -41,6 +41,7 @@ import {
   type Pose,
 } from './physics'
 import { stepMotion, WHEEL_LOCK, RUDDER_LOCK } from './dynamics'
+import { heelTarget, stepHeel } from './heel'
 import { getBoom, getClew, getHoist, getJibHoist, getSpinHalf, getSpinHoist, luffAmount, readRig, stepHoist, stepJibHoist, stepSpinHoist } from './sail'
 import { getWind, getWindDebug } from './wind'
 import { hullShape } from './shapes'
@@ -88,6 +89,10 @@ function disposeMesh(mesh: THREE.Mesh) {
  * to the lakebed, then comes back at the berth it started on. The camera rides along
  * and chases the heading about a second behind, finishing at the same angle
  * relative to the hull.
+ * A drawing sail lays the hull over to leeward. The lean is strongest on a
+ * close reach, still strong on a beam reach, and gone on a run. It is a roll
+ * of the mesh about the bow axis, so the chase view stays level and the
+ * waterline the collision uses does not move. The wash stays on the lake.
  */
 export function Boat({ map, slot = 0 }: { map: MapData; slot?: number }) {
   const cargoOnDeck = useChallenge().cargo === 'deck'
@@ -137,6 +142,8 @@ export function Boat({ map, slot = 0 }: { map: MapData; slot?: number }) {
     pushed: boolean
   }[] | null>(null)
   const group = useRef<THREE.Group>(null)
+  const attitude = useRef<THREE.Group>(null)
+  const heel = useRef(0)
   const wheelRef = useRef<THREE.Group>(null)
   const boomRef = useRef<THREE.Group>(null)
   const sailRef = useRef<THREE.Group>(null)
@@ -174,6 +181,7 @@ export function Boat({ map, slot = 0 }: { map: MapData; slot?: number }) {
       get speed() { return pose.speed },
       get sway() { return pose.sway },
       get yawRate() { return pose.yawRate },
+      get heel() { return heel.current },
       get port() { return getHelm().port },
       get starboard() { return getHelm().starboard },
       get rudder() { return getHelm().rudder },
@@ -431,11 +439,28 @@ export function Boat({ map, slot = 0 }: { map: MapData; slot?: number }) {
 
     const y = swell(pose.x, pose.z, time) - wreck.depth
     const g = group.current
+    // Sinking takes the keel's righting moment with it, so the lean eases out.
+    const afloat = wreck.depth > 0 ? Math.max(0, 1 - wreck.depth / 3) : 1
+    const target = afloat * heelTarget(
+      trim.main.awa,
+      trim.main.aws,
+      hoistNow * (1 - flap),
+      getJibHoist() * (1 - trim.jib.luff),
+      getSpinHoist() * (1 - trim.spin.luff),
+    )
+    heel.current = stepHeel(heel.current, target, frame)
     if (g) {
       g.position.set(pose.x, y, pose.z)
       g.rotation.x = sinkPitch(wreck.depth)
       g.rotation.y = pose.yaw
-      g.updateWorldMatrix(true, false)
+      const lean = attitude.current
+      if (lean) {
+        // Positive roll puts the starboard rail down.
+        lean.rotation.z = heel.current
+        lean.updateWorldMatrix(true, false)
+      } else {
+        g.updateWorldMatrix(true, false)
+      }
     }
     // Hung only inside a basin. The mesh is not part of the collider, so this is only a draw flag.
     const hung = inHarbor(map, pose.x, pose.z)
@@ -467,8 +492,9 @@ export function Boat({ map, slot = 0 }: { map: MapData; slot?: number }) {
     }
     // The guard projects this after it has moved the lens, so the slider
     // sits on the picture rather than on an aim that may be inside the hull.
-    scratch.hub.set(hardware.wheel.x, hardware.wheel.y, hardware.wheel.z).applyMatrix4(g.matrixWorld)
-    scratch.rim.set(hardware.wheel.x + WHEEL_RADIUS, hardware.wheel.y, hardware.wheel.z).applyMatrix4(g.matrixWorld)
+    const basis = attitude.current ?? g
+    scratch.hub.set(hardware.wheel.x, hardware.wheel.y, hardware.wheel.z).applyMatrix4(basis.matrixWorld)
+    scratch.rim.set(hardware.wheel.x + WHEEL_RADIUS, hardware.wheel.y, hardware.wheel.z).applyMatrix4(basis.matrixWorld)
     publishWheelWorld(scratch.hub, scratch.rim)
   })
 
@@ -485,44 +511,46 @@ export function Boat({ map, slot = 0 }: { map: MapData; slot?: number }) {
 
   return (
     <group ref={group} position={[pose.x, 0, pose.z]} rotation={[0, pose.yaw, 0]}>
-      <primitive object={hull} />
-      {cargoOnDeck && (
-        <group position={[CARGO_DECK.x, CARGO_DECK.y + 0.04, CARGO_DECK.z]}>
-          <Crate />
+      <group ref={attitude}>
+        <primitive object={hull} />
+        {cargoOnDeck && (
+          <group position={[CARGO_DECK.x, CARGO_DECK.y + 0.04, CARGO_DECK.z]}>
+            <Crate />
+          </group>
+        )}
+        <primitive object={fenders} visible={fendersHung} />
+        <group ref={boomRef} position={[rig.boomX, rig.boomY, rig.boomZ]}>
+          <primitive object={boomMesh} />
+          <group ref={sailRef} visible={false}>
+            <primitive object={sailMesh} />
+          </group>
         </group>
-      )}
-      <primitive object={fenders} visible={fendersHung} />
-      <group ref={boomRef} position={[rig.boomX, rig.boomY, rig.boomZ]}>
-        <primitive object={boomMesh} />
-        <group ref={sailRef} visible={false}>
-          <primitive object={sailMesh} />
+        <group ref={jibRef} visible={false}>
+          <primitive object={jibMesh} />
         </group>
-      </group>
-      <group ref={jibRef} visible={false}>
-        <primitive object={jibMesh} />
-      </group>
-      <group ref={spinSailRef} visible={false}>
-        <primitive object={spinMesh} />
-      </group>
-      <group ref={vaneRef} position={[0, rig.vaneY, rig.vaneZ]}>
-        <primitive object={vaneMesh} />
-      </group>
-      <group ref={wheelRef} position={[wheelPos.x, wheelPos.y, wheelPos.z]}>
-        <primitive object={wheel} />
-      </group>
-      <group ref={rudderRef} position={[rudderPos.x, rudderPos.y, rudderPos.z]}>
-        <primitive object={rudderMesh} />
-      </group>
-      <group position={[portPos.x, portPos.y, portPos.z]}>
-        <primitive object={portStrut} />
-        <group ref={portSpinRef}>
-          <primitive object={portProp} />
+        <group ref={spinSailRef} visible={false}>
+          <primitive object={spinMesh} />
         </group>
-      </group>
-      <group position={[stbdPos.x, stbdPos.y, stbdPos.z]}>
-        <primitive object={stbdStrut} />
-        <group ref={stbdSpinRef}>
-          <primitive object={stbdProp} />
+        <group ref={vaneRef} position={[0, rig.vaneY, rig.vaneZ]}>
+          <primitive object={vaneMesh} />
+        </group>
+        <group ref={wheelRef} position={[wheelPos.x, wheelPos.y, wheelPos.z]}>
+          <primitive object={wheel} />
+        </group>
+        <group ref={rudderRef} position={[rudderPos.x, rudderPos.y, rudderPos.z]}>
+          <primitive object={rudderMesh} />
+        </group>
+        <group position={[portPos.x, portPos.y, portPos.z]}>
+          <primitive object={portStrut} />
+          <group ref={portSpinRef}>
+            <primitive object={portProp} />
+          </group>
+        </group>
+        <group position={[stbdPos.x, stbdPos.y, stbdPos.z]}>
+          <primitive object={stbdStrut} />
+          <group ref={stbdSpinRef}>
+            <primitive object={stbdProp} />
+          </group>
         </group>
       </group>
       <primitive object={portWash.mesh} />

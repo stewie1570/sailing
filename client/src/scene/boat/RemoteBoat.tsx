@@ -24,14 +24,18 @@ import {
   rigFrame,
   spinFrame,
 } from './geometry'
+import { heelTarget, stepHeel } from './heel'
 import { swell } from './physics'
 import { sinkPitch } from './ram'
-import { spinHalfFromCenter } from './sail'
+import { apparentWind, spinHalfFromCenter } from './sail'
+import { getWind } from './wind'
 import { createEngineWash, createHullWake, disposeEngineWash, disposeHullWake, poseEngineWash, poseHullWake } from './wash'
 
 /**
  * Someone else's hull, posed from the snapshot they publish. The local boat
  * stops against that pose; this mesh does not run its own simulation.
+ * The same lean as the helm in front of you: a roll about the bow axis from
+ * the breeze and the cloth they already publish, with no second sail model.
  */
 export function RemoteBoat({ playerId, map }: { playerId: string; map: MapData }) {
   const hull = useMemo(() => buildSailboat(), [])
@@ -57,6 +61,8 @@ export function RemoteBoat({ playerId, map }: { playerId: string; map: MapData }
   const hardware = useMemo(() => helmHardware(), [])
   const nameTag = useMemo(() => makeNameSprite('Sailor'), [])
   const group = useRef<THREE.Group>(null)
+  const attitude = useRef<THREE.Group>(null)
+  const heel = useRef(0)
   const wheelRef = useRef<THREE.Group>(null)
   const boomRef = useRef<THREE.Group>(null)
   const sailRef = useRef<THREE.Group>(null)
@@ -123,6 +129,20 @@ export function RemoteBoat({ playerId, map }: { playerId: string; map: MapData }
     if (hung !== fendersHung) setFendersHung(hung)
     g.rotation.x = sinkPitch(pose.sink)
     g.rotation.y = pose.yaw
+    const aw = apparentWind(
+      { yaw: pose.yaw, speed: ship.speed || 0, sway: ship.sway || 0 },
+      getWind(),
+    )
+    const afloat = pose.sink > 0 ? Math.max(0, 1 - pose.sink / 3) : 1
+    const target = afloat * heelTarget(
+      aw.awa,
+      aw.aws,
+      (ship.hoist || 0) * (1 - (ship.luff || 0)),
+      (ship.jibHoist || 0) * (1 - (ship.jibLuff || 0)),
+      (ship.spinHoist || 0) * (1 - (ship.spinLuff || 0)),
+    )
+    heel.current = stepHeel(heel.current, target, step)
+    if (attitude.current) attitude.current.rotation.z = heel.current
 
     const spin = Math.min(step, 0.1)
     if (wheelRef.current) wheelRef.current.rotation.z = ship.rudder * WHEEL_LOCK
@@ -163,40 +183,42 @@ export function RemoteBoat({ playerId, map }: { playerId: string; map: MapData }
 
   return (
     <group ref={group}>
-      <primitive object={hull} />
-      <primitive object={fenders} visible={fendersHung} />
-      <primitive object={nameTag} />
-      <group ref={boomRef} position={[rig.boomX, rig.boomY, rig.boomZ]}>
-        <primitive object={boomMesh} />
-        <group ref={sailRef} visible={false}>
-          <primitive object={sailMesh} />
+      <group ref={attitude}>
+        <primitive object={hull} />
+        <primitive object={fenders} visible={fendersHung} />
+        <primitive object={nameTag} />
+        <group ref={boomRef} position={[rig.boomX, rig.boomY, rig.boomZ]}>
+          <primitive object={boomMesh} />
+          <group ref={sailRef} visible={false}>
+            <primitive object={sailMesh} />
+          </group>
         </group>
-      </group>
-      <group ref={jibRef} visible={false}>
-        <primitive object={jibMesh} />
-      </group>
-      <group ref={spinSailRef} visible={false}>
-        <primitive object={spinMesh} />
-      </group>
-      <group ref={vaneRef} position={[0, rig.vaneY, rig.vaneZ]}>
-        <primitive object={vaneMesh} />
-      </group>
-      <group ref={wheelRef} position={[wheelPos.x, wheelPos.y, wheelPos.z]}>
-        <primitive object={wheel} />
-      </group>
-      <group ref={rudderRef} position={[rudderPos.x, rudderPos.y, rudderPos.z]}>
-        <primitive object={rudderMesh} />
-      </group>
-      <group position={[portPos.x, portPos.y, portPos.z]}>
-        <primitive object={portStrut} />
-        <group ref={portSpinRef}>
-          <primitive object={portProp} />
+        <group ref={jibRef} visible={false}>
+          <primitive object={jibMesh} />
         </group>
-      </group>
-      <group position={[stbdPos.x, stbdPos.y, stbdPos.z]}>
-        <primitive object={stbdStrut} />
-        <group ref={stbdSpinRef}>
-          <primitive object={stbdProp} />
+        <group ref={spinSailRef} visible={false}>
+          <primitive object={spinMesh} />
+        </group>
+        <group ref={vaneRef} position={[0, rig.vaneY, rig.vaneZ]}>
+          <primitive object={vaneMesh} />
+        </group>
+        <group ref={wheelRef} position={[wheelPos.x, wheelPos.y, wheelPos.z]}>
+          <primitive object={wheel} />
+        </group>
+        <group ref={rudderRef} position={[rudderPos.x, rudderPos.y, rudderPos.z]}>
+          <primitive object={rudderMesh} />
+        </group>
+        <group position={[portPos.x, portPos.y, portPos.z]}>
+          <primitive object={portStrut} />
+          <group ref={portSpinRef}>
+            <primitive object={portProp} />
+          </group>
+        </group>
+        <group position={[stbdPos.x, stbdPos.y, stbdPos.z]}>
+          <primitive object={stbdStrut} />
+          <group ref={stbdSpinRef}>
+            <primitive object={stbdProp} />
+          </group>
         </group>
       </group>
       <primitive object={portWash.mesh} />
