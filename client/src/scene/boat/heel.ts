@@ -4,10 +4,12 @@ import { JIB_AREA, SAIL_AREA, SPIN_AREA } from './sail'
  * Visual heel for the 14 m cruising sloop.
  *
  * Wind on the sails pushes sideways, and that push is applied high, at the
- * centre of effort. The ballast keel resists it. The hull settles where the
- * heeling moment and the righting moment match, so the angle follows the
- * square of the apparent wind and then stops getting steeper once the rail
- * is down. It is a pose on the mesh. The speed model does not read it back,
+ * centre of effort. The ballast keel resists it. A little more lead in the
+ * keel than the first cut, so she only takes up four fifths of the heel that
+ * sail force would have made. The hull settles where the heeling moment and
+ * the righting moment match, so the angle follows the square of the apparent
+ * wind and then stops getting steeper once the rail is down. It is a pose on
+ * the mesh. The speed model does not read it back,
  * which keeps the extra work to a few arithmetic operations a frame.
  *
  * The sideways share of a drawing sail is largest on a close reach. A beam
@@ -34,9 +36,15 @@ const SPIN_W = 0.38 * (SPIN_AREA / PLAN)
 /**
  * sin(heel) per (m/s)² of apparent wind, with the full working sail drawing
  * on the point of sail where the sideways share is 1.
- * About 20° in a fresh close reach, and the rail down in a near gale.
+ * About 20° in a fresh close reach, before the ballast factor below.
  */
 const STIFFNESS = 0.00283
+/**
+ * Extra weight in the keel. The sail force is unchanged; the angle she
+ * settles at is this share of the heel that force would have made.
+ * 0.8 is 20% less susceptible to heeling.
+ */
+const BALLAST = 0.8
 /** Bare spar and topsides, as a fraction of the full working sail. */
 const HULL_WINDAGE = 0.08
 /** Rail just in the water. A ballasted cruiser does not lie on her side. */
@@ -92,7 +100,7 @@ export function heelTarget(awa: number, aws: number, main: number, jib: number, 
   let sine = STIFFNESS * q * side
   if (sine > HEEL_SIN_MAX) sine = HEEL_SIN_MAX
   if (sine <= 0) return 0
-  const angle = Math.asin(sine)
+  const angle = Math.asin(sine) * BALLAST
   return awa < 0 ? -angle : angle
 }
 
