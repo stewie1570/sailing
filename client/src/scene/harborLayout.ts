@@ -558,6 +558,105 @@ export function dockBoxes(map: MapData): DockBox[] {
   return out
 }
 
+/**
+ * Timber piles standing through the deck. The centre line stays far enough
+ * inside the box that the post never reaches the slip, so collision and the
+ * camera clip keep the dock list they already have. One instanced cylinder
+ * draws every pile. A shaft below the deck would be hidden by the deck mesh
+ * and by water that is opaque from the helm, so the post starts in the deck
+ * and rises above it.
+ */
+const PILE_SPACING = 16
+const PILE_END_INSET = 2.4
+/** Planks left between the biggest post and the dock face. */
+const PILE_RIM = 0.42
+const PILE_SINK = 0.14
+const PILE_ABOVE = 1.22
+/** Largest radius a pile is given. The inset uses this so a fat post still fits. */
+const PILE_RADIUS_MAX = 0.44
+const PILE_CLEAR = 1.15
+
+export interface DockPile {
+  x: number
+  z: number
+  /** Bottom of the post, sunk a little into the deck. */
+  y: number
+  rotationY: number
+  /** Cylinder radius in metres. The mesh is authored at radius 1. */
+  radius: number
+  height: number
+}
+
+function pileJitter(x: number, z: number) {
+  const n = Math.sin(x * 127.1 + z * 311.7) * 43758.5453
+  return n - Math.floor(n)
+}
+
+export function dockPiles(boxes: readonly DockBox[]): DockPile[] {
+  const piles: DockPile[] = []
+  const taken: { x: number; z: number }[] = []
+  const cell = 2
+  const grid = new Map<string, number[]>()
+  const crowded = (x: number, z: number) => {
+    const cx = Math.floor(x / cell)
+    const cz = Math.floor(z / cell)
+    for (let ix = cx - 1; ix <= cx + 1; ix++) {
+      for (let iz = cz - 1; iz <= cz + 1; iz++) {
+        const bucket = grid.get(`${ix},${iz}`)
+        if (!bucket) continue
+        for (const index of bucket) {
+          const other = taken[index]
+          const dx = other.x - x
+          const dz = other.z - z
+          if (dx * dx + dz * dz < PILE_CLEAR * PILE_CLEAR) return true
+        }
+      }
+    }
+    return false
+  }
+  const claim = (x: number, z: number) => {
+    const index = taken.push({ x, z }) - 1
+    const key = `${Math.floor(x / cell)},${Math.floor(z / cell)}`
+    const bucket = grid.get(key)
+    if (bucket) bucket.push(index)
+    else grid.set(key, [index])
+  }
+
+  for (const box of boxes) {
+    if (box.kind === 'mole') continue
+    if (box.length < 2 || box.thickness < 2) continue
+    const halfAcross = box.thickness / 2 - (PILE_RIM + PILE_RADIUS_MAX)
+    if (halfAcross < PILE_RADIUS_MAX) continue
+    const rows = halfAcross > PILE_RADIUS_MAX + 0.6 ? [-halfAcross, halfAcross] : [0]
+    const inset = Math.min(PILE_END_INSET, Math.max(PILE_RADIUS_MAX + PILE_RIM, box.length * 0.22))
+    const usable = box.length - inset * 2
+    const gaps = usable < PILE_SPACING ? 0 : Math.round(usable / PILE_SPACING)
+    const c = Math.cos(box.rotationY)
+    const s = Math.sin(box.rotationY)
+    const deckTop = box.y + box.height
+    for (let i = 0; i <= gaps; i++) {
+      const lx = gaps === 0 ? 0 : -usable / 2 + (usable / gaps) * i
+      for (const lz of rows) {
+        const x = box.x + lx * c + lz * s
+        const z = box.z - lx * s + lz * c
+        if (crowded(x, z)) continue
+        claim(x, z)
+        const jitter = pileJitter(x, z)
+        const above = PILE_ABOVE + jitter * 0.28
+        piles.push({
+          x,
+          z,
+          y: deckTop - PILE_SINK,
+          rotationY: box.rotationY,
+          radius: 0.32 + pileJitter(z, x) * 0.12,
+          height: above + PILE_SINK,
+        })
+      }
+    }
+  }
+  return piles
+}
+
 export function chartToWorld(map: MapData, px: number, py: number, y = 0) {
   const m = map.metersPerPixel
   return new THREE.Vector3((px - map.width / 2) * m, y, (py - map.height / 2) * m)
