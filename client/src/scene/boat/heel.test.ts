@@ -55,15 +55,16 @@ describe('heel angle', () => {
     expect(heelTarget(-reach, 11, 1, 1, 0)).toBeCloseTo(-heelTarget(reach, 11, 1, 1, 0), 8)
   })
 
-  it('is a clear lean in a fresh breeze and stops short of the rail in a near gale', () => {
+  it('is a clear lean in a fresh breeze and firms up at 20° in a near gale', () => {
     const fresh = Math.abs(heelTarget(reach, 11, 1, 1, 0))
     const gale = Math.abs(heelTarget(reach, 16, 1, 1, 0))
-    // Extra keel ballast keeps four fifths of the heel. A fresh reach is
-    // about 16°, and a near gale stops near 25.6° instead of the rail at 32°.
+    // Extra keel ballast keeps four fifths of the heel in ordinary wind, so a
+    // fresh reach is about 16°. A near gale, and a hard close reach at 23 knots,
+    // stop at 20° instead of the old rail-down 32°.
     expect(fresh * (180 / Math.PI)).toBeCloseTo(16, 0)
     expect(gale).toBeGreaterThan(fresh)
-    expect(gale * (180 / Math.PI)).toBeCloseTo(HEEL_MAX * (180 / Math.PI) * 0.8, 0)
-    expect(gale).toBeLessThan(HEEL_MAX)
+    expect(gale).toBeCloseTo(HEEL_MAX, 5)
+    expect(Math.abs(heelTarget(deg(43), 16.5, 1, 1, 0))).toBeCloseTo(HEEL_MAX, 5)
   })
 
   it('is only a whisper in light air and with the sails off', () => {
@@ -170,7 +171,7 @@ describe('heel while she is sailing', () => {
     expect(Math.abs(beam.heel)).toBeGreaterThan(Math.abs(broad.heel) + deg(6))
     expect(Math.abs(close.heel)).toBeGreaterThan(deg(14))
     expect(Math.abs(beam.heel)).toBeGreaterThan(deg(11))
-    expect(Math.abs(close.heel)).toBeLessThan(HEEL_MAX)
+    expect(Math.abs(close.heel)).toBeLessThanOrEqual(HEEL_MAX + 1e-9)
     expect(Math.abs(run.heel)).toBeLessThan(deg(3))
     expect(Math.abs(luffing.heel)).toBeLessThan(Math.abs(beam.heel) * 0.45)
   })
