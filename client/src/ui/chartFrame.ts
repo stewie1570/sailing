@@ -102,6 +102,14 @@ export function noGoSector(windFromDeg: number) {
   return { start: upwind - NO_GO_HALF, end: upwind + NO_GO_HALF }
 }
 
+/**
+ * One edge of the no-go slice, continued outward. Canvas angles: 0 is east
+ * and they grow clockwise, so the point at `radius` lies on that ray.
+ */
+export function noGoBoundaryPoint(angle: number, radius: number) {
+  return { x: Math.cos(angle) * radius, y: Math.sin(angle) * radius }
+}
+
 function clamp(value: number, lo: number, hi: number) {
   return Math.min(hi, Math.max(lo, value))
 }

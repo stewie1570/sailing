@@ -5,6 +5,7 @@ import {
   chartSheetSize,
   chartViewOf,
   NEAR_METRES,
+  noGoBoundaryPoint,
   noGoSector,
   NO_GO_HALF,
 } from './chartFrame'
@@ -112,5 +113,20 @@ describe('noGoSector', () => {
     expect(mid(270)).toBeCloseTo(Math.PI)
     // 10° west of north still sits just west of straight up.
     expect(mid(350)).toBeCloseTo(-Math.PI / 2 - (10 * Math.PI) / 180)
+  })
+
+  it('continues each boundary outward, 45° either side of the wind', () => {
+    const { start, end } = noGoSector(0)
+    const left = noGoBoundaryPoint(start, 68)
+    const right = noGoBoundaryPoint(end, 68)
+    // North wind. Up the chart is -y. The two edges leave 45° west and east of that.
+    expect(left.x).toBeLessThan(0)
+    expect(left.y).toBeLessThan(0)
+    expect(right.x).toBeGreaterThan(0)
+    expect(right.y).toBeLessThan(0)
+    expect(Math.hypot(left.x, left.y)).toBeCloseTo(68)
+    expect(Math.hypot(right.x, right.y)).toBeCloseTo(68)
+    expect(Math.atan2(left.y, left.x)).toBeCloseTo(start)
+    expect(Math.atan2(right.y, right.x)).toBeCloseTo(end)
   })
 })

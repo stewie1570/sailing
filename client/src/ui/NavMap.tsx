@@ -12,6 +12,7 @@ import {
   chartFrame,
   chartScrollTo,
   chartViewOf,
+  noGoBoundaryPoint,
   noGoSector,
   type ChartSpan,
 } from './chartFrame'
@@ -352,6 +353,7 @@ export function NavMap() {
         ctx.lineWidth = 1.6
         ctx.fill()
         ctx.stroke()
+        // Heading. The line grows as she makes more way, and it stays on top of the irons slice.
         const reach = 10 + Math.min(26, Math.abs(telemetry.speed) * 3.2)
         ctx.beginPath()
         ctx.moveTo(0, -8)
@@ -671,8 +673,10 @@ function overShip(pointer: { x: number; y: number }, other: ChartShip) {
 
 /** Screen radius of the red irons slice. It sits just past the boat glyph. */
 const NO_GO_RADIUS = 30
+/** How far each boundary keeps going past the slice. */
+const NO_GO_RAY = 68
 
-/** Red 90° pie on the sailboat marker, centered upwind. */
+/** Red 90° pie on the sailboat marker, centered upwind, with both edges continued outward. */
 function drawNoGo(ctx: CanvasRenderingContext2D, x: number, y: number, windFromDeg: number) {
   const { start, end } = noGoSector(windFromDeg)
   ctx.save()
@@ -685,6 +689,17 @@ function drawNoGo(ctx: CanvasRenderingContext2D, x: number, y: number, windFromD
   ctx.fill()
   ctx.strokeStyle = 'rgba(255, 130, 128, 0.75)'
   ctx.lineWidth = 1.25
+  ctx.stroke()
+  ctx.beginPath()
+  ctx.lineCap = 'round'
+  ctx.strokeStyle = 'rgba(255, 112, 108, 0.95)'
+  ctx.lineWidth = 1.5
+  for (const angle of [start, end]) {
+    const inner = noGoBoundaryPoint(angle, NO_GO_RADIUS)
+    const outer = noGoBoundaryPoint(angle, NO_GO_RAY)
+    ctx.moveTo(inner.x, inner.y)
+    ctx.lineTo(outer.x, outer.y)
+  }
   ctx.stroke()
   ctx.restore()
 }
