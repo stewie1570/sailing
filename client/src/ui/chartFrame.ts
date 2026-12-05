@@ -88,6 +88,20 @@ export function chartViewOf(
   }
 }
 
+/** Half the sailboat's irons sector, either side of the wind. The slice is 90°. */
+export const NO_GO_HALF = Math.PI / 4
+
+/**
+ * Canvas arc of the no-go zone. It is centered on the direction the wind comes
+ * from, 45° to either side. Canvas 0 is east and angles grow clockwise, so a
+ * north wind sits at -π/2. `windFromDeg` is compass degrees, 0 at north.
+ */
+export function noGoSector(windFromDeg: number) {
+  const deg = ((windFromDeg % 360) + 360) % 360
+  const upwind = (deg * Math.PI) / 180 - Math.PI / 2
+  return { start: upwind - NO_GO_HALF, end: upwind + NO_GO_HALF }
+}
+
 function clamp(value: number, lo: number, hi: number) {
   return Math.min(hi, Math.max(lo, value))
 }

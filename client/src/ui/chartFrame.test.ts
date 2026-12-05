@@ -5,6 +5,8 @@ import {
   chartSheetSize,
   chartViewOf,
   NEAR_METRES,
+  noGoSector,
+  NO_GO_HALF,
 } from './chartFrame'
 
 const worldW = 8000
@@ -73,5 +75,42 @@ describe('chart scrolling', () => {
     const seen = chartViewOf(scroll.left, scroll.top, worldW, worldH, mpp, 240, 180)
     expect(seen.cx).toBeCloseTo(1200)
     expect(seen.cz).toBeCloseTo(-800)
+  })
+})
+
+describe('noGoSector', () => {
+  function wrap(angle: number) {
+    let d = angle % (Math.PI * 2)
+    if (d > Math.PI) d -= Math.PI * 2
+    if (d < -Math.PI) d += Math.PI * 2
+    return d
+  }
+
+  function mid(windFromDeg: number) {
+    const sector = noGoSector(windFromDeg)
+    return wrap((sector.start + sector.end) / 2)
+  }
+
+  it('is a 90° slice, 45° either side of the wind', () => {
+    const sector = noGoSector(20)
+    expect(sector.end - sector.start).toBeCloseTo(Math.PI / 2)
+    expect(sector.end - sector.start).toBeCloseTo(NO_GO_HALF * 2)
+  })
+
+  it('points up the chart when the wind is from the north', () => {
+    // Canvas 0 is east. North, up the chart, is -π/2.
+    expect(mid(0)).toBeCloseTo(-Math.PI / 2)
+  })
+
+  it('points right when the wind is from the east', () => {
+    expect(mid(90)).toBeCloseTo(0)
+  })
+
+  it('follows the wind around the compass', () => {
+    // South is down the chart, west is left.
+    expect(mid(180)).toBeCloseTo(Math.PI / 2)
+    expect(mid(270)).toBeCloseTo(Math.PI)
+    // 10° west of north still sits just west of straight up.
+    expect(mid(350)).toBeCloseTo(-Math.PI / 2 - (10 * Math.PI) / 180)
   })
 })

@@ -6,11 +6,13 @@ import { openAis, setAisChartWide, useAisMail } from '../net/aisMail'
 import { formatKnots, propulsionLabel, telemetry } from '../scene/boat/telemetry'
 import { berthEnds, getChallenge, packageWorld } from '../scene/challenge'
 import { HARBOR_BASINS, harborPieces, type HarborPiece } from '../scene/harborLayout'
+import { getVessel } from '../scene/boat/vessel'
 import { compassPoint, getWind, MS_TO_KN, windFromDegrees } from '../scene/boat/wind'
 import {
   chartFrame,
   chartScrollTo,
   chartViewOf,
+  noGoSector,
   type ChartSpan,
 } from './chartFrame'
 import { useCancelSliderTouch } from './sliderTouch'
@@ -332,6 +334,9 @@ export function NavMap() {
 
       if (telemetry.ready) {
         const p = toScreen(telemetry.x, telemetry.z)
+        // The ferry can point anywhere. The sailboat cannot sail into the wind,
+        // so its marker carries the red irons sector: 45° either side of it.
+        if (getVessel() === 'sail') drawNoGo(ctx, p.x, p.y, windFromDegrees(getWind().blowYaw))
         const heading = Math.atan2(Math.sin(telemetry.yaw), -Math.cos(telemetry.yaw))
         ctx.save()
         ctx.translate(p.x, p.y)
@@ -662,6 +667,26 @@ function overShip(pointer: { x: number; y: number }, other: ChartShip) {
   if (dx * dx + dy * dy <= SHIP_HIT * SHIP_HIT) return true
   const half = Math.min(72, 8 + other.ship.name.length * 3.2)
   return Math.abs(dx) <= half && dy < -2 && dy > -30
+}
+
+/** Screen radius of the red irons slice. It sits just past the boat glyph. */
+const NO_GO_RADIUS = 30
+
+/** Red 90° pie on the sailboat marker, centered upwind. */
+function drawNoGo(ctx: CanvasRenderingContext2D, x: number, y: number, windFromDeg: number) {
+  const { start, end } = noGoSector(windFromDeg)
+  ctx.save()
+  ctx.translate(x, y)
+  ctx.beginPath()
+  ctx.moveTo(0, 0)
+  ctx.arc(0, 0, NO_GO_RADIUS, start, end)
+  ctx.closePath()
+  ctx.fillStyle = 'rgba(214, 40, 48, 0.8)'
+  ctx.fill()
+  ctx.strokeStyle = '#ff8a84'
+  ctx.lineWidth = 1.4
+  ctx.stroke()
+  ctx.restore()
 }
 
 /** Gold ring on the target dock, and an edge arrow when that dock is off the chart. */
