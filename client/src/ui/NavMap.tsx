@@ -681,10 +681,10 @@ function drawNoGo(ctx: CanvasRenderingContext2D, x: number, y: number, windFromD
   ctx.moveTo(0, 0)
   ctx.arc(0, 0, NO_GO_RADIUS, start, end)
   ctx.closePath()
-  ctx.fillStyle = 'rgba(214, 40, 48, 0.8)'
+  ctx.fillStyle = 'rgba(255, 46, 54, 0.5)'
   ctx.fill()
-  ctx.strokeStyle = '#ff8a84'
-  ctx.lineWidth = 1.4
+  ctx.strokeStyle = 'rgba(255, 130, 128, 0.75)'
+  ctx.lineWidth = 1.25
   ctx.stroke()
   ctx.restore()
 }
