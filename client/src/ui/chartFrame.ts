@@ -103,6 +103,15 @@ export function noGoSector(windFromDeg: number) {
 }
 
 /**
+ * The rest of the circle around the boat. Canvas draws clockwise, so this is
+ * the long arc from the end of the no-go slice back to its start: 270°.
+ */
+export function sailingSector(windFromDeg: number) {
+  const zone = noGoSector(windFromDeg)
+  return { start: zone.end, end: zone.start }
+}
+
+/**
  * One edge of the no-go slice, continued outward. Canvas angles: 0 is east
  * and they grow clockwise, so the point at `radius` lies on that ray.
  */

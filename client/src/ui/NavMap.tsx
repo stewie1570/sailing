@@ -14,6 +14,7 @@ import {
   chartViewOf,
   noGoBoundaryPoint,
   noGoSector,
+  sailingSector,
   type ChartSpan,
 } from './chartFrame'
 import { useCancelSliderTouch } from './sliderTouch'
@@ -676,11 +677,23 @@ const NO_GO_RADIUS = 30
 /** How far each boundary keeps going past the slice. */
 const NO_GO_RAY = 68
 
-/** Red 90° pie on the sailboat marker, centered upwind, with both edges continued outward. */
+/** Circle on the sailboat marker: red irons slice, green everywhere else, edges continued outward. */
 function drawNoGo(ctx: CanvasRenderingContext2D, x: number, y: number, windFromDeg: number) {
   const { start, end } = noGoSector(windFromDeg)
+  const open = sailingSector(windFromDeg)
   ctx.save()
   ctx.translate(x, y)
+  ctx.beginPath()
+  ctx.moveTo(0, 0)
+  ctx.arc(0, 0, NO_GO_RADIUS, open.start, open.end)
+  ctx.closePath()
+  ctx.fillStyle = 'rgba(48, 196, 104, 0.42)'
+  ctx.fill()
+  ctx.beginPath()
+  ctx.arc(0, 0, NO_GO_RADIUS, open.start, open.end)
+  ctx.strokeStyle = 'rgba(156, 230, 180, 0.7)'
+  ctx.lineWidth = 1.25
+  ctx.stroke()
   ctx.beginPath()
   ctx.moveTo(0, 0)
   ctx.arc(0, 0, NO_GO_RADIUS, start, end)

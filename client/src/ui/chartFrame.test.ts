@@ -8,6 +8,7 @@ import {
   noGoBoundaryPoint,
   noGoSector,
   NO_GO_HALF,
+  sailingSector,
 } from './chartFrame'
 
 const worldW = 8000
@@ -128,5 +129,15 @@ describe('noGoSector', () => {
     expect(Math.hypot(right.x, right.y)).toBeCloseTo(68)
     expect(Math.atan2(left.y, left.x)).toBeCloseTo(start)
     expect(Math.atan2(right.y, right.x)).toBeCloseTo(end)
+  })
+
+  it('fills the rest of the circle, 270° outside the no-go slice', () => {
+    const zone = noGoSector(40)
+    const rest = sailingSector(40)
+    expect(rest.start).toBeCloseTo(zone.end)
+    expect(rest.end).toBeCloseTo(zone.start)
+    let span = rest.end - rest.start
+    if (span <= 0) span += Math.PI * 2
+    expect(span).toBeCloseTo(Math.PI * 1.5)
   })
 })
