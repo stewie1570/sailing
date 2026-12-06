@@ -36,12 +36,17 @@ export const skyGlsl = /* glsl */ `
 
   vec3 skyColor(vec3 dir, bool withSunDisc) {
     float t = clamp(dir.y, 0.0, 1.0);
-    vec3 col = mix(uSkyHorizon, uSkyZenith, pow(t, 0.5));
+    vec3 col = mix(uSkyHorizon, uSkyZenith, sqrt(t));
     float sunAmt = max(dot(dir, uSunDir), 0.0);
+    float s2 = sunAmt * sunAmt;
+    float s4 = s2 * s2;
     // broad warm glow around the sun, stronger near the horizon
-    col += uSunColor * pow(sunAmt, 6.0) * 0.22 * (1.0 - 0.6 * t);
-    // mie-ish forward scatter
-    col += uSunColor * pow(sunAmt, 64.0) * 0.5;
+    col += uSunColor * (s4 * s2) * 0.22 * (1.0 - 0.6 * t);
+    // mie-ish forward scatter (sunAmt^64 via repeated squaring)
+    float s8 = s4 * s4;
+    float s16 = s8 * s8;
+    float s32 = s16 * s16;
+    col += uSunColor * (s32 * s32) * 0.5;
     if (withSunDisc) {
       col += uSunColor * smoothstep(0.99955, 0.99975, sunAmt) * 12.0;
     }

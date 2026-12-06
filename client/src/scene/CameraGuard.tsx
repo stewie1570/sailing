@@ -40,7 +40,6 @@ const RESTORE = -2
 export function CameraGuard() {
   const camera = useThree((s) => s.camera)
   const controls = useThree((s) => s.controls)
-  const gl = useThree((s) => s.gl)
   const aim = useRef(new THREE.Vector3())
   const shown = useRef(new THREE.Vector3())
   const tracking = useRef(false)
@@ -64,7 +63,7 @@ export function CameraGuard() {
     })
   }, [camera])
 
-  useFrame(() => {
+  useFrame((state) => {
     const orbit = readOrbit(controls)
     if (!orbit || orbit.enabled === false) {
       tracking.current = false
@@ -112,7 +111,7 @@ export function CameraGuard() {
         persp.updateProjectionMatrix()
       }
     }
-    projectWheel(camera, gl)
+    projectWheel(camera, state.size)
   })
 
   return null
@@ -125,7 +124,10 @@ function readOrbit(controls: unknown): Orbit | null {
   return orbit as Orbit
 }
 
-function projectWheel(camera: THREE.Camera, gl: THREE.WebGLRenderer) {
+function projectWheel(
+  camera: THREE.Camera,
+  rect: { left: number; top: number; width: number; height: number },
+) {
   if (!wheelWorld.on) {
     if (wheelScreen.visible) publishWheel(0, 0, 0, false)
     return
@@ -142,7 +144,6 @@ function projectWheel(camera: THREE.Camera, gl: THREE.WebGLRenderer) {
   const rz = rim.z
   hub.set(hx, hy, hz).project(camera)
   rim.set(rx, ry, rz).project(camera)
-  const rect = gl.domElement.getBoundingClientRect()
   const sx = rect.left + (hub.x * 0.5 + 0.5) * rect.width
   const sy = rect.top + (-hub.y * 0.5 + 0.5) * rect.height
   const rsx = rect.left + (rim.x * 0.5 + 0.5) * rect.width

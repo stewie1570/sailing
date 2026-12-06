@@ -9,6 +9,7 @@ import { AisNote } from './AisNote'
 import { NavMap } from './NavMap'
 import { WheelSlider } from './WheelSlider'
 import { perf } from '../scene/quality'
+import { subscribeRenderFrame } from '../scene/framePacing'
 import { canFullscreen, enterFullscreen, exitFullscreen, fullscreenElement } from './fullscreen'
 
 function SimMenu() {
@@ -104,16 +105,19 @@ function BoatSpeed() {
   const valueRef = useRef<HTMLSpanElement>(null)
 
   useEffect(() => {
-    let raf = 0
-    const tick = () => {
-      raf = requestAnimationFrame(tick)
+    let shown = ''
+    const update = () => {
       const node = valueRef.current
       if (!node) return
       const kn = speedKnots(telemetry.speed, telemetry.sway)
-      node.textContent = `${kn < -0.05 ? '−' : ''}${Math.abs(kn).toFixed(1)}`
+      const text = `${kn < -0.05 ? '−' : ''}${Math.abs(kn).toFixed(1)}`
+      if (text !== shown) {
+        shown = text
+        node.textContent = text
+      }
     }
-    raf = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(raf)
+    update()
+    return subscribeRenderFrame(update)
   }, [])
 
   return (
@@ -158,10 +162,21 @@ function RoomChip() {
 export function Hud({ loading }: { loading: boolean }) {
   const session = useSession()
   const ferry = useVessel() === 'ferry'
-  const [stats, setStats] = useState({ fps: 0, drawCalls: 0, triangles: 0 })
+  const statsRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    const id = setInterval(() => setStats({ fps: perf.fps, drawCalls: perf.drawCalls, triangles: perf.triangles }), 500)
+    let shown = ''
+    const write = () => {
+      const node = statsRef.current
+      if (!node) return
+      const text = `${perf.fps > 0 ? `${perf.fps.toFixed(0)} fps` : '— fps'} · ${perf.drawCalls} draws · ${(perf.triangles / 1000).toFixed(0)}k tris`
+      if (text !== shown) {
+        shown = text
+        node.textContent = text
+      }
+    }
+    write()
+    const id = setInterval(write, 500)
     return () => clearInterval(id)
   }, [])
 
@@ -177,8 +192,8 @@ export function Hud({ loading }: { loading: boolean }) {
             <span className={`dot ${linkDot(session)}`} />
             <span className="hud-label">{linkLabel(session)}</span>
           </div>
-          <div className="hud-row hud-dim">
-            {stats.fps > 0 ? `${stats.fps.toFixed(0)} fps` : '— fps'} · {stats.drawCalls} draws · {(stats.triangles / 1000).toFixed(0)}k tris
+          <div className="hud-row hud-dim" ref={statsRef}>
+            — fps · 0 draws · 0k tris
           </div>
           <div className="hud-row quality">
             <SimMenu />

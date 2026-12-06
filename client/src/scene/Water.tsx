@@ -77,52 +77,67 @@ const fragmentShader = /* glsl */ `
   // Wind-aligned chop that heaves in place. The crest lines do not travel.
   vec2 windWaveSlope(vec2 p, float t, float foot, float gust, vec2 clk) {
     vec2 g = vec2(0.0);
-    vec2 d; float k, a, w;
-    vec2 q = p + (gust - 0.5) * 9.0; // fixed bend so crests are not perfectly straight
-    d = uWindDir; k = 6.2831 / 14.0; a = 0.026 * uWindGain; w = waveWeight(14.0, foot); g += w * d * k * a * cos(dot(d, q) * k) * sin(t * 0.62 * clk.y + clk.x);
-    d = vec2(uWindDir.x * 0.80 - uWindDir.y * 0.60, uWindDir.x * 0.60 + uWindDir.y * 0.80);
-    k = 6.2831 / 7.5; a = 0.014 * uWindGain; w = waveWeight(7.5, foot); g += w * d * k * a * cos(dot(d, q) * k) * sin(t * 0.93 * clk.y + clk.x * 0.61 + 2.2);
+    float w1 = waveWeight(14.0, foot);
+    if (w1 > 0.001) {
+      vec2 q = p + (gust - 0.5) * 9.0; // fixed bend so crests are not perfectly straight
+      vec2 d = uWindDir;
+      float k = 6.2831 / 14.0;
+      float a = 0.026 * uWindGain;
+      g += w1 * d * k * a * cos(dot(d, q) * k) * sin(t * 0.62 * clk.y + clk.x);
+      float w2 = waveWeight(7.5, foot);
+      if (w2 > 0.001) {
+        d = vec2(uWindDir.x * 0.80 - uWindDir.y * 0.60, uWindDir.x * 0.60 + uWindDir.y * 0.80);
+        k = 6.2831 / 7.5;
+        a = 0.014 * uWindGain;
+        g += w2 * d * k * a * cos(dot(d, q) * k) * sin(t * 0.93 * clk.y + clk.x * 0.61 + 2.2);
+      }
+    }
     return g;
   }
 
   // Normal-map ripples rock up and down where they sit. The sample point never
   // slides, so the pattern cannot drift across the water. Mipmapping averages
-  // the normals toward flat at distance.
-  vec2 rippleSlope(vec2 p, float t, vec2 clk) {
-    vec2 uv1 = p / 19.0;
-    vec2 uv2 = p / 6.5;
-    vec2 uv3 = p / 1.7;
-    vec3 m1 = texture2D(uNormalMap, uv1).xyz * 2.0 - 1.0;
-    vec3 m2 = texture2D(uNormalMap, uv2).xyz * 2.0 - 1.0;
-    vec3 m3 = texture2D(uNormalMap, uv3).xyz * 2.0 - 1.0;
-    vec2 n1 = m1.xy * sin(t * 0.50 * clk.y + clk.x + m1.z * 6.2831);
-    vec2 n2 = m2.xy * sin(t * 0.85 * clk.y + clk.x * 1.3 + m2.z * 6.2831);
-    vec2 n3 = m3.xy * sin(t * 1.25 * clk.y + clk.x * 0.7 + 1.1 + m3.z * 6.2831);
-    return n1 * 0.42 + n2 * 0.27 + n3 * 0.14;
+  // the normals toward flat at distance, so skip fine octaves once a pixel spans a full tile.
+  vec2 rippleSlope(vec2 p, float t, float foot, vec2 clk) {
+    vec3 m1 = texture2D(uNormalMap, p / 19.0).xyz * 2.0 - 1.0;
+    vec2 sum = m1.xy * sin(t * 0.50 * clk.y + clk.x + m1.z * 6.2831) * 0.42;
+    float f2 = 1.0 - smoothstep(4.5, 9.0, foot);
+    if (f2 > 0.001) {
+      vec3 m2 = texture2D(uNormalMap, p / 6.5).xyz * 2.0 - 1.0;
+      sum += m2.xy * sin(t * 0.85 * clk.y + clk.x * 1.3 + m2.z * 6.2831) * (0.27 * f2);
+      float f3 = 1.0 - smoothstep(1.5, 3.0, foot);
+      if (f3 > 0.001) {
+        vec3 m3 = texture2D(uNormalMap, p / 1.7).xyz * 2.0 - 1.0;
+        sum += m3.xy * sin(t * 1.25 * clk.y + clk.x * 0.7 + 1.1 + m3.z * 6.2831) * (0.14 * f3);
+      }
+    }
+    return sum;
   }
 
   void main() {
+    // Depth under this point of the surface (negative over land).
+    vec2 uv = (vWorldPos.xz - uMapOrigin) / uMapSize;
+    bool outside = any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)));
+    float depth = outside ? 40.0 : texture2D(uDepthMap, uv).r * uDepthRange - uDepthOffset;
+    if (depth <= -0.6) discard;
+
     vec3 toCam = cameraPosition - vWorldPos;
     float dist = length(toCam);
     vec3 V = toCam / dist;
 
-    // Depth under this point of the surface (negative over land).
-    vec2 uv = (vWorldPos.xz - uMapOrigin) / uMapSize;
-    float encoded = texture2D(uDepthMap, clamp(uv, 0.0, 1.0)).r;
-    float depth = encoded * uDepthRange - uDepthOffset;
-    bool outside = any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)));
-    if (outside) depth = 40.0;
-
     // Approximate ground footprint of one pixel (metres): grows with distance and at grazing angles.
     float foot = dist * uPixelAngle / max(V.y, 0.04);
     float rippleFade = 1.0 - smoothstep(3000.0, 9000.0, dist);
-    // Low-frequency variation: breaks up the regular wave pattern and gives calm/ruffled patches (cat's paws).
-    float gust = texture2D(uDetailMap, vWorldPos.xz / 420.0).r;
-    vec2 clk = patchClock(vWorldPos.xz, gust);
-    vec2 slope = windWaveSlope(vWorldPos.xz, uTime, foot, gust, clk) + rippleSlope(vWorldPos.xz, uTime, clk) * uRippleStrength;
-    slope *= rippleFade * mix(0.55, 1.25, gust);
-    // calm water in the lee near shore, choppier out in the lake
-    slope *= mix(0.35, 1.0, clamp(depth / 6.0, 0.0, 1.0));
+    vec2 slope = vec2(0.0);
+    if (rippleFade > 0.001) {
+      // Low-frequency variation: breaks up the regular wave pattern and gives calm/ruffled patches (cat's paws).
+      float gust = texture2D(uDetailMap, vWorldPos.xz / 420.0).r;
+      vec2 clk = patchClock(vWorldPos.xz, gust);
+      slope = windWaveSlope(vWorldPos.xz, uTime, foot, gust, clk) + rippleSlope(vWorldPos.xz, uTime, foot, clk) * uRippleStrength;
+      slope *= rippleFade * mix(0.55, 1.25, gust);
+      // calm water in the lee near shore, choppier out in the lake
+      slope *= mix(0.35, 1.0, clamp(depth / 6.0, 0.0, 1.0));
+    }
     // Where ripples are no longer resolved the surface should still read as rough, not mirror-flat:
     // broaden the specular lobe instead (see below).
     float roughness = clamp(foot / 4.0, 0.0, 1.0);
@@ -130,7 +145,9 @@ const fragmentShader = /* glsl */ `
 
     // Fresnel (Schlick), n = 1.33
     float cosT = max(dot(N, V), 0.0);
-    float F = 0.02 + 0.98 * pow(1.0 - cosT, 5.0);
+    float omc = 1.0 - cosT;
+    float omc2 = omc * omc;
+    float F = 0.02 + 0.98 * (omc2 * omc2 * omc);
 
     vec3 R = reflect(-V, N);
     R.y = abs(R.y); // never reflect below the horizon
@@ -152,9 +169,12 @@ const fragmentShader = /* glsl */ `
     // Shore shallows show the bottom. That same ramp used to reach solid by a
     // couple of metres, which hid the rudder and screws in open water.
     float shoreAlpha = smoothstep(-0.15, 2.5, depth);
-    float foamNoise = texture2D(uDetailMap, vWorldPos.xz / 18.0).r;
     float foamBand = (1.0 - smoothstep(0.0, 0.9, depth)) * smoothstep(-0.25, 0.05, depth);
-    float foam = foamBand * smoothstep(0.35, 0.75, foamNoise + 0.25 * vSwell * 3.0) * rippleFade;
+    float foam = 0.0;
+    if (foamBand > 0.001 && rippleFade > 0.001) {
+      float foamNoise = texture2D(uDetailMap, vWorldPos.xz / 18.0).r;
+      foam = foamBand * smoothstep(0.35, 0.75, foamNoise + 0.25 * vSwell * 3.0) * rippleFade;
+    }
 
     // V.y is the view against a flat surface, so ripple normals cannot flicker
     // the opening. Close overhead views clear the foreground.

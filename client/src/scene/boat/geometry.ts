@@ -904,6 +904,25 @@ export function poseJib(
   const h = Math.min(1, Math.max(0, hoist))
   mesh.visible = h > 0.02
   if (h <= 0.02) return
+  const prev = mesh.userData.jibPose as { angle: number; h: number; flap: number; camber: number } | undefined
+  if (
+    prev &&
+    flap < 0.005 &&
+    prev.flap < 0.005 &&
+    Math.abs(prev.angle - angle) < 1e-4 &&
+    Math.abs(prev.h - h) < 1e-4 &&
+    Math.abs(prev.camber - camber) < 1e-4
+  ) {
+    return
+  }
+  if (prev) {
+    prev.angle = angle
+    prev.h = h
+    prev.flap = flap
+    prev.camber = camber
+  } else {
+    mesh.userData.jibPose = { angle, h, flap, camber }
+  }
   const cloth = mesh.userData.cloth as ClothVert[]
   jibTack.copy(frame.tack)
   jibHead.copy(frame.head)
@@ -961,6 +980,25 @@ export function poseSpin(
   const h = Math.min(1, Math.max(0, hoist))
   mesh.visible = h > 0.02
   if (h <= 0.02) return
+  const prev = mesh.userData.spinPose as { center: number; half: number; h: number; flap: number } | undefined
+  if (
+    prev &&
+    flap < 0.005 &&
+    prev.flap < 0.005 &&
+    Math.abs(prev.center - center) < 1e-4 &&
+    Math.abs(prev.half - half) < 1e-4 &&
+    Math.abs(prev.h - h) < 1e-4
+  ) {
+    return
+  }
+  if (prev) {
+    prev.center = center
+    prev.half = half
+    prev.h = h
+    prev.flap = flap
+  } else {
+    mesh.userData.spinPose = { center, half, h, flap }
+  }
   const cloth = mesh.userData.cloth as ClothVert[]
   spinHead.copy(frame.head)
   const reach = Math.max(2.4, frame.tack.z - frame.head.z) * (0.2 + 0.8 * h)

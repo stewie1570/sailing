@@ -4,6 +4,7 @@ import { HEADSAIL_OUT, getHelm, jibSheetRoom, setControlDrag, updateHelm, useHel
 import { JIB_STALL, luffAmount, readRig, spinTrim as kiteTrim } from '../scene/boat/sail'
 import { telemetry } from '../scene/boat/telemetry'
 import { compassPoint, getWind, useWindDisplay } from '../scene/boat/wind'
+import { subscribeRenderFrame } from '../scene/framePacing'
 
 function clamp01(v: number) {
   return Math.min(1, Math.max(0, v))
@@ -223,27 +224,53 @@ export function SailingControls() {
   const spinTrim = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    let raf = 0
-    const tick = () => {
-      raf = requestAnimationFrame(tick)
+    let lastAt = -Infinity
+    let lastTransform = ''
+    let lastDetail = ''
+    let lastTrim = ''
+    let lastJib = ''
+    let lastSpin = ''
+    const update = (now: number) => {
+      if (now - lastAt < 65) return
+      lastAt = now
       const w = getWind()
       const rig = readRig({ yaw: telemetry.yaw, speed: telemetry.speed, sway: telemetry.sway }, w)
       const sail = rig.main
-      if (arrow.current) arrow.current.style.transform = `rotate(${-sail.awa}rad)`
-      if (detail.current) detail.current.textContent = windSide(sail.awa)
+      const transform = `rotate(${(-sail.awa).toFixed(3)}rad)`
+      if (arrow.current && transform !== lastTransform) {
+        lastTransform = transform
+        arrow.current.style.transform = transform
+      }
+      const nextDetail = windSide(sail.awa)
+      if (detail.current && nextDetail !== lastDetail) {
+        lastDetail = nextDetail
+        detail.current.textContent = nextDetail
+      }
       if (trim.current) {
         const boomDeg = Math.abs(sail.boom) * (180 / Math.PI)
         const boom = boomDeg < 2 ? 'Boom amidships' : `Boom ${boomDeg.toFixed(0)}° off`
-        trim.current.textContent = `${boom} · ${trimWords(sail.hoist, sail.aoa, sail.awa)}`
+        const nextTrim = `${boom} · ${trimWords(sail.hoist, sail.aoa, sail.awa)}`
+        if (nextTrim !== lastTrim) {
+          lastTrim = nextTrim
+          trim.current.textContent = nextTrim
+        }
       }
-      const now = getHelm()
-      const jibIsOut = now.jib >= HEADSAIL_OUT
-      const spinIsOut = now.spin >= HEADSAIL_OUT
-      if (jibTrim.current) jibTrim.current.textContent = spinIsOut && !jibIsOut ? 'Furl the spin' : jibLine(rig)
-      if (spinTrim.current) spinTrim.current.textContent = jibIsOut && !spinIsOut ? 'Furl the jib' : spinLine(rig)
+      const nowHelm = getHelm()
+      const jibIsOut = nowHelm.jib >= HEADSAIL_OUT
+      const spinIsOut = nowHelm.spin >= HEADSAIL_OUT
+      const nextJib = spinIsOut && !jibIsOut ? 'Furl the spin' : jibLine(rig)
+      if (jibTrim.current && nextJib !== lastJib) {
+        lastJib = nextJib
+        jibTrim.current.textContent = nextJib
+      }
+      const nextSpin = jibIsOut && !spinIsOut ? 'Furl the jib' : spinLine(rig)
+      if (spinTrim.current && nextSpin !== lastSpin) {
+        lastSpin = nextSpin
+        spinTrim.current.textContent = nextSpin
+      }
     }
-    raf = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(raf)
+    update(performance.now())
+    return subscribeRenderFrame(update)
   }, [])
 
   return (

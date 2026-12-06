@@ -288,47 +288,49 @@ export function Ferry({ map, slot = 0 }: { map: MapData; slot?: number }) {
         stepPods(step)
         stepFerry(body, getPods(), step)
       }, (x, z, yaw) => hullOverlap(world, x, z, yaw, swell(x, z, time), shape))
-      const here = swell(pose.x, pose.z, time)
-      const contacts: RamContact[] = []
-      for (let i = 0; i < fleetCount; i++) {
-        const other = fleet[i]
-        const theirs = hullShape(other.kind)
-        const reach = shape.radius + theirs.radius + RAM_TOUCH + 1.5
-        let gap = Infinity
-        if (!other.pushed) {
-          const dx = other.x - pose.x
-          const dz = other.z - pose.z
-          if (dx * dx + dz * dz <= reach * reach) {
-            gap = hullClearance(
-              shape, pose.x, pose.z, pose.yaw, here,
-              other.x, other.z, other.yaw, other.heave,
-              theirs,
-            )
+      if (fleetCount > 0) {
+        const here = swell(pose.x, pose.z, time)
+        const contacts: RamContact[] = []
+        for (let i = 0; i < fleetCount; i++) {
+          const other = fleet[i]
+          const theirs = hullShape(other.kind)
+          const reach = shape.radius + theirs.radius + RAM_TOUCH + 1.5
+          let gap = Infinity
+          if (!other.pushed) {
+            const dx = other.x - pose.x
+            const dz = other.z - pose.z
+            if (dx * dx + dz * dz <= reach * reach) {
+              gap = hullClearance(
+                shape, pose.x, pose.z, pose.yaw, here,
+                other.x, other.z, other.yaw, other.heave,
+                theirs,
+              )
+            }
           }
+          contacts.push({
+            id: other.id,
+            x: other.x,
+            z: other.z,
+            yaw: other.yaw,
+            speed: other.speed,
+            gap: other.pushed ? 0 : gap,
+            pushed: other.pushed,
+            ram: other.ram,
+            sinking: other.sink > 0.35,
+          })
         }
-        contacts.push({
-          id: other.id,
-          x: other.x,
-          z: other.z,
-          yaw: other.yaw,
-          speed: other.speed,
-          gap: other.pushed ? 0 : gap,
-          pushed: other.pushed,
-          ram: other.ram,
-          sinking: other.sink > 0.35,
-        })
-      }
-      const decision = decideRam(
-        myPlayerId(),
-        { x: pose.x, z: pose.z, yaw: pose.yaw, speed: boatHit ? ramSpeed : pose.speed },
-        contacts,
-        performance.now() < wreck.safeUntil,
-      )
-      if (decision.sink) {
-        beginSink(wreck, map.heightAt(pose.x, pose.z))
-        holdStill(pose)
-      } else if (decision.claim) {
-        noteClaim(wreck, decision.claim, performance.now())
+        const decision = decideRam(
+          myPlayerId(),
+          { x: pose.x, z: pose.z, yaw: pose.yaw, speed: boatHit ? ramSpeed : pose.speed },
+          contacts,
+          performance.now() < wreck.safeUntil,
+        )
+        if (decision.sink) {
+          beginSink(wreck, map.heightAt(pose.x, pose.z))
+          holdStill(pose)
+        } else if (decision.claim) {
+          noteClaim(wreck, decision.claim, performance.now())
+        }
       }
     }
     publishTelemetry(pose)

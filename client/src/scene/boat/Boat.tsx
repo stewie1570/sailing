@@ -157,9 +157,18 @@ export function Boat({ map, slot = 0 }: { map: MapData; slot?: number }) {
   const follow = useRef({ x: pose.x, y: 0, z: pose.z, yaw: pose.yaw })
   // The scene starts aimed at the deck centre. The first phone frame moves the aim up over the wheel.
   const chaseLook = useRef<ChaseLook>(DECK_LOOK)
+  const phoneRef = useRef(typeof window !== 'undefined' ? window.matchMedia(PHONE_HELM).matches : false)
   const scratch = useMemo(() => ({ hub: new THREE.Vector3(), rim: new THREE.Vector3() }), [])
   const camera = useThree((s) => s.camera)
   const controls = useThree((s) => s.controls)
+
+  useEffect(() => {
+    const media = window.matchMedia(PHONE_HELM)
+    const sync = () => { phoneRef.current = media.matches }
+    sync()
+    media.addEventListener('change', sync)
+    return () => media.removeEventListener('change', sync)
+  }, [])
 
   useEffect(() => {
     return () => {
@@ -334,47 +343,49 @@ export function Boat({ map, slot = 0 }: { map: MapData; slot?: number }) {
           },
         })
       }, (x, z, yaw) => hullOverlap(world, x, z, yaw, swell(x, z, time)))
-      const here = swell(pose.x, pose.z, time)
-      const contacts: RamContact[] = []
-      for (let i = 0; i < fleetCount; i++) {
-        const other = fleet[i]
-        const theirs = hullShape(other.kind)
-        const reach = world.shape.radius + theirs.radius + RAM_TOUCH + 1.5
-        let gap = Infinity
-        if (!other.pushed) {
-          const dx = other.x - pose.x
-          const dz = other.z - pose.z
-          if (dx * dx + dz * dz <= reach * reach) {
-            gap = hullClearance(
-              world.shape, pose.x, pose.z, pose.yaw, here,
-              other.x, other.z, other.yaw, other.heave,
-              theirs,
-            )
+      if (fleetCount > 0) {
+        const here = swell(pose.x, pose.z, time)
+        const contacts: RamContact[] = []
+        for (let i = 0; i < fleetCount; i++) {
+          const other = fleet[i]
+          const theirs = hullShape(other.kind)
+          const reach = world.shape.radius + theirs.radius + RAM_TOUCH + 1.5
+          let gap = Infinity
+          if (!other.pushed) {
+            const dx = other.x - pose.x
+            const dz = other.z - pose.z
+            if (dx * dx + dz * dz <= reach * reach) {
+              gap = hullClearance(
+                world.shape, pose.x, pose.z, pose.yaw, here,
+                other.x, other.z, other.yaw, other.heave,
+                theirs,
+              )
+            }
           }
+          contacts.push({
+            id: other.id,
+            x: other.x,
+            z: other.z,
+            yaw: other.yaw,
+            speed: other.speed,
+            gap: other.pushed ? 0 : gap,
+            pushed: other.pushed,
+            ram: other.ram,
+            sinking: other.sink > 0.35,
+          })
         }
-        contacts.push({
-          id: other.id,
-          x: other.x,
-          z: other.z,
-          yaw: other.yaw,
-          speed: other.speed,
-          gap: other.pushed ? 0 : gap,
-          pushed: other.pushed,
-          ram: other.ram,
-          sinking: other.sink > 0.35,
-        })
-      }
-      const decision = decideRam(
-        myPlayerId(),
-        { x: pose.x, z: pose.z, yaw: pose.yaw, speed: boatHit ? ramSpeed : pose.speed },
-        contacts,
-        performance.now() < wreck.safeUntil,
-      )
-      if (decision.sink) {
-        beginSink(wreck, map.heightAt(pose.x, pose.z))
-        holdStill(pose)
-      } else if (decision.claim) {
-        noteClaim(wreck, decision.claim, performance.now())
+        const decision = decideRam(
+          myPlayerId(),
+          { x: pose.x, z: pose.z, yaw: pose.yaw, speed: boatHit ? ramSpeed : pose.speed },
+          contacts,
+          performance.now() < wreck.safeUntil,
+        )
+        if (decision.sink) {
+          beginSink(wreck, map.heightAt(pose.x, pose.z))
+          holdStill(pose)
+        } else if (decision.claim) {
+          noteClaim(wreck, decision.claim, performance.now())
+        }
       }
     }
     publishTelemetry(pose)
@@ -472,8 +483,7 @@ export function Boat({ map, slot = 0 }: { map: MapData; slot?: number }) {
       // Trail the heading by about a second, then sit at the same angle relative to the boat.
       // On a phone the centre of that picture stays just above the wheel.
       const lagged = chaseYaw(prev.yaw, pose.yaw, delta, CHASE_YAW_LAG)
-      const phone = window.matchMedia(PHONE_HELM).matches
-      const look = chaseLookFor(phone, hardware.wheel)
+      const look = chaseLookFor(phoneRef.current, hardware.wheel)
       const aim = stepChaseCamera(camera.position, prev, pose, y, lagged, chaseLook.current, look)
       chaseLook.current = look
       prev.yaw = lagged

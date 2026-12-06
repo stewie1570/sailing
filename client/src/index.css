@@ -54,6 +54,16 @@ html:-webkit-full-screen {
   line-height: 1.4;
 }
 
+/* Tile-based mobile/tablet GPUs stall on backdrop-filter blur over a live WebGL
+   canvas. Keep readability with a denser translucent backing on touch screens. */
+@media (pointer: coarse) {
+  .hud {
+    background: rgba(8, 18, 30, 0.72);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
 .hud-stack {
   position: absolute;
   /* Above the chart (6, or 8 when expanded) and the rudder slider (9).
@@ -820,6 +830,16 @@ html:-webkit-full-screen {
   -webkit-backdrop-filter: blur(2px);
   pointer-events: none;
   transition: left 50ms linear;
+}
+@media (pointer: coarse) {
+  .wheel-track,
+  .wheel-thumb {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .wheel-track {
+    background: rgba(8, 18, 30, 0.42);
+  }
 }
 .wheel-slider.dragging .wheel-thumb { transition: none; }
 

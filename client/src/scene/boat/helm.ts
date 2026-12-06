@@ -253,23 +253,19 @@ export function useHelmKeyboard(mode: HelmMode) {
       updateHelm({ port, starboard, rudder })
     }
 
-    const down = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return
-      if (isTypingTarget(e)) return
-      if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyQ', 'KeyA', 'KeyE', 'KeyD'].includes(e.code)) return
-      e.preventDefault()
-      held.add(e.code)
-    }
-    const up = (e: KeyboardEvent) => {
-      if (!held.has(e.code)) return
-      held.delete(e.code)
-      release()
+    const stop = () => {
+      if (!raf) return
+      cancelAnimationFrame(raf)
+      raf = 0
     }
     const tick = (now: number) => {
+      if (held.size === 0) {
+        raf = 0
+        return
+      }
       raf = requestAnimationFrame(tick)
       const dt = Math.min(0.05, (now - last) / 1000)
       last = now
-      if (held.size === 0) return
       const h = getHelm()
       let port = h.port
       let starboard = h.starboard
@@ -298,17 +294,37 @@ export function useHelmKeyboard(mode: HelmMode) {
       if (!drag.sheet && sheetDelta !== 0) sheet = clamp01(sheet + sheetDelta * SHEET_RATE * dt)
       updateHelm({ port, starboard, rudder, sheet })
     }
+    const start = () => {
+      if (raf) return
+      last = performance.now()
+      raf = requestAnimationFrame(tick)
+    }
+
+    const down = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return
+      if (isTypingTarget(e)) return
+      if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyQ', 'KeyA', 'KeyE', 'KeyD'].includes(e.code)) return
+      e.preventDefault()
+      held.add(e.code)
+      start()
+    }
+    const up = (e: KeyboardEvent) => {
+      if (!held.has(e.code)) return
+      held.delete(e.code)
+      if (held.size === 0) stop()
+      release()
+    }
 
     const blur = () => {
       held.clear()
+      stop()
       release()
     }
     window.addEventListener('keydown', down, true)
     window.addEventListener('keyup', up, true)
     window.addEventListener('blur', blur)
-    raf = requestAnimationFrame(tick)
     return () => {
-      cancelAnimationFrame(raf)
+      stop()
       window.removeEventListener('keydown', down, true)
       window.removeEventListener('keyup', up, true)
       window.removeEventListener('blur', blur)

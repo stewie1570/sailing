@@ -18,6 +18,7 @@ import { Buoys } from './Buoys'
 import { environment } from './environment'
 import { Harbors } from './Harbors'
 import { MAX_FPS, perf, QUALITY_PRESETS, useQuality } from './quality'
+import { createFramePacer, notifyRenderFrame } from './framePacing'
 import { CameraGuard } from './CameraGuard'
 import { Sky } from './Sky'
 import { Terrain } from './Terrain'
@@ -54,17 +55,16 @@ function FrameCap() {
   const advance = useThree((s) => s.advance)
   const clock = useThree((s) => s.clock)
   useEffect(() => {
-    const minDeltaMs = 1000 / MAX_FPS
+    const pacer = createFramePacer(MAX_FPS)
     const origin = performance.now()
-    let last = origin - minDeltaMs
     let raf = 0
     const previousGetDelta = clock.getDelta.bind(clock)
     clock.getDelta = () => 0
     const tick = (now: number) => {
       raf = requestAnimationFrame(tick)
-      if (now - last < minDeltaMs) return
-      last = now
+      if (!pacer.shouldAdvance(now)) return
       advance((now - origin) / 1000)
+      notifyRenderFrame(now)
     }
     raf = requestAnimationFrame(tick)
     return () => {

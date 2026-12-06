@@ -6,6 +6,11 @@ import { BUOY_BODY } from './boat/collision'
 
 const RED = new THREE.Color(0.75, 0.05, 0.04)
 const GREEN = new THREE.Color(0.05, 0.5, 0.12)
+const buoyMat = new THREE.Matrix4()
+const buoyPos = new THREE.Vector3()
+const buoyQuat = new THREE.Quaternion()
+const buoyEuler = new THREE.Euler()
+const buoyScale = new THREE.Vector3()
 
 /**
  * IALA lateral marks: starboard (red) with a pointed cone topmark, port (green) with a can topmark.
@@ -38,25 +43,21 @@ export function Buoys({ map }: { map: MapData }) {
   // Bob and roll with the swell. 26 matrices per frame is negligible.
   useFrame((state) => {
     const t = state.clock.elapsedTime
-    const m = new THREE.Matrix4()
-    const p = new THREE.Vector3()
-    const q = new THREE.Quaternion()
-    const e = new THREE.Euler()
-    const s = new THREE.Vector3()
-    map.buoys.forEach((b, i) => {
+    for (let i = 0; i < map.buoys.length; i++) {
+      const b = map.buoys[i]
       const phase = b.x * 0.013 + b.z * 0.007
       const y = map.waterLevel + 0.12 * Math.sin(t * 0.9 + phase) + 0.06 * Math.sin(t * 1.7 + phase * 2.0)
-      e.set(0.05 * Math.sin(t * 1.1 + phase), 0, 0.05 * Math.cos(t * 0.8 + phase))
-      q.setFromEuler(e)
-      p.set(b.x, y, b.z)
+      buoyEuler.set(0.05 * Math.sin(t * 1.1 + phase), 0, 0.05 * Math.cos(t * 0.8 + phase))
+      buoyQuat.setFromEuler(buoyEuler)
+      buoyPos.set(b.x, y, b.z)
       const topScale = b.type === 'starboard' ? 1.6 : 1.3
-      s.set(1, 1, 1)
-      m.compose(p, q, s)
-      bodies.setMatrixAt(i, m)
-      s.set(topScale, 1, topScale)
-      m.compose(p, q, s)
-      topmarks.setMatrixAt(i, m)
-    })
+      buoyScale.set(1, 1, 1)
+      buoyMat.compose(buoyPos, buoyQuat, buoyScale)
+      bodies.setMatrixAt(i, buoyMat)
+      buoyScale.set(topScale, 1, topScale)
+      buoyMat.compose(buoyPos, buoyQuat, buoyScale)
+      topmarks.setMatrixAt(i, buoyMat)
+    }
     bodies.instanceMatrix.needsUpdate = true
     topmarks.instanceMatrix.needsUpdate = true
   })

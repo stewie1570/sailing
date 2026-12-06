@@ -14,7 +14,7 @@ const vertexShader = /* glsl */ `
     mat3 viewRot = mat3(viewMatrix);
     vDir = vec3(dot(viewRot[0], position), dot(viewRot[1], position), dot(viewRot[2], position));
     gl_Position = projectionMatrix * vec4(position, 1.0);
-    gl_Position.z = gl_Position.w * 0.9999; // push to the far plane so the near plane never clips it
+    gl_Position.z = gl_Position.w * 0.999995; // sit behind opaque terrain so early-Z skips covered sky pixels
   }
 `
 
@@ -55,7 +55,8 @@ export function Sky({ cloudMap }: { cloudMap: THREE.Texture }) {
       fragmentShader,
       side: THREE.BackSide,
       depthWrite: false,
-      depthTest: false,
+      depthTest: true,
+      depthFunc: THREE.LessEqualDepth,
       uniforms: { ...skyUniforms(), uCloudMap: { value: cloudMap }, uTime: { value: 0 } },
     })
     return mat
@@ -66,7 +67,7 @@ export function Sky({ cloudMap }: { cloudMap: THREE.Texture }) {
   })
 
   return (
-    <mesh material={material} renderOrder={-100} frustumCulled={false}>
+    <mesh material={material} renderOrder={5} frustumCulled={false}>
       <sphereGeometry args={[1, 48, 24]} />
     </mesh>
   )

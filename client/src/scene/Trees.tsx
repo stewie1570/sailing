@@ -4,10 +4,12 @@ import * as THREE from 'three'
 import type { MapData } from '../map/mapData'
 import { QUALITY_PRESETS, useQuality } from './quality'
 import { buildFarTreeGeometry, buildTreeGeometry } from './treeGeometry'
-import { eachVisibleTree, treeFrame, treeIsNear, treeOriginY } from './treeLayout'
+import { eachVisibleTree, TREE_LOD_FAR, TREE_LOD_NEAR, treeFrame, treeOriginY } from './treeLayout'
 
 /** Camera movement, in metres, before the near and far sets are rebuilt. */
 const LOD_MOVE = 25
+const NEAR_SQ = TREE_LOD_NEAR * TREE_LOD_NEAR
+const FAR_SQ = TREE_LOD_FAR * TREE_LOD_FAR
 
 type TreeRec = {
   x: number
@@ -23,6 +25,7 @@ type TreeLod = {
   near: THREE.InstancedMesh
   far: THREE.InstancedMesh
   trees: TreeRec[]
+  initialized: boolean
 }
 
 export function Trees({ map }: { map: MapData }) {
@@ -55,6 +58,8 @@ function buildLod(map: MapData, fraction: number): TreeLod {
   const far = new THREE.InstancedMesh(buildFarTreeGeometry(), material, count)
   near.count = 0
   far.count = 0
+  near.frustumCulled = false
+  far.frustumCulled = false
   const trees: TreeRec[] = []
   const m = new THREE.Matrix4()
   const q = new THREE.Quaternion()
@@ -73,16 +78,31 @@ function buildLod(map: MapData, fraction: number): TreeLod {
   })
   const group = new THREE.Group()
   group.add(near, far)
-  return { group, near, far, trees }
+  return { group, near, far, trees, initialized: false }
 }
 
 /** Put each palm on the full mesh or the far mesh. The band between the two distances stops flicker. */
 function retarget(lod: TreeLod, cam: THREE.Vector3) {
+  let changed = !lod.initialized
+  for (let i = 0; i < lod.trees.length; i++) {
+    const tree = lod.trees[i]
+    const dx = tree.x - cam.x
+    const dy = tree.y - cam.y
+    const dz = tree.z - cam.z
+    const distSq = dx * dx + dy * dy + dz * dz
+    const next = tree.near ? distSq < FAR_SQ : distSq < NEAR_SQ
+    if (next !== tree.near) {
+      tree.near = next
+      changed = true
+    }
+  }
+  if (!changed) return
+  lod.initialized = true
+
   let nearCount = 0
   let farCount = 0
-  for (const tree of lod.trees) {
-    const distance = Math.hypot(tree.x - cam.x, tree.y - cam.y, tree.z - cam.z)
-    tree.near = treeIsNear(distance, tree.near)
+  for (let i = 0; i < lod.trees.length; i++) {
+    const tree = lod.trees[i]
     const mesh = tree.near ? lod.near : lod.far
     const slot = tree.near ? nearCount++ : farCount++
     mesh.setMatrixAt(slot, tree.matrix)
@@ -96,7 +116,4 @@ function retarget(lod: TreeLod, cam: THREE.Vector3) {
   lod.far.instanceMatrix.needsUpdate = true
   if (lod.near.instanceColor) lod.near.instanceColor.needsUpdate = true
   if (lod.far.instanceColor) lod.far.instanceColor.needsUpdate = true
-  // The bounds cover every instance. Drop them so the next draw measures the new set.
-  lod.near.boundingSphere = null
-  lod.far.boundingSphere = null
 }

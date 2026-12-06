@@ -10,6 +10,7 @@ import {
   useHelm,
 } from '../scene/boat/helm'
 import { wheelScreen } from '../scene/boat/telemetry'
+import { subscribeRenderFrame } from '../scene/framePacing'
 import { useCancelSliderTouch } from './sliderTouch'
 
 /** Same cutoff as the phone-only helm layout in index.css. Tablets stay on the compact rules. */
@@ -97,18 +98,49 @@ export function WheelSlider() {
 
   useEffect(() => {
     if (ferry) return
-    let raf = 0
-    const tick = () => {
-      raf = requestAnimationFrame(tick)
+    const media = window.matchMedia(PHONE_HELM)
+    let isPhone = media.matches
+    let cachedTrackMid = -1
+    let lastWidth = ''
+    let lastTransform = ''
+    let lastOpacity = ''
+    let lastPhoneCheck = -Infinity
+    let cachedObstacles: DOMRect[] = []
+    let cachedSpeed: DOMRect | null = null
+    let lastObstacleCheck = -Infinity
+
+    const applyStyle = (el: HTMLDivElement, width: string, transform: string, opacity: string) => {
+      if (width !== lastWidth) {
+        lastWidth = width
+        el.style.width = width
+      }
+      if (transform !== lastTransform) {
+        lastTransform = transform
+        el.style.transform = transform
+      }
+      if (opacity !== lastOpacity) {
+        lastOpacity = opacity
+        el.style.opacity = opacity
+      }
+    }
+
+    const update = (now: number, force = false) => {
       const el = rootRef.current
       if (!el) return
-      const w = wheelScreen
       const vw = window.innerWidth
       const vh = window.innerHeight
-      if (window.matchMedia(PHONE_HELM).matches) {
+      if (isPhone) {
+        // Phone rudder is anchored to HUD controls, not the 3D wheel.
+        if (!force && now - lastPhoneCheck < 250) return
+        lastPhoneCheck = now
         placePhoneRudder(el, vw, vh)
+        lastWidth = el.style.width
+        lastTransform = el.style.transform
+        lastOpacity = el.style.opacity
         return
       }
+      if (cachedTrackMid < 0 || force) cachedTrackMid = trackMid(el)
+      const w = wheelScreen
       const compact = vw <= 720 || vh <= 520
       const radius = w.radius > 4 ? w.radius : compact ? 28 : 36
       const cap = compact ? Math.min(136, vw * 0.38) : 460
@@ -126,14 +158,14 @@ export function WheelSlider() {
       x = Math.min(vw - half - 10, Math.max(half + 10, x))
       y = Math.min(vh - 28, Math.max(28, y))
       if (compact) {
-        const rectOf = (sel: string) => {
-          const rect = document.querySelector(sel)?.getBoundingClientRect()
-          return rect && rect.width > 2 && rect.height > 2 ? rect : null
+        if (force || now - lastObstacleCheck >= 250) {
+          lastObstacleCheck = now
+          cachedObstacles = ['.throttles', '.navmap'].map(boxOf).filter((rect): rect is DOMRect => !!rect)
+          const phone = vw <= 500 || (vh <= 500 && vw <= 950)
+          cachedSpeed = phone ? boxOf('.hud-speed') : null
         }
-        const obstacles = ['.throttles', '.navmap'].map(rectOf).filter((rect): rect is DOMRect => !!rect)
-        // Phone speed sits over the wheel. Dodge it here, and only here, so a tablet keeps its wheel.
-        const phone = vw <= 500 || (vh <= 500 && vw <= 950)
-        const speed = phone ? rectOf('.hud-speed') : null
+        const obstacles = cachedObstacles
+        const speed = cachedSpeed
         const blocked = speed ? [...obstacles, speed] : obstacles
         const hits = (cx: number, cy: number, rect: DOMRect) => {
           const top = cy - 22
@@ -167,12 +199,26 @@ export function WheelSlider() {
         x = parked.x
         y = parked.y
       }
-      el.style.width = `${diameter}px`
-      el.style.transform = `translate3d(${x - half}px, ${y - trackMid(el)}px, 0)`
-      el.style.opacity = onWheel ? '1' : '0.92'
+      const nextWidth = `${Math.round(diameter * 2) / 2}px`
+      const tx = Math.round((x - half) * 2) / 2
+      const ty = Math.round((y - cachedTrackMid) * 2) / 2
+      applyStyle(el, nextWidth, `translate3d(${tx}px, ${ty}px, 0)`, onWheel ? '1' : '0.92')
     }
-    raf = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(raf)
+
+    const onLayout = () => {
+      isPhone = media.matches
+      cachedTrackMid = -1
+      update(performance.now(), true)
+    }
+    media.addEventListener('change', onLayout)
+    window.addEventListener('resize', onLayout)
+    update(performance.now(), true)
+    const unsubscribe = subscribeRenderFrame((now) => update(now, false))
+    return () => {
+      unsubscribe()
+      media.removeEventListener('change', onLayout)
+      window.removeEventListener('resize', onLayout)
+    }
   }, [ferry])
 
   const apply = (raw: number, release: boolean) => {

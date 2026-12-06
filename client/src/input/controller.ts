@@ -547,19 +547,35 @@ export function useControllerLoop() {
     const held = new Map<ActionId, number>()
     let last = performance.now()
     let raf = 0
+
+    const samplePads = () => {
+      try {
+        return readPads()
+      } catch {
+        return []
+      }
+    }
+
+    const stop = () => {
+      if (!raf) return
+      cancelAnimationFrame(raf)
+      raf = 0
+    }
+
     const tick = (now: number) => {
-      raf = requestAnimationFrame(tick)
       const dt = Math.min(0.05, Math.max(0, (now - last) / 1000))
       last = now
-      let pads: PadSample[] = []
-      try {
-        pads = readPads()
-      } catch {
-        pads = []
-      }
+      const pads = samplePads()
       if (padsChanged(pads)) setConnectedPads(pads)
 
       const listening = state.listening
+      if (pads.length === 0 && !listening) {
+        seen.clear()
+        raf = 0
+        return
+      }
+      raf = requestAnimationFrame(tick)
+
       if (listening) {
         // Swallow the press that assigns a row, so closing the dialog does not also toggle.
         rising('toggleActive', pads, held)
@@ -580,21 +596,37 @@ export function useControllerLoop() {
       seen.clear()
       driveController(pads, dt, held)
     }
-    const onPadChange = () => {
-      try {
-        setConnectedPads(readPads())
-      } catch {
-        // The next frame polls again.
-      }
+
+    const wake = () => {
+      if (raf) return
+      last = performance.now()
+      raf = requestAnimationFrame(tick)
     }
-    // A listener keeps the browser sampling a pad that was already in the USB port.
-    window.addEventListener('gamepadconnected', onPadChange)
-    window.addEventListener('gamepaddisconnected', onPadChange)
-    raf = requestAnimationFrame(tick)
+
+    const probe = () => {
+      const pads = samplePads()
+      if (padsChanged(pads)) setConnectedPads(pads)
+      if (pads.length > 0 || state.listening) wake()
+    }
+
+    const onStateChange = () => {
+      if (state.listening) wake()
+    }
+    listeners.add(onStateChange)
+    // A listener keeps the browser sampling a pad that was already in the USB port;
+    // a slow idle probe catches pads that appear only after their first press without spinning 60 Hz rAF.
+    window.addEventListener('gamepadconnected', probe)
+    window.addEventListener('gamepaddisconnected', probe)
+    probe()
+    const idleProbe = setInterval(() => {
+      if (!raf) probe()
+    }, 500)
     return () => {
-      cancelAnimationFrame(raf)
-      window.removeEventListener('gamepadconnected', onPadChange)
-      window.removeEventListener('gamepaddisconnected', onPadChange)
+      stop()
+      clearInterval(idleProbe)
+      listeners.delete(onStateChange)
+      window.removeEventListener('gamepadconnected', probe)
+      window.removeEventListener('gamepaddisconnected', probe)
     }
   }, [])
 }

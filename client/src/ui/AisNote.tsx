@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { remoteShip, sendHail, shipIsFresh } from '../net/session'
 import { AIS_TEXT_MAX, cleanHail } from '../net/protocol'
 import { formatKnots, propulsionLabel } from '../scene/boat/telemetry'
+import { subscribeRenderFrame } from '../scene/framePacing'
 import { closeAis, setAisError, useAisMail } from '../net/aisMail'
 
 /**
@@ -105,9 +106,12 @@ function PeerMotion({ peerId }: { peerId: string }) {
   const ref = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    let raf = 0
-    const tick = () => {
-      raf = requestAnimationFrame(tick)
+    let lastAt = -Infinity
+    let lastSpeed = ''
+    let lastDrive = ''
+    const update = (now: number) => {
+      if (now - lastAt < 100) return
+      lastAt = now
       const node = ref.current
       const ship = remoteShip(peerId)
       if (!node || !ship || !shipIsFresh(peerId)) {
@@ -117,11 +121,19 @@ function PeerMotion({ peerId }: { peerId: string }) {
       node.hidden = false
       const speed = node.firstElementChild
       const drive = node.lastElementChild
-      if (speed) speed.textContent = formatKnots(ship.speed, ship.sway)
-      if (drive) drive.textContent = propulsionLabel(ship.port, ship.starboard, ship.hoist, ship.jibHoist, ship.spinHoist)
+      const nextSpeed = formatKnots(ship.speed, ship.sway)
+      if (speed && nextSpeed !== lastSpeed) {
+        lastSpeed = nextSpeed
+        speed.textContent = nextSpeed
+      }
+      const nextDrive = propulsionLabel(ship.port, ship.starboard, ship.hoist, ship.jibHoist, ship.spinHoist)
+      if (drive && nextDrive !== lastDrive) {
+        lastDrive = nextDrive
+        drive.textContent = nextDrive
+      }
     }
-    raf = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(raf)
+    update(performance.now())
+    return subscribeRenderFrame(update)
   }, [peerId])
 
   return (
