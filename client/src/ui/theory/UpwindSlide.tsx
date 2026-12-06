@@ -1,21 +1,23 @@
+import { NO_GO_HALF } from '../chartFrame'
 import { Boat, Stage, type BadgeTone } from './diagram'
 import { BEAM, PI, clamp, lerp, relativeWind, rudderFrom, sailLook, smooth, track } from './math'
+import { noGoHaloPaths } from './noGo'
 import { cueAt, useLesson, useSeconds } from './useSeconds'
 import { FigureCopy } from './widgets'
 
 /**
  * A and B share an x, and the breeze is from the top of the figure, so B is
- * directly upwind. The legs leave the wind by the same angle each side.
- * Splay is tan of that angle: a little wider than a real close-haul, so the
- * zigzag reads on the chart.
+ * directly upwind. Each close-hauled leg runs along an edge of the no-go
+ * zone, the same 45° slice the chart draws on the sailboat.
  */
 const A = { x: 320, y: 316 }
 const B = { x: 320, y: 122 }
 const SPAN = A.y - B.y
 const V1 = SPAN / 4
 const V2 = SPAN / 2
-const SPLAY = 1.58
+const SPLAY = Math.tan(NO_GO_HALF)
 const DX = V1 * SPLAY
+const BOAT_SCALE = 0.46
 const P1 = { x: A.x + DX, y: A.y - V1 }
 const P2 = { x: P1.x - 2 * DX, y: P1.y - V2 }
 const HEAD = Math.atan2(DX, V1)
@@ -37,8 +39,8 @@ const DUR = T_A + 1.15
 const RULE = 'You cannot sail straight into the wind.'
 
 const CUES = [
-  { t: 0, text: 'Point B is directly upwind of A. The straight line points into the wind, and the boat cannot sail it.' },
-  { t: T_BEAR, text: 'So you head off to one side, as close to the wind as the boat will go.' },
+  { t: 0, text: 'Point B is directly upwind of A. The red slice is the no-go zone, and the boat cannot sail the straight line into the wind.' },
+  { t: T_BEAR, text: 'So you head off to one side, out of the red slice, as close to the wind as the boat will go.' },
   { t: T_P1, text: 'You tack. The bow turns through the wind, and you head off on the other side.' },
   { t: T_P2, text: 'You tack again. Each zigzag brings you closer to B.' },
   { t: T_B, text: 'You are at B. The zigzag got you here. Each turn through the wind was a tack.' },
@@ -48,7 +50,7 @@ const CUES = [
 ]
 
 const BEATS = [
-  'Point B is directly upwind of A. The boat cannot sail the straight line into the wind.',
+  'Point B is directly upwind of A. The red slice is the no-go zone. The boat cannot sail the straight line into the wind.',
   'You zigzag up to B. Each time the bow turns through the wind, that is a tack.',
   'Coming back, the wind is behind you. You run straight from B to A.',
   'Upwind is a zigzag. Downwind is a straight run.',
@@ -140,6 +142,19 @@ function badgeAt(time: number): { tone: BadgeTone; title: string; detail: string
   return { tone: 'ok', title: 'At A', detail: 'Straight run' }
 }
 
+/** Same colors as the chart: green where the boat can sail, red into the wind, edges continued outward. */
+function NoGoHalo({ x, y, windFrom, scale }: { x: number; y: number; windFrom: number; scale: number }) {
+  const mark = noGoHaloPaths(windFrom, scale)
+  return (
+    <g transform={`translate(${x} ${y})`}>
+      <path d={mark.green} fill="rgba(48, 196, 104, 0.21)" />
+      <path d={mark.greenArc} fill="none" stroke="rgba(156, 230, 180, 0.35)" strokeWidth={mark.arcWidth} />
+      <path d={mark.red} fill="rgba(255, 46, 54, 0.25)" stroke="rgba(255, 130, 128, 0.38)" strokeWidth={mark.arcWidth} />
+      <path d={mark.rays} fill="none" stroke="rgba(255, 112, 108, 0.95)" strokeWidth={mark.rayWidth} strokeLinecap="round" />
+    </g>
+  )
+}
+
 function Mark({ x, y, label }: { x: number; y: number; label: string }) {
   return (
     <g transform={`translate(${x} ${y})`}>
@@ -171,6 +186,7 @@ export function UpwindSlide() {
       <Stage
         time={flutter}
         windFrom={0}
+        windAbove
         badge={badge}
         progress={{
           time: t,
@@ -180,6 +196,7 @@ export function UpwindSlide() {
           onSeek: seek,
         }}
       >
+        <NoGoHalo x={at.x} y={at.y} windFrom={0} scale={BOAT_SCALE} />
         <path
           d={line([A, B])}
           fill="none"
@@ -214,7 +231,7 @@ export function UpwindSlide() {
         <Boat
           x={at.x}
           y={at.y}
-          scale={0.46}
+          scale={BOAT_SCALE}
           heading={heading}
           boom={boom}
           time={flutter}
