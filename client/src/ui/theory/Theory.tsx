@@ -16,7 +16,7 @@ const SLIDES: { title: string; lead: string; View: () => ReactNode }[] = [
   },
   {
     title: 'Upwind and back',
-    lead: 'Point B is directly upwind of A. You zigzag there, tacking through the wind. Coming back, you run straight downwind.',
+    lead: 'Point B is directly upwind of A. The red slice on the boat is the no-go zone, so you zigzag there, tacking through the wind. Coming back, you run straight downwind.',
     View: UpwindSlide,
   },
   {

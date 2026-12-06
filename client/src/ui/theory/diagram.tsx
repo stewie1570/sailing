@@ -692,6 +692,7 @@ export function Stage({
   progress,
   controls,
   alert = false,
+  windAbove = false,
 }: {
   time: number
   windFrom: number
@@ -708,6 +709,8 @@ export function Stage({
   /** Sailing-panel copy, drawn in the bottom right of the diagram. */
   controls?: ReactNode
   alert?: boolean
+  /** Paint the wind vane over the diagram, so a mark around the boat cannot cover it. */
+  windAbove?: boolean
 }) {
   const uid = useId().replace(/:/g, '')
   const tight = useTightDiagram()
@@ -715,8 +718,9 @@ export function Stage({
     <div className={`theory-stage${tight ? ' is-tight' : ''}${alert ? ' is-alert' : ''}`}>
       <svg viewBox={tight ? TIGHT_VIEW : `0 0 ${VW} ${VH}`} className="theory-svg" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
         <Water uid={uid} time={time} />
-        <WindVane windFrom={windFrom} time={time} />
+        {!windAbove && <WindVane windFrom={windFrom} time={time} />}
         {children}
+        {windAbove && <WindVane windFrom={windFrom} time={time} />}
       </svg>
       {badge && (
         <div className={`theory-badge theory-badge-${badge.tone}`}>
