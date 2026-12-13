@@ -577,6 +577,7 @@ const PILE_RADIUS_MAX = 0.44
 const PILE_CLEAR = 1.15
 
 export interface DockPile {
+  dock: DockBox
   x: number
   z: number
   /** Bottom of the post, sunk a little into the deck. */
@@ -644,6 +645,7 @@ export function dockPiles(boxes: readonly DockBox[]): DockPile[] {
         const jitter = pileJitter(x, z)
         const above = PILE_ABOVE + jitter * 0.28
         piles.push({
+          dock: box,
           x,
           z,
           y: deckTop - PILE_SINK,

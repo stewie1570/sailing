@@ -35,7 +35,7 @@ const WEST = { x: -4000, z: -1500 }
 const EAST = { x: 4000, z: 1500 }
 
 function stopped(pose: { x: number; z: number; yaw: number }, speed = 0): BoatSample {
-  return { ...pose, speed, sway: 0, yawRate: 0, engines: false, sails: false }
+  return { ...pose, speed, sway: 0, yawRate: 0, engines: false, sails: false, moored: true }
 }
 
 function frameOf(berth: Berth, x: number, z: number) {
@@ -236,6 +236,16 @@ describe('challenge run', () => {
     expect(getChallenge().target?.harbor).toBe(0)
   })
 
+  it('starts the transfer dwell only after the sloop takes lines', () => {
+    startChallenge(0, () => 0, WEST)
+    const pose = stopped(alongsidePose(getChallenge().target!))
+    for (let i = 0; i < 35; i++) stepChallenge({ ...pose, moored: false }, 0.1, i * 100)
+    for (let i = 0; i < 4; i++) stepChallenge(pose, 0.1, 3500 + i * 100)
+    expect(getChallenge().phase).toBe('pickup')
+    stepChallenge(pose, 0.1, 3900)
+    expect(getChallenge().phase).toBe('carry')
+  })
+
   it('holds the parcel while the screws are in gear or a sail is set', () => {
     startChallenge(0, () => 0, WEST)
     const pose = stopped(alongsidePose(getChallenge().target!, 1))
@@ -276,7 +286,8 @@ describe('ferry linkspans', () => {
   it('accepts a stopped bow against the linkspan and rejects thrust', () => {
     const berth = berths[0]!
     const pose = bowIn(berth)
-    expect(besidePackage(berth, pose, 'ferry')).toBe(true)
+    expect(besidePackage(berth, { ...pose, moored: false }, 'ferry')).toBe(true)
+    expect(besidePackage(berth, { ...pose, speed: 0.23 }, 'ferry')).toBe(false)
     expect(besidePackage(berth, { ...pose, engines: true }, 'ferry')).toBe(false)
   })
 

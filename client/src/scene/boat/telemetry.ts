@@ -1,8 +1,11 @@
+import type { DockingStatus } from './docking'
 import type { Pose } from './physics'
 
 /** Latest hull state, written from the sim frame and read by the chart. */
 export const telemetry = {
   ready: false,
+  docking: null as DockingStatus,
+  get moored() { return this.docking?.state === 'moored' },
   x: 0,
   z: 0,
   yaw: 0,
@@ -55,7 +58,16 @@ export function propulsionLabel(
   return 'Idle'
 }
 
-export function publishTelemetry(pose: Pose) {
+/** Round up so the countdown never says zero while the boat is still free. */
+export function formatDocking(docking: DockingStatus): string {
+  if (docking?.state === 'near') return 'dockable'
+  if (docking?.state !== 'countdown') return ''
+  const seconds = Math.ceil(docking.seconds * 10) / 10
+  return `dockable ${seconds.toFixed(1)}s`
+}
+
+export function publishTelemetry(pose: Pose, docking: DockingStatus = null) {
+  telemetry.docking = docking
   telemetry.ready = true
   telemetry.x = pose.x
   telemetry.z = pose.z

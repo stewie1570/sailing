@@ -557,6 +557,13 @@ function addRig(g: Geo) {
   }
 }
 
+/** Mooring leads at the feet of the forward and aft rail posts, each side. */
+export const MOORING_LEADS = [0.06, 0.88].flatMap((u) => {
+  const p = hullPoint(u, 1)
+  p.y += 0.08
+  return [p, new THREE.Vector3(-p.x, p.y, p.z)]
+})
+
 function addRails(g: Geo) {
   const stations = [0.06, 0.16, 0.28, 0.4, 0.52, 0.64, 0.76, 0.88]
   for (const s of [1, -1]) {

@@ -180,7 +180,7 @@ export function clearWreck(wreck: Wreck) {
   wreck.depth = 0
 }
 
-/** Take the way off. The hull is either sinking or has just been put back on its berth. */
+/** Take the way off. Used when sinking, respawning or making fast to a dock. */
 export function holdStill(pose: { speed: number; sway: number; yawRate: number }) {
   pose.speed = 0
   pose.sway = 0

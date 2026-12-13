@@ -4,6 +4,8 @@ import * as THREE from 'three'
 import type { MapData } from '../../map/mapData'
 import { remoteShip, shipIsFresh } from '../../net/session'
 import { inHarbor } from '../harborLayout'
+import { createDockingTimer } from './docking'
+import { useMooringLines } from './mooringLines'
 import { RUDDER_LOCK, WHEEL_LOCK } from './dynamics'
 import {
   buildBoom,
@@ -39,6 +41,8 @@ import { createEngineWash, createHullWake, disposeEngineWash, disposeHullWake, p
  */
 export function RemoteBoat({ playerId, map }: { playerId: string; map: MapData }) {
   const hull = useMemo(() => buildSailboat(), [])
+  const lines = useMooringLines(map)
+  const stepDocking = useMemo(() => createDockingTimer(), [])
   const fenders = useMemo(() => buildFenders(), [])
   const [fendersHung, setFendersHung] = useState(false)
   const wheel = useMemo(() => buildWheel(), [])
@@ -144,6 +148,12 @@ export function RemoteBoat({ playerId, map }: { playerId: string; map: MapData }
     heel.current = stepHeel(heel.current, target, step)
     if (attitude.current) attitude.current.rotation.z = heel.current
 
+    // A made-fast owner publishes zero way. Use the packet for detection
+    // and the interpolated hull for the leads, without simulating a second boat.
+    const docking = stepDocking(time, sink ? [] : lines.docks, { ...ship, yawRate: 0 }, ship, ship)
+    const dock = docking?.state === 'moored' && !ship.speed && !ship.sway ? docking.dock : null
+    lines.update(dock, pose, g.position.y, heel.current)
+
     const spin = Math.min(step, 0.1)
     if (wheelRef.current) wheelRef.current.rotation.z = ship.rudder * WHEEL_LOCK
     if (rudderRef.current) rudderRef.current.rotation.y = ship.rudder * RUDDER_LOCK
@@ -221,6 +231,7 @@ export function RemoteBoat({ playerId, map }: { playerId: string; map: MapData }
           </group>
         </group>
       </group>
+      <primitive object={lines.mesh} />
       <primitive object={portWash.mesh} />
       <primitive object={stbdWash.mesh} />
       <primitive object={hullWake.mesh} />

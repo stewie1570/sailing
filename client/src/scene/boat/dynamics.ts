@@ -10,9 +10,8 @@
  * about as readily in reverse as it does ahead, and it does nothing at rest
  * with the screws stopped.
  * Unequal screws yaw the boat even then, which is how a twin-screw yacht
- * turns inside a slip. A hoisted main or jib adds drive; with both furled,
- * that drive is left out of the low-speed braking that settles the hull in
- * a slip.
+ * turns inside a slip. Under bare poles the exposed hull and rig still
+ * catch the breeze. Only mooring lines hold the boat still in a slip.
  *
  * The jib sits forward, so its lateral force is a yaw on the sail plan. The
  * hull only takes up a little of that yaw. Flow over the keel and rudder is
@@ -22,7 +21,9 @@
  * part of that limit.
  */
 
-import { rigForce, type SailCommand, type Air } from './sail'
+import { swell, type Pose } from './physics'
+import { holdStill } from './ram'
+import { apparentWind, rigForce, type SailCommand, type Air } from './sail'
 import { MS_TO_KN } from './wind'
 
 export interface Drive {
@@ -54,8 +55,15 @@ const HULL = {
   wash: 3.4,
   dragQuad: 68,
   dragLin: 420,
-  /** Extra surge damping that matters once the boat has slowed. */
-  creep: 900,
+  /** Extra resistance under power or coasting, half of this at 1 m/s. */
+  hullDrag: 900,
+  /** Effective drag areas (m²) of the topsides, cabin and bare rig. */
+  endArea: 5,
+  sideArea: 17,
+  /** Centre of windage slightly forward of the keel (m). */
+  windArm: 0.3,
+  /** Effective distance from the pivot to each end's lateral resistance (m). */
+  yawArm: 3,
   swayLin: 2200,
   /** Fin side force, newtons per (m/s of sway) per (m/s of forward speed), at full bite. */
   swaySpeed: 48000,
@@ -85,6 +93,7 @@ const HULL = {
  */
 const SAILING_SURGE = 0.5
 const SAILING_SWAY = 0.3
+const SAILING_HOIST = 0.18
 
 /**
  * How much of the fin is in the flow. Almost none below half a knot, all of
@@ -147,19 +156,29 @@ function engineThrust(throttle: number) {
 export interface AirDrive {
   wind: Air
   sail: SailCommand
+  /** Water shader clock in seconds. Omit for flat water. */
+  time?: number
 }
 
 /**
- * One explicit step. `pose` is mutated. Collision is the caller's job —
- * this only integrates surge, sway, yaw and the world position.
- * Pass `air` to let the sails push; without it the hull is screws and rudder only.
+ * One explicit step. `pose` is mutated. Collision is the caller's job.
+ * Pass `air` for wind and swell. Without it the water is flat and the air still.
  */
 export function stepMotion(
-  pose: { x: number; z: number; yaw: number; speed: number; sway: number; yawRate: number },
+  pose: Pose,
   drive: Drive,
   dt: number,
   air?: AirDrive,
+  moored = false,
 ) {
+  // Keep the running rigging live even alongside. The lines constrain only
+  // planar motion, leaving heave, heel and the caller's collision checks live.
+  const rig = air ? rigForce(pose, air.wind, air.sail, dt) : null
+  if (moored) {
+    holdStill(pose)
+    return
+  }
+
   const port = clamp(drive.port, -1, 1)
   const stbd = clamp(drive.starboard, -1, 1)
   const rudder = clamp(drive.rudder, -1, 1)
@@ -181,21 +200,16 @@ export function stepMotion(
   const asternWash = 1.2 * HULL.wash * 0.5 * (Math.max(-port, 0) + Math.max(-stbd, 0))
   const wash = aheadWash
 
-  const rig = air ? rigForce(pose, air.wind, air.sail, dt) : null
   if (rig) {
     fx += rig.fx
     fy += rig.fy
-    // Keep the main's weather helm. Swap the jib's geometric yaw for the
-    // share the hull will take up at this flow.
     // The main's weather helm stays. Each headsail's geometric yaw is swapped
     // for the share the hull will take up. Only one headsail is set at a time.
     const headsailN = rig.jib.n + rig.spin.n
     n += rig.n - headsailN + jibHelmMoment(headsailN, pose.speed, pose.sway, wash)
   }
-  // The extra low-speed drag and the stop-notch brake exist so a motorboat
-  // settles in a slip. A set sail is propulsion, so they stay out of the way.
-  const sailing =
-    (air?.sail.hoist ?? 0) > 0.18 || (air?.sail.jibHoist ?? 0) > 0.18 || (air?.sail.spinHoist ?? 0) > 0.18
+  const cloth = air ? Math.max(air.sail.hoist, air.sail.jibHoist, air.sail.spinHoist) : 0
+  const sailing = cloth > SAILING_HOIST
 
   // Outward-turning screws walk the stern inward when they run astern.
   const walkFy = (port < 0 ? port * HULL.walk : 0) + (stbd < 0 ? -stbd * HULL.walk : 0)
@@ -218,6 +232,36 @@ export function stepMotion(
   const surgeAbs = Math.abs(u)
   const spd = Math.hypot(u, v)
 
+  // Blend out the bare-poles model as the sail plan and keel take over.
+  // No throttle switch: a nudge of a lever should not switch off the breeze.
+  const exposure = Math.max(0, 1 - cloth / SAILING_HOIST) / (1 + (spd / 2) ** 2)
+  if (exposure > 0) {
+    // Even pivoting in place, the bow and stern sweep sideways through water.
+    // Ease this into the existing powered turn model as prop wash builds.
+    const cross = r * HULL.yawArm
+    const drag = HULL.swayLin * cross + HULL.swayQuad * cross * Math.abs(cross)
+    n -= exposure * HULL.yawArm * drag / (1 + (aheadWash + asternWash) ** 2)
+  }
+  if (air && exposure > 0) {
+    const { airBow, airPort } = apparentWind(pose, air.wind)
+    const airFactor = 0.5 * 1.225 * exposure // half the air density (kg/m³), scaled by exposure
+    const side = airFactor * HULL.sideArea * airPort * Math.abs(airPort)
+    fx += airFactor * HULL.endArea * airBow * Math.abs(airBow)
+    fy += side
+    n += HULL.windArm * side
+
+    // Gravity down the local water slope, averaged across the waterline.
+    // Sample the standing swell itself so the push reverses with the waves.
+    if (air.time != null) {
+      const { x, z, yaw } = pose
+      const s = Math.sin(yaw)
+      const c = Math.cos(yaw)
+      const weight = HULL.mass * 9.81 * exposure
+      fx += weight * (swell(x - 6 * s, z - 6 * c, air.time) - swell(x + 6 * s, z + 6 * c, air.time)) / 12
+      fy += weight * (swell(x - 2 * c, z + 2 * s, air.time) - swell(x + 2 * c, z - 2 * s, air.time)) / 4
+    }
+  }
+
   // The linear term is what makes the hull feel reluctant to gather way.
   // A drawing sail eases surge, and eases only the low-speed part of sway,
   // so a nearly stopped boat can still be blown a little sideways. Quadratic
@@ -228,7 +272,9 @@ export function stepMotion(
   fx -= HULL.dragQuad * u * surgeAbs + surgeLin * u
   const excess = Math.max(0, surgeAbs - HULL.waveOnset)
   if (excess > 0) fx -= Math.sign(u) * HULL.wave * excess * excess
-  if (!sailing) fx -= u * (HULL.creep / (0.45 + surgeAbs))
+  // Let momentum decay continuously through dead slow. The extra resistance
+  // falls off quadratically, leaving just skin friction at the limit.
+  if (!sailing) fx -= HULL.hullDrag * u * surgeAbs / (1 + u * u)
   fx -= HULL.dragQuad * 0.35 * sinD * sinD * u * surgeAbs
   fy -= swaySoft * (HULL.swayLin * v + HULL.swayQuad * v * Math.abs(v))
   n -= (HULL.yawLin + HULL.yawSpeed * surgeAbs) * r + HULL.yawQuad * Math.max(spd, 0.4) * r * Math.abs(r)
@@ -243,20 +289,6 @@ export function stepMotion(
   nu = clamp(nu, -6, SPEED_GUARD)
   nv = clamp(nv, -4, 4)
   nr = clamp(nr, -1.2, 1.2)
-  // With both levers in the stop notch and the sails furled, kill the last
-  // of the way so the hull settles instead of creeping.
-  if (!sailing && Math.abs(port) < 0.03 && Math.abs(stbd) < 0.03) {
-    const cut = 0.18 * dt
-    nu = Math.abs(nu) <= cut ? 0 : nu - Math.sign(nu) * cut
-    nv = Math.abs(nv) <= cut ? 0 : nv - Math.sign(nv) * cut
-    if (Math.abs(nr) < 0.04 * dt) nr = 0
-  }
-  if (!sailing && Math.abs(nu) < 0.03 && Math.abs(nv) < 0.03 && Math.abs(nr) < 0.015 && Math.abs(fp) < 40 && Math.abs(fs) < 40) {
-    nu = 0
-    nv = 0
-    nr = 0
-  }
-
   pose.speed = nu
   pose.sway = nv
   pose.yawRate = nr

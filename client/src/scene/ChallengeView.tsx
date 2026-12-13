@@ -2,6 +2,7 @@ import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { alongsidePose, packageAlong, getChallenge, startChallenge, stepChallenge, dismissChallenge, useChallenge } from './challenge'
+import { sailsSet } from './boat/docking'
 import { getHelm } from './boat/helm'
 import { getPods } from './boat/pods'
 import { getHoist, getJibHoist, getSpinHoist } from './boat/sail'
@@ -170,10 +171,7 @@ export function ChallengeDirector() {
     const ferry = getVessel() === 'ferry'
     const helm = getHelm()
     const pods = getPods()
-    // Cloth below this reads as furled on the sail controls. A ferry has no sails.
-    const sails = ferry
-      ? false
-      : [getHoist(), getJibHoist(), getSpinHoist()].some((value) => value > 0.04)
+    const sails = !ferry && sailsSet(getHoist(), getJibHoist(), getSpinHoist())
     const engines = ferry
       ? enginesRunning(pods.bowThrust, pods.sternThrust)
       : enginesRunning(helm.port, helm.starboard)
@@ -184,6 +182,7 @@ export function ChallengeDirector() {
       speed: telemetry.speed,
       sway: telemetry.sway,
       yawRate: telemetry.yawRate,
+      moored: telemetry.moored,
       engines,
       sails,
     }, dt, performance.now())
