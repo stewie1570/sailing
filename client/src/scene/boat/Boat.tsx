@@ -5,7 +5,7 @@ import type { MapData } from '../../map/mapData'
 import { applyCameraNudge, chaseAim, DECK_LOOK, helmLookLocal, PHONE_HELM, stepChaseCamera, type ChaseLook } from '../cameraDrive'
 import { clearChaseBody, publishChaseBody } from '../cameraClip'
 import { QUALITY_PRESETS, useQuality } from '../quality'
-import { inHarbor, type DockBox } from '../harborLayout'
+import { inHarbor } from '../harborLayout'
 import { blocked, colliderWorld, hullClearance, hullOverlap, hullPenetration } from './collision'
 import {
   buildBoom,
@@ -100,7 +100,7 @@ export function Boat({ map, slot = 0 }: { map: MapData; slot?: number }) {
   const cargoOnDeck = useChallenge().cargo === 'deck'
   const hull = useMemo(() => buildSailboat(), [])
   const lines = useMooringLines(map)
-  const dockingReady = useMemo(() => createDockingTimer(), [])
+  const stepDocking = useMemo(() => createDockingTimer(), [])
   const fenders = useMemo(() => buildFenders(), [])
   const [fendersHung, setFendersHung] = useState(false)
   const wheel = useMemo(() => buildWheel(), [])
@@ -277,9 +277,8 @@ export function Boat({ map, slot = 0 }: { map: MapData; slot?: number }) {
       jibStarboard: drive.jibStarboard,
       spinHoist: getSpinHoist(),
     }
-    const docks = dockingReady(time, drive, sail) ? lines.docks : undefined
-    let dock: DockBox | null = null
     const wreck = wreckRef.current
+    let docking = stepDocking(time, wreck.phase === 'sail' ? lines.docks : [], pose, drive, sail)
     if (wreck.phase !== 'sail') {
       if (stepWreck(wreck, delta)) {
         resumeBerth(pose, origin)
@@ -345,7 +344,7 @@ export function Boat({ map, slot = 0 }: { map: MapData; slot?: number }) {
         }
         return false
       }, (body, step) => {
-        dock = stepMotion(body, drive, step, { time, wind, sail }, docks)
+        stepMotion(body, drive, step, { time, wind, sail }, docking?.state === 'moored')
       }, (x, z, yaw) => hullOverlap(world, x, z, yaw, swell(x, z, time)))
       if (fleetCount > 0) {
         const here = swell(pose.x, pose.z, time)
@@ -392,8 +391,8 @@ export function Boat({ map, slot = 0 }: { map: MapData; slot?: number }) {
         }
       }
     }
-    if (wreck.phase !== 'sail') dock = null
-    publishTelemetry(pose, dock !== null)
+    if (wreck.phase !== 'sail') docking = null
+    publishTelemetry(pose, docking)
 
     const spin = Math.min(Math.max(delta, 0), 0.1)
     if (wheelRef.current) wheelRef.current.rotation.z = drive.rudder * WHEEL_LOCK
@@ -465,7 +464,7 @@ export function Boat({ map, slot = 0 }: { map: MapData; slot?: number }) {
       getSpinHoist() * (1 - trim.spin.luff),
     )
     heel.current = stepHeel(heel.current, target, frame)
-    lines.update(dock, pose, y, heel.current)
+    lines.update(docking?.state === 'moored' ? docking.dock : null, pose, y, heel.current)
     if (g) {
       g.position.set(pose.x, y, pose.z)
       g.rotation.x = sinkPitch(wreck.depth)

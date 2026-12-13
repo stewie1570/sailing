@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { leaveGame, useSession } from '../net/session'
 import { resetChallenge, startChallenge } from '../scene/challenge'
 import { useVessel } from '../scene/boat/vessel'
-import { speedKnots, telemetry } from '../scene/boat/telemetry'
+import { formatDocking, speedKnots, telemetry } from '../scene/boat/telemetry'
 import { ChallengeBanner, ChallengeResult } from './ChallengeHud'
 import { HelmDock } from './HelmDock'
 import { AisNote } from './AisNote'
@@ -103,6 +103,7 @@ function SimMenu() {
 
 function BoatSpeed() {
   const valueRef = useRef<HTMLSpanElement>(null)
+  const dockingRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     let shown = ''
@@ -115,6 +116,9 @@ function BoatSpeed() {
         shown = text
         node.textContent = text
       }
+      const hint = dockingRef.current
+      const docking = formatDocking(telemetry.docking)
+      if (hint && hint.textContent !== docking) hint.textContent = docking
     }
     update()
     return subscribeRenderFrame(update)
@@ -127,6 +131,7 @@ function BoatSpeed() {
         <span ref={valueRef}>0.0</span>
         <span className="hud-speed-unit">kn</span>
       </div>
+      <div className="hud-docking" ref={dockingRef} />
     </div>
   )
 }

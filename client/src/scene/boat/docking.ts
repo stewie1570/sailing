@@ -38,17 +38,31 @@ export function sailsSet(hoist: number, jibHoist: number, spinHoist: number) {
 type Engines = { port: number; starboard: number }
 type Sails = { hoist: number; jibHoist: number; spinHoist: number }
 
-/** One clock per sloop. Start at cutoff, even if still moving or away from a
- * dock. The scene clock is in seconds and can span several physics substeps. */
+/** The HUD and the lines use the same decision. Null is out of range. */
+export type DockingStatus =
+  | { state: 'near' }
+  | { state: 'countdown'; seconds: number }
+  | { state: 'moored'; dock: DockBox }
+  | null
+
+/** One clock per sloop. All docking conditions must hold continuously. */
 export function createDockingTimer() {
-  let idleSince: number | null = null
-  return (now: number, drive: Engines, sail: Sails) => {
-    if (enginesRunning(drive.port, drive.starboard) || sailsSet(sail.hoist, sail.jibHoist, sail.spinHoist)) {
-      idleSince = null
-      return false
+  let started: number | null = null
+  return (now: number, docks: readonly DockBox[], pose: Pose, drive: Engines, sail: Sails): DockingStatus => {
+    const dock = nearestDock(docks, pose)
+    if (!dock) {
+      started = null
+      return null
     }
-    idleSince ??= now
-    return now - idleSince >= DOCK_DELAY
+    const engines = enginesRunning(drive.port, drive.starboard)
+    const sails = sailsSet(sail.hoist, sail.jibHoist, sail.spinHoist)
+    if (!stoppedForDocking(pose, engines, sails, 'sail')) {
+      started = null
+      return { state: 'near' }
+    }
+    started ??= now
+    const seconds = DOCK_DELAY - (now - started)
+    return seconds > 0 ? { state: 'countdown', seconds } : { state: 'moored', dock }
   }
 }
 
@@ -92,15 +106,7 @@ export function dockGap(dock: Dock, pose: Pose, kind: VesselKind, parcel?: { alo
 }
 
 /** All wooden docks are available, even outside a delivery run. */
-export function mooringDock(
-  docks: readonly DockBox[],
-  pose: Pose,
-  drive: Engines,
-  sail: Sails,
-) {
-  const engines = enginesRunning(drive.port, drive.starboard)
-  const sails = sailsSet(sail.hoist, sail.jibHoist, sail.spinHoist)
-  if (!stoppedForDocking(pose, engines, sails, 'sail')) return null
+function nearestDock(docks: readonly DockBox[], pose: Pose) {
   let nearest: DockBox | null = null
   let best = Infinity
   for (const dock of docks) {

@@ -4,7 +4,7 @@ import * as THREE from 'three'
 import type { MapData } from '../../map/mapData'
 import { remoteShip, shipIsFresh } from '../../net/session'
 import { inHarbor } from '../harborLayout'
-import { createDockingTimer, mooringDock } from './docking'
+import { createDockingTimer } from './docking'
 import { useMooringLines } from './mooringLines'
 import { RUDDER_LOCK, WHEEL_LOCK } from './dynamics'
 import {
@@ -42,7 +42,7 @@ import { createEngineWash, createHullWake, disposeEngineWash, disposeHullWake, p
 export function RemoteBoat({ playerId, map }: { playerId: string; map: MapData }) {
   const hull = useMemo(() => buildSailboat(), [])
   const lines = useMooringLines(map)
-  const dockingReady = useMemo(() => createDockingTimer(), [])
+  const stepDocking = useMemo(() => createDockingTimer(), [])
   const fenders = useMemo(() => buildFenders(), [])
   const [fendersHung, setFendersHung] = useState(false)
   const wheel = useMemo(() => buildWheel(), [])
@@ -150,9 +150,8 @@ export function RemoteBoat({ playerId, map }: { playerId: string; map: MapData }
 
     // A made-fast owner publishes zero way. Use the packet for detection
     // and the interpolated hull for the leads, without simulating a second boat.
-    const dock = dockingReady(time, ship, ship) && !sink && !ship.speed && !ship.sway
-      ? mooringDock(lines.docks, { ...ship, yawRate: 0 }, ship, ship)
-      : null
+    const docking = stepDocking(time, sink ? [] : lines.docks, { ...ship, yawRate: 0 }, ship, ship)
+    const dock = docking?.state === 'moored' && !ship.speed && !ship.sway ? docking.dock : null
     lines.update(dock, pose, g.position.y, heel.current)
 
     const spin = Math.min(step, 0.1)

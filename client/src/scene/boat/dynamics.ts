@@ -21,8 +21,6 @@
  * part of that limit.
  */
 
-import type { DockBox } from '../harborLayout'
-import { mooringDock } from './docking'
 import { swell, type Pose } from './physics'
 import { holdStill } from './ram'
 import { apparentWind, rigForce, type SailCommand, type Air } from './sail'
@@ -163,8 +161,7 @@ export interface AirDrive {
 }
 
 /**
- * One explicit step. `pose` is mutated. Collision is the caller's job —
- * return the dock holding the hull, or null when free to move.
+ * One explicit step. `pose` is mutated. Collision is the caller's job.
  * Pass `air` for wind and swell. Without it the water is flat and the air still.
  */
 export function stepMotion(
@@ -172,17 +169,14 @@ export function stepMotion(
   drive: Drive,
   dt: number,
   air?: AirDrive,
-  docks?: readonly DockBox[],
+  moored = false,
 ) {
   // Keep the running rigging live even alongside. The lines constrain only
   // planar motion, leaving heave, heel and the caller's collision checks live.
   const rig = air ? rigForce(pose, air.wind, air.sail, dt) : null
-  if (air && docks) {
-    const dock = mooringDock(docks, pose, drive, air.sail)
-    if (dock) {
-      holdStill(pose)
-      return dock
-    }
+  if (moored) {
+    holdStill(pose)
+    return
   }
 
   const port = clamp(drive.port, -1, 1)
@@ -304,5 +298,4 @@ export function stepMotion(
   pose.yaw += nr * dt
   pose.x += (s * nu + c * nv) * dt
   pose.z += (c * nu - s * nv) * dt
-  return null
 }
