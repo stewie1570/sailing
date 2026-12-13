@@ -3,6 +3,7 @@ import type { Pose } from './physics'
 /** Latest hull state, written from the sim frame and read by the chart. */
 export const telemetry = {
   ready: false,
+  moored: false,
   x: 0,
   z: 0,
   yaw: 0,
@@ -55,7 +56,8 @@ export function propulsionLabel(
   return 'Idle'
 }
 
-export function publishTelemetry(pose: Pose) {
+export function publishTelemetry(pose: Pose, moored = false) {
+  telemetry.moored = moored
   telemetry.ready = true
   telemetry.x = pose.x
   telemetry.z = pose.z

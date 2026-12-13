@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { MapData } from '../../map/mapData'
 import { alongsidePose, besidePackage, dockPoint } from '../challenge'
 import { CHART_MPP, dockBoxes, fingerBerths } from '../harborLayout'
-import { mooringDock } from './docking'
+import { createDockingTimer, mooringDock } from './docking'
 import { stepMotion } from './dynamics'
 import { createMooringLines } from './mooringLines'
 import { MS_TO_KN, WIND_SPEED_MAX } from './wind'
@@ -17,49 +17,76 @@ const stopped = { speed: 0, sway: 0, yawRate: 0 }
 const alongside = { ...alongsidePose(finger), ...stopped }
 
 describe('automatic mooring', () => {
+  it('coasts freely for 3.5 seconds after the last source of propulsion stops', () => {
+    const ready = createDockingTimer()
+    const boat = { ...alongside, speed: 0.2 }
+    const step = (time: number) => stepMotion(boat, drive, 0.05, { sail, wind, time }, ready(time, drive, sail) ? docks : undefined)
+    expect(ready(5, { ...drive, port: 0.4 }, { ...sail, hoist: 1 })).toBe(false)
+    expect(ready(8, drive, { ...sail, hoist: 1 })).toBe(false)
+    expect(step(10)).toBeNull()
+    expect(step(13.499)).toBeNull()
+    expect(boat.speed).toBeGreaterThan(0)
+    expect(step(13.5)).toBeTruthy()
+    expect(boat).toMatchObject(stopped)
+  })
+
+  it('resets the full wait if either engine or any sail comes back on', () => {
+    for (const command of [{ port: -0.3 }, { starboard: 0.3 }, { hoist: 1 }, { jibHoist: 1 }, { spinHoist: 1 }]) {
+      const ready = createDockingTimer()
+      expect(ready(0, drive, sail)).toBe(false)
+      expect(ready(3, { ...drive, ...command }, { ...sail, ...command })).toBe(false)
+      expect(ready(4, drive, sail)).toBe(false)
+      expect(ready(7.49, drive, sail)).toBe(false)
+      expect(ready(7.5, drive, sail)).toBe(true)
+      expect(ready(8, { ...drive, ...command }, { ...sail, ...command })).toBe(false)
+    }
+  })
+
   it('holds both sides of a delivery finger through wind and swell without a challenge running', () => {
     for (const side of [1, -1] as const) {
       const start = alongsidePose(finger, side)
       const boat = { ...start, speed: 0.1, sway: 0.12, yawRate: -0.05 }
-      expect(besidePackage(finger, { ...boat, engines: false, sails: false })).toBe(true)
+      expect(besidePackage(finger, { ...boat, engines: false, sails: false, moored: true })).toBe(true)
       for (let i = 0; i < 600; i++) stepMotion(boat, drive, 0.05, { sail, wind, time: i / 20 }, docks)
       expect(boat).toEqual({ ...start, ...stopped })
     }
   })
 
-  it('catches a sloop blown up to a dock by a 30 knot tailwind alone', () => {
+  it('counts time coasting under bare poles before reaching the dock', () => {
     const start = dockPoint(finger, finger.length / 2 + 40, finger.thickness / 2 + 2.6)
     const boat = { ...start, yaw: finger.rotationY - Math.PI / 2, ...stopped }
-    const air = { sail, wind: { blowYaw: boat.yaw, speed: WIND_SPEED_MAX } }
+    const air = { sail, wind: { blowYaw: boat.yaw, speed: 20 / MS_TO_KN } }
+    const ready = createDockingTimer()
     const dock = { ...finger, kind: 'finger', seam: 0 } as const
     let approach = 0
     for (let i = 0; i < 1800; i++) {
       approach = boat.speed * MS_TO_KN
-      if (stepMotion(boat, drive, 0.05, air, [dock])) break
+      const available = ready(i / 20, drive, sail) ? [dock] : undefined
+      if (stepMotion(boat, drive, 0.05, air, available)) break
     }
-    expect(approach).toBeGreaterThan(1.5)
+    expect(approach).toBeGreaterThan(0.5)
     expect(boat).toMatchObject(stopped)
   })
 
-  it('uses the same two-knot limit for mooring and parcel transfer', () => {
-    for (const kn of [2, 2.01]) {
+  it('uses the same 1.2-knot limit for mooring and parcel transfer', () => {
+    for (const kn of [1.2, 1.21, 2]) {
       const boat = { ...alongside, speed: -kn / MS_TO_KN }
-      expect(mooringDock(docks, boat, drive, sail) !== null).toBe(kn <= 2)
-      expect(besidePackage(finger, { ...boat, engines: false, sails: false })).toBe(kn <= 2)
+      expect(mooringDock(docks, boat, drive, sail) !== null).toBe(kn <= 1.2)
+      expect(besidePackage(finger, { ...boat, engines: false, sails: false, moored: true })).toBe(kn <= 1.2)
     }
   })
 
   it('takes lines at the tip too, without transferring a distant parcel', () => {
     const tip = dockPoint(finger, finger.length / 2 + 8)
     const boat = { ...tip, yaw: finger.rotationY - Math.PI / 2, ...stopped }
-    expect(besidePackage(finger, { ...boat, engines: false, sails: false })).toBe(false)
+    expect(besidePackage(finger, { ...boat, engines: false, sails: false, moored: true })).toBe(false)
     expect(mooringDock(docks, boat, drive, sail)?.kind).toBe('finger')
   })
 
   it('excludes open water, breakwaters and a hull still sliding or turning', () => {
     expect(mooringDock(docks, { ...alongside, x: 0, z: 0 }, drive, sail)).toBeNull()
     expect(mooringDock([{ ...finger, kind: 'mole', seam: 0 }], alongside, drive, sail)).toBeNull()
-    for (const moving of [{ sway: 0.8, speed: 0.8 }, { yawRate: 0.13 }]) {
+    for (const moving of [{ sway: 0.5, speed: 0.4 }, { yawRate: 0.13 }]) {
       expect(mooringDock(docks, { ...alongside, ...moving }, drive, sail)).toBeNull()
     }
   })

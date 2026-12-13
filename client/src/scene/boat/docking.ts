@@ -7,11 +7,12 @@ import { MS_TO_KN } from './wind'
 export interface BoatSample extends Pose {
   engines: boolean
   sails: boolean
+  moored: boolean
 }
 
-/** The sloop can drift at 1.7 kn under bare poles. Leave room for swell.
- * The ferry has no wind drift and keeps its original limit. Both in m/s. */
-const STOP_SPEED = { sail: 2 / MS_TO_KN, ferry: 0.22 }
+/** Maximum combined surge and sway in m/s. */
+const STOP_SPEED = { sail: 1.2 / MS_TO_KN, ferry: 0.22 }
+const DOCK_DELAY = 3.5
 const STOP_YAW = 0.12
 /** Outboard of the dock face and still "right next to" it. */
 const FACE_OUT = 2.4
@@ -32,6 +33,23 @@ function hullSamples(kind: VesselKind) {
 
 export function sailsSet(hoist: number, jibHoist: number, spinHoist: number) {
   return Math.max(hoist, jibHoist, spinHoist) > 0.04
+}
+
+type Engines = { port: number; starboard: number }
+type Sails = { hoist: number; jibHoist: number; spinHoist: number }
+
+/** One clock per sloop. Start at cutoff, even if still moving or away from a
+ * dock. The scene clock is in seconds and can span several physics substeps. */
+export function createDockingTimer() {
+  let idleSince: number | null = null
+  return (now: number, drive: Engines, sail: Sails) => {
+    if (enginesRunning(drive.port, drive.starboard) || sailsSet(sail.hoist, sail.jibHoist, sail.spinHoist)) {
+      idleSince = null
+      return false
+    }
+    idleSince ??= now
+    return now - idleSince >= DOCK_DELAY
+  }
 }
 
 export function stoppedForDocking(pose: Pose, engines: boolean, sails: boolean, kind: VesselKind) {
@@ -77,8 +95,8 @@ export function dockGap(dock: Dock, pose: Pose, kind: VesselKind, parcel?: { alo
 export function mooringDock(
   docks: readonly DockBox[],
   pose: Pose,
-  drive: { port: number; starboard: number },
-  sail: { hoist: number; jibHoist: number; spinHoist: number },
+  drive: Engines,
+  sail: Sails,
 ) {
   const engines = enginesRunning(drive.port, drive.starboard)
   const sails = sailsSet(sail.hoist, sail.jibHoist, sail.spinHoist)

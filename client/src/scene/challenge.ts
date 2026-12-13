@@ -216,6 +216,8 @@ export function alongsidePose(berth: Berth, side: 1 | -1 = 1) {
 
 /** True when the hull is against the parcel, stopped, with the screws at stop and the sails furled. */
 export function besidePackage(berth: Berth, pose: BoatSample, kind: VesselKind = 'sail') {
+  // A sloop must finish the cutoff delay and take lines before cargo can move.
+  if (kind === 'sail' && !pose.moored) return false
   if (!stoppedForDocking(pose, pose.engines, pose.sails, kind)) return false
   const parcel = { along: packageAlong(berth), reach: ALONG_REACH }
   return Number.isFinite(dockGap(berth, pose, kind, parcel))

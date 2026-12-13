@@ -182,6 +182,7 @@ export function ChallengeDirector() {
       speed: telemetry.speed,
       sway: telemetry.sway,
       yawRate: telemetry.yawRate,
+      moored: telemetry.moored,
       engines,
       sails,
     }, dt, performance.now())
