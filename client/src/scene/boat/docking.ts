@@ -1,0 +1,98 @@
+import type { Berth, DockBox } from '../harborLayout'
+import type { Pose } from './physics'
+import { enginesRunning } from './telemetry'
+import { FERRY_BEAM, FERRY_LOA, SAIL_LOA, type VesselKind } from './vessel'
+
+export interface BoatSample extends Pose {
+  engines: boolean
+  sails: boolean
+}
+
+/** Metres per second. About 0.4 kn, so a creep along the pontoon does not count. */
+const STOP_SPEED = 0.22
+const STOP_YAW = 0.12
+/** Outboard of the dock face and still "right next to" it. */
+const FACE_OUT = 2.4
+/** A sample may sit slightly inside the pontoon box. The skin stops on the face. */
+const FACE_IN = 1.4
+
+const SAIL_STATIONS = [-6.2, -3, 0, 3, 6.2]
+const SAIL_BEAMS = [-1.8, 0, 1.8]
+const FERRY_BOW = FERRY_LOA / 2 - 1.2
+const FERRY_STATIONS = [-FERRY_BOW, -FERRY_BOW * 0.45, 0, FERRY_BOW * 0.45, FERRY_BOW]
+const FERRY_BEAMS = [-(FERRY_BEAM / 2 - 0.8), 0, FERRY_BEAM / 2 - 0.8]
+
+function hullSamples(kind: VesselKind) {
+  return kind === 'ferry'
+    ? { stations: FERRY_STATIONS, beams: FERRY_BEAMS }
+    : { stations: SAIL_STATIONS, beams: SAIL_BEAMS }
+}
+
+export function sailsSet(hoist: number, jibHoist: number, spinHoist: number) {
+  return Math.max(hoist, jibHoist, spinHoist) > 0.04
+}
+
+export function stoppedForDocking(pose: Pose, engines: boolean, sails: boolean) {
+  return !engines && !sails && Math.hypot(pose.speed, pose.sway) <= STOP_SPEED
+    && Math.abs(pose.yawRate) <= STOP_YAW
+}
+
+type Dock = Pick<Berth, 'x' | 'z' | 'rotationY' | 'length' | 'thickness'>
+
+/**
+ * Nearest hull sample within reach, in metres. A parcel restricts the search
+ * to one stretch of the long face. Lines can also go on at a dock end.
+ */
+export function dockGap(dock: Dock, pose: Pose, kind: VesselKind, parcel?: { along: number; reach: number }) {
+  const dx = pose.x - dock.x
+  const dz = pose.z - dock.z
+  const c = Math.cos(dock.rotationY)
+  const s = Math.sin(dock.rotationY)
+  const along = dx * c - dz * s
+  const across = dx * s + dz * c
+  const cos = Math.cos(pose.yaw - dock.rotationY)
+  const sin = Math.sin(pose.yaw - dock.rotationY)
+  const { stations, beams } = hullSamples(kind)
+  let gap = Infinity
+  for (const lz of stations) {
+    for (const lx of beams) {
+      const x = along + lx * cos + lz * sin
+      const z = across - lx * sin + lz * cos
+      const side = Math.abs(z) - dock.thickness / 2
+      if (parcel && Math.abs(x - parcel.along) > parcel.reach) continue
+      const end = Math.abs(x) - dock.length / 2
+      const off = parcel ? side : Math.max(side, end)
+      if (off < -FACE_IN || off > FACE_OUT) continue
+      // Outside a corner, measure to the corner, not the extended face.
+      const distance = !parcel && side > 0 && end > 0 ? Math.hypot(side, end) : Math.abs(off)
+      if (distance <= FACE_OUT) gap = Math.min(gap, distance)
+    }
+  }
+  return gap
+}
+
+/** All wooden docks are available, even outside a delivery run. */
+export function mooringDock(
+  docks: readonly DockBox[],
+  pose: Pose,
+  drive: { port: number; starboard: number },
+  sail: { hoist: number; jibHoist: number; spinHoist: number },
+) {
+  const engines = enginesRunning(drive.port, drive.starboard)
+  const sails = sailsSet(sail.hoist, sail.jibHoist, sail.spinHoist)
+  if (!stoppedForDocking(pose, engines, sails)) return null
+  let nearest: DockBox | null = null
+  let best = Infinity
+  for (const dock of docks) {
+    if (dock.kind === 'mole') continue
+    // Reject distant boxes before transforming the hull into dock space.
+    const range = (dock.length + dock.thickness + SAIL_LOA) / 2 + FACE_OUT
+    if (Math.abs(pose.x - dock.x) > range || Math.abs(pose.z - dock.z) > range) continue
+    const gap = dockGap(dock, pose, 'sail')
+    if (gap < best) {
+      best = gap
+      nearest = dock
+    }
+  }
+  return nearest
+}

@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { telemetry } from './boat/telemetry'
-import { FERRY_BEAM, FERRY_LOA, getVessel, type VesselKind } from './boat/vessel'
+import { dockGap, stoppedForDocking, type BoatSample } from './boat/docking'
+import { getVessel, type VesselKind } from './boat/vessel'
 import { fingerBerths, linkspanBerths, type Berth } from './harborLayout'
 
 /**
@@ -14,18 +15,7 @@ import { fingerBerths, linkspanBerths, type Berth } from './harborLayout'
  * meet it from the water.
  */
 
-export interface BoatSample {
-  x: number
-  z: number
-  yaw: number
-  speed: number
-  sway: number
-  yawRate: number
-  /** Screws are out of the stop notch. */
-  engines: boolean
-  /** Main, jib, or spinnaker still has cloth out. */
-  sails: boolean
-}
+export type { BoatSample } from './boat/docking'
 
 export interface DockCargo {
   x: number
@@ -76,29 +66,10 @@ interface ChallengeRun {
 
 /** How long the hull must stay stopped beside the parcel. */
 const DWELL = 0.5
-/** Metres per second. About 0.4 kn, so a creep along the pontoon does not count. */
-const STOP_SPEED = 0.22
-const STOP_YAW = 0.12
-/** Outboard of the dock face and still "right next to" it. */
-const FACE_OUT = 2.4
-/** A sample may sit slightly inside the pontoon box. The skin stops on the face. */
-const FACE_IN = 1.4
 /** Along the finger, how close a hull sample must be to the parcel. */
 const ALONG_REACH = 2.8
 /** Fraction of the finger length from the centre toward the tip. Clears the walkway. */
 const PACKAGE_FRAC = 0.18
-
-const SAIL_STATIONS = [-6.2, -3, 0, 3, 6.2]
-const SAIL_BEAMS = [-1.8, 0, 1.8]
-const FERRY_BOW = FERRY_LOA / 2 - 1.2
-const FERRY_STATIONS = [-FERRY_BOW, -FERRY_BOW * 0.45, 0, FERRY_BOW * 0.45, FERRY_BOW]
-const FERRY_BEAMS = [-(FERRY_BEAM / 2 - 0.8), 0, FERRY_BEAM / 2 - 0.8]
-
-function hullSamples(kind: VesselKind) {
-  return kind === 'ferry'
-    ? { stations: FERRY_STATIONS, beams: FERRY_BEAMS }
-    : { stations: SAIL_STATIONS, beams: SAIL_BEAMS }
-}
 
 const IDLE: ChallengeView = {
   phase: 'idle',
@@ -243,35 +214,11 @@ export function alongsidePose(berth: Berth, side: 1 | -1 = 1) {
   return { x: p.x, z: p.z, yaw: berth.rotationY + Math.PI / 2 }
 }
 
-function dockFrame(berth: Berth, x: number, z: number) {
-  const dx = x - berth.x
-  const dz = z - berth.z
-  const c = Math.cos(berth.rotationY)
-  const s = Math.sin(berth.rotationY)
-  return { along: dx * c - dz * s, across: dx * s + dz * c }
-}
-
 /** True when the hull is against the parcel, stopped, with the screws at stop and the sails furled. */
 export function besidePackage(berth: Berth, pose: BoatSample, kind: VesselKind = 'sail') {
-  const moving = Math.hypot(pose.speed, pose.sway) > STOP_SPEED || Math.abs(pose.yawRate) > STOP_YAW
-  if (moving || pose.engines || pose.sails) return false
-  const c = Math.cos(pose.yaw)
-  const s = Math.sin(pose.yaw)
-  const face = berth.thickness / 2
-  const parcel = packageAlong(berth)
-  const { stations, beams } = hullSamples(kind)
-  for (const lz of stations) {
-    for (const lx of beams) {
-      const x = pose.x + lx * c + lz * s
-      const z = pose.z - lx * s + lz * c
-      const local = dockFrame(berth, x, z)
-      const off = Math.abs(local.across) - face
-      if (off > FACE_OUT || off < -FACE_IN) continue
-      if (Math.abs(local.along - parcel) > ALONG_REACH) continue
-      return true
-    }
-  }
-  return false
+  if (!stoppedForDocking(pose, pose.engines, pose.sails)) return false
+  const parcel = { along: packageAlong(berth), reach: ALONG_REACH }
+  return Number.isFinite(dockGap(berth, pose, kind, parcel))
 }
 
 function pickBerth(berths: readonly Berth[], harbor: number, rng: () => number) {

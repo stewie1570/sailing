@@ -5,7 +5,7 @@ import type { MapData } from '../../map/mapData'
 import { applyCameraNudge, chaseAim, DECK_LOOK, helmLookLocal, PHONE_HELM, stepChaseCamera, type ChaseLook } from '../cameraDrive'
 import { clearChaseBody, publishChaseBody } from '../cameraClip'
 import { QUALITY_PRESETS, useQuality } from '../quality'
-import { inHarbor } from '../harborLayout'
+import { inHarbor, type DockBox } from '../harborLayout'
 import { blocked, colliderWorld, hullClearance, hullOverlap, hullPenetration } from './collision'
 import {
   buildBoom,
@@ -40,6 +40,7 @@ import {
   swell,
   type Pose,
 } from './physics'
+import { useMooringLines } from './mooringLines'
 import { stepMotion, WHEEL_LOCK, RUDDER_LOCK } from './dynamics'
 import { heelTarget, stepHeel } from './heel'
 import { getBoom, getClew, getHoist, getJibHoist, getSpinHalf, getSpinHoist, luffAmount, readRig, stepHoist, stepJibHoist, stepSpinHoist } from './sail'
@@ -97,6 +98,7 @@ function disposeMesh(mesh: THREE.Mesh) {
 export function Boat({ map, slot = 0 }: { map: MapData; slot?: number }) {
   const cargoOnDeck = useChallenge().cargo === 'deck'
   const hull = useMemo(() => buildSailboat(), [])
+  const lines = useMooringLines(map)
   const fenders = useMemo(() => buildFenders(), [])
   const [fendersHung, setFendersHung] = useState(false)
   const wheel = useMemo(() => buildWheel(), [])
@@ -265,6 +267,7 @@ export function Boat({ map, slot = 0 }: { map: MapData; slot?: number }) {
     stepJibHoist(drive.jib, frame)
     stepSpinHoist(drive.spin, frame)
     const wind = getWind()
+    let dock: DockBox | null = null
     const wreck = wreckRef.current
     if (wreck.phase !== 'sail') {
       if (stepWreck(wreck, delta)) {
@@ -331,7 +334,8 @@ export function Boat({ map, slot = 0 }: { map: MapData; slot?: number }) {
         }
         return false
       }, (body, step) => {
-        stepMotion(body, drive, step, {
+        dock = stepMotion(body, drive, step, {
+          time,
           wind,
           sail: {
             hoist: getHoist(),
@@ -341,7 +345,7 @@ export function Boat({ map, slot = 0 }: { map: MapData; slot?: number }) {
             jibStarboard: drive.jibStarboard,
             spinHoist: getSpinHoist(),
           },
-        })
+        }, lines.docks)
       }, (x, z, yaw) => hullOverlap(world, x, z, yaw, swell(x, z, time)))
       if (fleetCount > 0) {
         const here = swell(pose.x, pose.z, time)
@@ -460,6 +464,7 @@ export function Boat({ map, slot = 0 }: { map: MapData; slot?: number }) {
       getSpinHoist() * (1 - trim.spin.luff),
     )
     heel.current = stepHeel(heel.current, target, frame)
+    lines.update(wreck.phase === 'sail' ? dock : null, pose, y, heel.current)
     if (g) {
       g.position.set(pose.x, y, pose.z)
       g.rotation.x = sinkPitch(wreck.depth)
@@ -563,6 +568,7 @@ export function Boat({ map, slot = 0 }: { map: MapData; slot?: number }) {
           </group>
         </group>
       </group>
+      <primitive object={lines.mesh} />
       <primitive object={portWash.mesh} />
       <primitive object={stbdWash.mesh} />
       <primitive object={hullWake.mesh} />
