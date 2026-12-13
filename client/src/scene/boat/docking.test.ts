@@ -5,7 +5,7 @@ import { CHART_MPP, dockBoxes, fingerBerths } from '../harborLayout'
 import { mooringDock } from './docking'
 import { stepMotion } from './dynamics'
 import { createMooringLines } from './mooringLines'
-import { WIND_SPEED_MAX } from './wind'
+import { MS_TO_KN, WIND_SPEED_MAX } from './wind'
 
 const chart = { metersPerPixel: CHART_MPP, width: 1024, height: 768 } as MapData
 const docks = dockBoxes(chart)
@@ -27,6 +27,28 @@ describe('automatic mooring', () => {
     }
   })
 
+  it('catches a sloop blown up to a dock by a 30 knot tailwind alone', () => {
+    const start = dockPoint(finger, finger.length / 2 + 40, finger.thickness / 2 + 2.6)
+    const boat = { ...start, yaw: finger.rotationY - Math.PI / 2, ...stopped }
+    const air = { sail, wind: { blowYaw: boat.yaw, speed: WIND_SPEED_MAX } }
+    const dock = { ...finger, kind: 'finger', seam: 0 } as const
+    let approach = 0
+    for (let i = 0; i < 1800; i++) {
+      approach = boat.speed * MS_TO_KN
+      if (stepMotion(boat, drive, 0.05, air, [dock])) break
+    }
+    expect(approach).toBeGreaterThan(1.5)
+    expect(boat).toMatchObject(stopped)
+  })
+
+  it('uses the same two-knot limit for mooring and parcel transfer', () => {
+    for (const kn of [2, 2.01]) {
+      const boat = { ...alongside, speed: -kn / MS_TO_KN }
+      expect(mooringDock(docks, boat, drive, sail) !== null).toBe(kn <= 2)
+      expect(besidePackage(finger, { ...boat, engines: false, sails: false })).toBe(kn <= 2)
+    }
+  })
+
   it('takes lines at the tip too, without transferring a distant parcel', () => {
     const tip = dockPoint(finger, finger.length / 2 + 8)
     const boat = { ...tip, yaw: finger.rotationY - Math.PI / 2, ...stopped }
@@ -37,7 +59,7 @@ describe('automatic mooring', () => {
   it('excludes open water, breakwaters and a hull still sliding or turning', () => {
     expect(mooringDock(docks, { ...alongside, x: 0, z: 0 }, drive, sail)).toBeNull()
     expect(mooringDock([{ ...finger, kind: 'mole', seam: 0 }], alongside, drive, sail)).toBeNull()
-    for (const moving of [{ speed: -0.23 }, { sway: 0.2, speed: 0.1 }, { yawRate: 0.13 }]) {
+    for (const moving of [{ sway: 0.8, speed: 0.8 }, { yawRate: 0.13 }]) {
       expect(mooringDock(docks, { ...alongside, ...moving }, drive, sail)).toBeNull()
     }
   })

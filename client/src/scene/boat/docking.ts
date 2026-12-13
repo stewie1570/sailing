@@ -2,14 +2,16 @@ import type { Berth, DockBox } from '../harborLayout'
 import type { Pose } from './physics'
 import { enginesRunning } from './telemetry'
 import { FERRY_BEAM, FERRY_LOA, SAIL_LOA, type VesselKind } from './vessel'
+import { MS_TO_KN } from './wind'
 
 export interface BoatSample extends Pose {
   engines: boolean
   sails: boolean
 }
 
-/** Metres per second. About 0.4 kn, so a creep along the pontoon does not count. */
-const STOP_SPEED = 0.22
+/** The sloop can drift at 1.7 kn under bare poles. Leave room for swell.
+ * The ferry has no wind drift and keeps its original limit. Both in m/s. */
+const STOP_SPEED = { sail: 2 / MS_TO_KN, ferry: 0.22 }
 const STOP_YAW = 0.12
 /** Outboard of the dock face and still "right next to" it. */
 const FACE_OUT = 2.4
@@ -32,8 +34,8 @@ export function sailsSet(hoist: number, jibHoist: number, spinHoist: number) {
   return Math.max(hoist, jibHoist, spinHoist) > 0.04
 }
 
-export function stoppedForDocking(pose: Pose, engines: boolean, sails: boolean) {
-  return !engines && !sails && Math.hypot(pose.speed, pose.sway) <= STOP_SPEED
+export function stoppedForDocking(pose: Pose, engines: boolean, sails: boolean, kind: VesselKind) {
+  return !engines && !sails && Math.hypot(pose.speed, pose.sway) <= STOP_SPEED[kind]
     && Math.abs(pose.yawRate) <= STOP_YAW
 }
 
@@ -80,7 +82,7 @@ export function mooringDock(
 ) {
   const engines = enginesRunning(drive.port, drive.starboard)
   const sails = sailsSet(sail.hoist, sail.jibHoist, sail.spinHoist)
-  if (!stoppedForDocking(pose, engines, sails)) return null
+  if (!stoppedForDocking(pose, engines, sails, 'sail')) return null
   let nearest: DockBox | null = null
   let best = Infinity
   for (const dock of docks) {

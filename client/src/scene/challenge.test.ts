@@ -277,6 +277,7 @@ describe('ferry linkspans', () => {
     const berth = berths[0]!
     const pose = bowIn(berth)
     expect(besidePackage(berth, pose, 'ferry')).toBe(true)
+    expect(besidePackage(berth, { ...pose, speed: 0.23 }, 'ferry')).toBe(false)
     expect(besidePackage(berth, { ...pose, engines: true }, 'ferry')).toBe(false)
   })
 
