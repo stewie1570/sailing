@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createCollisionRumble } from './devices'
+import { createCollisionRumble, vibrateControllers } from './devices'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -61,5 +61,54 @@ describe('collision rumble', () => {
     })
     hit(2)
     expect(playEffect).toHaveBeenCalledOnce()
+  })
+})
+
+describe('vibration test', () => {
+  it('distinguishes blocked gamepad access, no controller and no motors', async () => {
+    vi.stubGlobal('navigator', {})
+    expect(await vibrateControllers()).toBeNull()
+    vi.stubGlobal('navigator', { getGamepads: () => [null, { connected: false }] })
+    expect(await vibrateControllers()).toEqual([])
+    const playEffect = vi.fn()
+    vi.stubGlobal('navigator', {
+      getGamepads: () => [{ id: 'Pad', vibrationActuator: { effects: [], playEffect } }],
+    })
+    expect(await vibrateControllers()).toEqual([{ id: 'Pad', result: 'unsupported' }])
+    expect(playEffect).not.toHaveBeenCalled()
+  })
+
+  it('falls back to pulse when playEffect rejects but never repeats an interrupted burst', async () => {
+    const pulse = vi.fn().mockResolvedValue(true)
+    const playEffect = vi.fn().mockRejectedValueOnce(new Error('unsupported')).mockResolvedValueOnce('preempted')
+    vi.stubGlobal('navigator', {
+      getGamepads: () => [{ id: 'Pad', vibrationActuator: { playEffect }, hapticActuators: [{ pulse }] }],
+    })
+    expect(await vibrateControllers()).toEqual([{ id: 'Pad', result: 'complete' }])
+    expect(await vibrateControllers()).toEqual([{ id: 'Pad', result: 'preempted' }])
+    expect(pulse).toHaveBeenCalledExactlyOnceWith(0.8, 150)
+  })
+
+  it('tries the advertised trigger motors if dual rumble throws', async () => {
+    const playEffect = vi.fn().mockImplementationOnce(() => { throw new Error('unsupported') }).mockResolvedValue('complete')
+    vi.stubGlobal('navigator', {
+      getGamepads: () => [{ id: 'Pad', vibrationActuator: { effects: ['trigger-rumble', 'dual-rumble'], playEffect } }],
+    })
+    expect(await vibrateControllers()).toEqual([{ id: 'Pad', result: 'complete' }])
+    expect(playEffect.mock.calls.map(([effect]) => effect)).toEqual(['dual-rumble', 'trigger-rumble'])
+  })
+
+  it('uses trigger motors when advertised alone and reports failures per controller', async () => {
+    const playEffect = vi.fn().mockResolvedValue('complete')
+    vi.stubGlobal('navigator', {
+      getGamepads: () => [
+        { id: 'A', vibrationActuator: { effects: ['trigger-rumble'], playEffect } },
+        { id: 'B', vibrationActuator: { pulse: vi.fn().mockRejectedValue(new Error('lost focus')) } },
+      ],
+    })
+    expect(await vibrateControllers()).toEqual([{ id: 'A', result: 'complete' }, { id: 'B', result: 'failed' }])
+    expect(playEffect).toHaveBeenCalledExactlyOnceWith('trigger-rumble', {
+      duration: 150, leftTrigger: 0.8, rightTrigger: 0.8,
+    })
   })
 })

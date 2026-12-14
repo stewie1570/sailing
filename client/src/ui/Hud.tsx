@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
+import { vibrateControllers } from '../input/devices'
+import { shortPadName } from '../input/gamepad'
 import { leaveGame, useSession } from '../net/session'
 import { resetChallenge, startChallenge } from '../scene/challenge'
 import { useVessel } from '../scene/boat/vessel'
@@ -11,6 +13,35 @@ import { WheelSlider } from './WheelSlider'
 import { perf } from '../scene/quality'
 import { subscribeRenderFrame } from '../scene/framePacing'
 import { canFullscreen, enterFullscreen, exitFullscreen, fullscreenElement } from './fullscreen'
+
+const vibrationMessage = {
+  complete: 'Browser reported vibration complete.',
+  preempted: 'Vibration was interrupted.',
+  unsupported: 'This browser offers no vibration for this controller.',
+  failed: 'Vibration failed. Reconnect the controller and retry.',
+}
+
+function VibrationTest() {
+  const [status, setStatus] = useState('')
+  const [testing, setTesting] = useState(false)
+  const test = async () => {
+    setTesting(true)
+    const results = await vibrateControllers()
+    setTesting(false)
+    if (!results) setStatus('Gamepad access is unavailable in this browser.')
+    else if (!results.length) setStatus('No controller detected. Press a controller button and retry.')
+    else setStatus(results.map(({ id, result }) => `${shortPadName(id)} · ${vibrationMessage[result]}`).join('\n'))
+  }
+
+  return (
+    <>
+      <button type="button" role="menuitem" disabled={testing} onClick={test}>
+        {testing ? 'Testing…' : 'Test vibration'}
+      </button>
+      {status && <div role="status" className="vibration-status">{status}</div>}
+    </>
+  )
+}
 
 function SimMenu() {
   const [open, setOpen] = useState(false)
@@ -95,6 +126,7 @@ function SimMenu() {
               {fullscreen ? 'Exit full screen' : 'Full screen'}
             </button>
           )}
+          <VibrationTest />
         </div>
       )}
     </div>
