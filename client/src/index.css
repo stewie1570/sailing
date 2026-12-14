@@ -1423,12 +1423,11 @@ html:-webkit-full-screen {
 .controller-row.selected .controller-bind { color: #d7ffe8; }
 .controller-clear { align-self: center; }
 .hud-room {
-  top: calc(max(12px, env(safe-area-inset-top)) + 46px);
-  left: 50%;
-  transform: translateX(-50%);
+  top: max(12px, env(safe-area-inset-top));
+  right: max(12px, env(safe-area-inset-right));
   z-index: 10;
   width: max-content;
-  max-width: min(280px, calc(100vw - 160px));
+  max-width: min(280px, calc(50vw - 64px));
   padding: 4px 10px 6px;
   text-align: center;
 }
