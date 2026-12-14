@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import { Matrix4, Vector3, type InstancedMesh } from 'three'
 import type { MapData } from '../../map/mapData'
 import { alongsidePose, besidePackage, dockPoint } from '../challenge'
-import { berthsFor, CHART_MPP, chartToWorld, dockBoxes, fingerBerths, linkspanBerths } from '../harborLayout'
+import { berthsFor, CHART_MPP, chartToWorld, dockBoxes, dockPiles, fingerBerths, linkspanBerths } from '../harborLayout'
 import { createDockingTimer, createFerryDockingTimer } from './docking'
 import { stepMotion } from './dynamics'
 import { stepFerry } from './ferryDynamics'
@@ -140,6 +141,31 @@ describe('ferry mooring', () => {
     }
   }
 
+  const wallPiles = dockPiles(docks).filter((p) => p.dock.ferryTerminal && p.dock.kind === 'finger')
+
+  // Follow the actual cylinders from each rail to a pile on its own side.
+  function checkSideLines(mesh: InstancedMesh, boat: ReturnType<typeof atRamp>, id: string) {
+    const segments = mesh.count / 2
+    const sides = new Set<number>()
+    for (const first of [0, segments]) {
+      const matrix = new Matrix4()
+      mesh.getMatrixAt(first, matrix)
+      const rail = new Vector3(0, -0.5, 0).applyMatrix4(matrix)
+      const side = Math.sign(rail.x)
+      sides.add(side)
+      let end = rail
+      for (let j = first; j < first + segments; j++) {
+        mesh.getMatrixAt(j, matrix)
+        const next = new Vector3(0, 0.5, 0).applyMatrix4(matrix)
+        expect(next.x * side, id).toBeGreaterThan(end.x * side)
+        end = next
+      }
+      end.applyAxisAngle(new Vector3(0, 1, 0), boat.yaw)
+      expect(wallPiles.some((p) => Math.hypot(p.x - boat.x - end.x, p.z - boat.z - end.z) < 0.01), id).toBe(true)
+    }
+    expect(sides.size, id).toBe(2)
+  }
+
   it('takes lines bow or stern first at every linkspan, including the extended quays', () => {
     const lines = createMooringLines(chart, 'ferry')
     const targets = linkspanBerths(chart)
@@ -161,6 +187,7 @@ describe('ferry mooring', () => {
         lines.update(status?.state === 'moored' ? status.dock : null, boat, 0.1, 0)
         expect(lines.mesh.visible, slip.id).toBe(true)
         expect(lines.mesh.instanceMatrix.array.every(Number.isFinite)).toBe(true)
+        checkSideLines(lines.mesh, boat, slip.id)
         expect(besidePackage(targets[i], { ...boat, moored: true, sails: false, engines: false }, 'ferry')).toBe(true)
         lines.update(null, boat, 0, 0)
         expect(lines.mesh.visible).toBe(false)

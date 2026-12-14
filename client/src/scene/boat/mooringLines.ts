@@ -16,6 +16,12 @@ function tiePoints(dock: DockBox, piles: DockPile[], pose: Location, kind: Vesse
   const s = Math.sin(pose.yaw)
   const dc = Math.cos(dock.rotationY)
   const ds = Math.sin(dock.rotationY)
+  // At a ferry ramp the piles are on the walls flanking the slip. The back
+  // row on the quay would pull the lines across the vehicle deck.
+  const terminal = kind === 'ferry' && dock.kind === 'deck' ? dock.ferryTerminal : undefined
+  const candidates = piles.filter((p) => terminal
+    ? p.dock.ferryTerminal === terminal && p.dock.kind === 'finger'
+    : p.dock === dock)
   const posts = kind === 'ferry' ? FERRY_MOORING_LEADS : MOORING_LEADS
   const leads = posts.map((lead) => {
     const x = pose.x + lead.x * c + lead.z * s
@@ -28,10 +34,21 @@ function tiePoints(dock: DockBox, piles: DockPile[], pose: Location, kind: Vesse
     )
     return { lead, x, z, gap }
   })
-  return leads.sort((a, b) => a.gap - b.gap).slice(0, 2).map(({ lead, x, z }) => {
-    const distance = (p: DockPile) => (x - p.x) ** 2 + (z - p.z) ** 2
-    const pile = piles.reduce((a, b) => distance(a) <= distance(b) ? a : b)
-    return { lead, pile }
+  return leads.sort((a, b) => a.gap - b.gap).slice(0, 2).flatMap(({ lead, x, z }) => {
+    let pile: DockPile | null = null
+    let best = Infinity
+    for (const p of candidates) {
+      const dx = p.x - x
+      const dz = p.z - z
+      // Each rope must run outboard from its own rail, even off-centre in a slip.
+      if (terminal && (dx * c - dz * s) * lead.x <= 0) continue
+      const distance = dx * dx + dz * dz
+      if (distance < best) {
+        best = distance
+        pile = p
+      }
+    }
+    return pile ? [{ lead, pile }] : []
   })
 }
 
@@ -63,8 +80,8 @@ export function createMooringLines(map: MapData, kind: VesselKind = 'sail') {
   function update(dock: DockBox | null, pose: Location, heave: number, heel: number) {
     if (dock !== tied) {
       tied = dock
-      const posts = dock && piles.filter((p) => p.dock === dock)
-      points = dock && posts?.length ? tiePoints(dock, posts, pose, kind) : []
+      points = dock ? tiePoints(dock, piles, pose, kind) : []
+      mesh.count = points.length * SEGMENTS
     }
     mesh.visible = points.length > 0
     if (!mesh.visible) return
