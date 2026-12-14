@@ -119,6 +119,8 @@ export interface HarborPiece {
   harbor: number
   /** A sail finger a sloop can lie against. Linkspan wings are not slips. */
   slip?: 'sail'
+  /** Quay, raised lip or side wall built for a ferry landing. */
+  ferryTerminal?: Terminal
   /** 0 keeps the surface. 1 gives way where another dock crosses it. */
   seam: DeckSeam
 }
@@ -310,6 +312,7 @@ function terminalPieces(terminal: Terminal, mpp: number): HarborPiece[] {
       seam: 1,
     })
   }
+  for (const piece of out) piece.ferryTerminal = terminal
   return out
 }
 
@@ -526,6 +529,7 @@ export interface DockBox {
   height: number
   thickness: number
   kind: Kind
+  ferryTerminal?: Terminal
   /** 0 draws in front of a crossing dock. 1 is the piece that gives way. */
   seam: DeckSeam
 }
@@ -552,6 +556,7 @@ export function dockBoxes(map: MapData): DockBox[] {
       height: mole ? 4.3 : 0.7,
       thickness: seg.thickness,
       kind: seg.kind,
+      ferryTerminal: seg.ferryTerminal,
       seam: seg.seam,
     })
   }
@@ -634,10 +639,15 @@ export function dockPiles(boxes: readonly DockBox[]): DockPile[] {
     const gaps = usable < PILE_SPACING ? 0 : Math.round(usable / PILE_SPACING)
     const c = Math.cos(box.rotationY)
     const s = Math.sin(box.rotationY)
+    // Project the approach onto the quay's local +Z. The two harbours face
+    // opposite ways. Keep the back row and both rows along each side wall.
+    const terminal = box.ferryTerminal
+    const rampSide = terminal && box.kind === 'deck' ? terminal.ax * s + terminal.ay * c : 0
     const deckTop = box.y + box.height
     for (let i = 0; i <= gaps; i++) {
       const lx = gaps === 0 ? 0 : -usable / 2 + (usable / gaps) * i
       for (const lz of rows) {
+        if (lz * rampSide > 0) continue
         const x = box.x + lx * c + lz * s
         const z = box.z - lx * s + lz * c
         if (crowded(x, z)) continue

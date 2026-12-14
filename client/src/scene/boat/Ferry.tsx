@@ -2,6 +2,8 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import type { MapData } from '../../map/mapData'
+import { createFerryDockingTimer } from './docking'
+import { useMooringLines } from './mooringLines'
 import { MAX_SAILORS } from '../../net/protocol'
 import { eachFreshShip, myPlayerId, noteLocalShip } from '../../net/session'
 import { applyNudge, consumeCameraNudge } from '../cameraDrive'
@@ -41,6 +43,7 @@ import {
 import { hullShape } from './shapes'
 import { publishTelemetry } from './telemetry'
 import { vesselView } from './vessel'
+import { getWind } from './wind'
 
 type OrbitLike = {
   target: THREE.Vector3
@@ -63,6 +66,8 @@ function disposeMesh(mesh: THREE.Mesh) {
  */
 export function Ferry({ map, slot = 0 }: { map: MapData; slot?: number }) {
   const cargoOnDeck = useChallenge().cargo === 'deck'
+  const lines = useMooringLines(map, 'ferry')
+  const stepDocking = useMemo(() => createFerryDockingTimer(), [])
   const hull = useMemo(() => buildFerry(), [])
   const house = useMemo(() => buildWheelhouse(), [])
   const bowPod = useMemo(() => buildPod(), [])
@@ -225,6 +230,8 @@ export function Ferry({ map, slot = 0 }: { map: MapData; slot?: number }) {
   useFrame((state, delta) => {
     const time = state.clock.elapsedTime
     const wreck = wreckRef.current
+    const air = { wind: getWind(), time }
+    let docking = stepDocking(time, wreck.phase === 'sail' ? lines.docks : [], pose, getPods())
     if (wreck.phase !== 'sail') {
       if (stepWreck(wreck, delta)) {
         resumeBerth(pose, origin)
@@ -286,7 +293,7 @@ export function Ferry({ map, slot = 0 }: { map: MapData; slot?: number }) {
         return false
       }, (body, step) => {
         stepPods(step)
-        stepFerry(body, getPods(), step)
+        stepFerry(body, getPods(), step, air, docking?.state === 'moored')
       }, (x, z, yaw) => hullOverlap(world, x, z, yaw, swell(x, z, time), shape))
       if (fleetCount > 0) {
         const here = swell(pose.x, pose.z, time)
@@ -333,7 +340,8 @@ export function Ferry({ map, slot = 0 }: { map: MapData; slot?: number }) {
         }
       }
     }
-    publishTelemetry(pose)
+    if (wreck.phase !== 'sail') docking = null
+    publishTelemetry(pose, docking)
     const command = getPods()
     const bowAim = command.bowAim ?? command.bowAz
     const sternAim = command.sternAim ?? command.sternAz
@@ -372,6 +380,7 @@ export function Ferry({ map, slot = 0 }: { map: MapData; slot?: number }) {
     if (sternSpinRef.current) sternSpinRef.current.rotation.z += command.sternThrust * 14 * spin
 
     const y = swell(pose.x, pose.z, time) - wreck.depth
+    lines.update(docking?.state === 'moored' ? docking.dock : null, pose, y, 0)
     const g = group.current
     if (g) {
       g.position.set(pose.x, y, pose.z)
@@ -462,6 +471,7 @@ export function Ferry({ map, slot = 0 }: { map: MapData; slot?: number }) {
   return (
     <group ref={group} position={[pose.x, 0, pose.z]} rotation={[0, pose.yaw, 0]}>
       <primitive object={hull} />
+      <primitive object={lines.mesh} />
       <primitive object={house} />
       {cargoOnDeck && (
         <group position={[FERRY_CARGO.x, FERRY_CARGO.y, FERRY_CARGO.z]}>

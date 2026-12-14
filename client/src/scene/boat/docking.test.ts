@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
+import { Matrix4, Vector3, type InstancedMesh } from 'three'
 import type { MapData } from '../../map/mapData'
 import { alongsidePose, besidePackage, dockPoint } from '../challenge'
-import { CHART_MPP, dockBoxes, fingerBerths } from '../harborLayout'
-import { createDockingTimer } from './docking'
+import { berthsFor, CHART_MPP, chartToWorld, dockBoxes, dockPiles, fingerBerths, linkspanBerths } from '../harborLayout'
+import { createDockingTimer, createFerryDockingTimer } from './docking'
 import { stepMotion } from './dynamics'
+import { stepFerry } from './ferryDynamics'
 import { createMooringLines } from './mooringLines'
 import { formatDocking } from './telemetry'
 import { MS_TO_KN, WIND_SPEED_MAX } from './wind'
@@ -122,5 +124,120 @@ describe('automatic mooring', () => {
       expect(lines.mesh.visible).toBe(false)
     }
     lines.dispose()
+  })
+})
+
+describe('ferry mooring', () => {
+  const pods = { bowAz: 0, sternAz: 0, bowThrust: 0, sternThrust: 0 }
+  const slips = berthsFor('ferry')
+  function atRamp(slip: typeof slips[number]) {
+    const centre = chartToWorld(chart, slip.px, slip.py)
+    // Move from the middle of the pocket to about a metre off the ramp.
+    return {
+      x: centre.x + 5 * Math.sin(slip.yaw),
+      z: centre.z + 5 * Math.cos(slip.yaw),
+      yaw: slip.yaw,
+      ...stopped,
+    }
+  }
+
+  const wallPiles = dockPiles(docks).filter((p) => p.dock.ferryTerminal && p.dock.kind === 'finger')
+
+  // Follow the actual cylinders from each rail to a pile on its own side.
+  function checkSideLines(mesh: InstancedMesh, boat: ReturnType<typeof atRamp>, id: string) {
+    const segments = mesh.count / 2
+    const sides = new Set<number>()
+    for (const first of [0, segments]) {
+      const matrix = new Matrix4()
+      mesh.getMatrixAt(first, matrix)
+      const rail = new Vector3(0, -0.5, 0).applyMatrix4(matrix)
+      const side = Math.sign(rail.x)
+      sides.add(side)
+      let end = rail
+      for (let j = first; j < first + segments; j++) {
+        mesh.getMatrixAt(j, matrix)
+        const next = new Vector3(0, 0.5, 0).applyMatrix4(matrix)
+        expect(next.x * side, id).toBeGreaterThan(end.x * side)
+        end = next
+      }
+      end.applyAxisAngle(new Vector3(0, 1, 0), boat.yaw)
+      expect(wallPiles.some((p) => Math.hypot(p.x - boat.x - end.x, p.z - boat.z - end.z) < 0.01), id).toBe(true)
+    }
+    expect(sides.size, id).toBe(2)
+  }
+
+  it('takes lines bow or stern first at every linkspan, including the extended quays', () => {
+    const lines = createMooringLines(chart, 'ferry')
+    const targets = linkspanBerths(chart)
+    for (const [i, slip] of slips.entries()) {
+      for (const turn of [0, Math.PI]) {
+        const boat = atRamp(slip)
+        boat.yaw += turn
+        const tick = createFerryDockingTimer()
+        expect(formatDocking(tick(0, lines.docks, boat, pods)), slip.id).toBe('dockable 3.5s')
+        const crosswind = { blowYaw: boat.yaw + Math.PI / 2, speed: WIND_SPEED_MAX }
+        for (let frame = 0; frame < 70; frame++) {
+          const time = frame / 20
+          const status = tick(time, lines.docks, boat, pods)
+          stepFerry(boat, pods, 0.05, { wind: crosswind, time }, status?.state === 'moored')
+        }
+        expect(boat.sway).toBeGreaterThan(0)
+        const status = tick(3.5, lines.docks, boat, pods)
+        expect(status?.state, slip.id).toBe('moored')
+        lines.update(status?.state === 'moored' ? status.dock : null, boat, 0.1, 0)
+        expect(lines.mesh.visible, slip.id).toBe(true)
+        expect(lines.mesh.instanceMatrix.array.every(Number.isFinite)).toBe(true)
+        checkSideLines(lines.mesh, boat, slip.id)
+        expect(besidePackage(targets[i], { ...boat, moored: true, sails: false, engines: false }, 'ferry')).toBe(true)
+        lines.update(null, boat, 0, 0)
+        expect(lines.mesh.visible).toBe(false)
+      }
+    }
+    lines.dispose()
+  })
+
+  it('can lie alongside a ferry wall but ignores ordinary fingers, walkways and breakwaters', () => {
+    const tick = createFerryDockingTimer()
+    const wall = docks.find((d) => d.kind === 'finger' && d.ferryTerminal)!
+    const alongside = (dock: typeof wall) => ({
+      ...dockPoint(dock, 0, dock.thickness / 2 + 6),
+      yaw: dock.rotationY + Math.PI / 2,
+      ...stopped,
+    })
+    const boat = alongside(wall)
+    tick(0, docks, boat, pods)
+    expect(tick(3.5, docks, boat, pods)).toEqual({ state: 'moored', dock: wall })
+    for (const kind of ['finger', 'deck', 'mole'] as const) {
+      const dock = docks.find((d) => d.kind === kind && !d.ferryTerminal)!
+      expect(tick(4, [dock], alongside(dock), pods)).toBeNull()
+    }
+    expect(formatDocking(tick(5, docks, boat, pods))).toBe('dockable 3.5s')
+    expect(tick(9, [], boat, pods)).toBeNull()
+  })
+
+  it('waits for low speed and little turn, holds against wind and swell and casts off with either pod', () => {
+    for (const command of [{ bowThrust: -0.3 }, { sternThrust: 0.3 }]) {
+      const tick = createFerryDockingTimer()
+      const start = atRamp(slips[0])
+      const boat = { ...start, speed: 0.15, sway: 0.1 }
+      expect(tick(0, docks, boat, pods)?.state).toBe('countdown')
+      expect(formatDocking(tick(2, docks, { ...boat, sway: 0.2 }, pods))).toBe('dockable')
+      expect(tick(3, docks, { ...boat, yawRate: 0.13 }, pods)?.state).toBe('near')
+      expect(tick(4, docks, boat, { ...pods, ...command })?.state).toBe('near')
+      expect(formatDocking(tick(5, docks, boat, pods))).toBe('dockable 3.5s')
+      expect(tick(8.49, docks, boat, pods)?.state).toBe('countdown')
+      for (let i = 0; i < 200; i++) {
+        const time = 8.5 + i / 20
+        const status = tick(time, docks, boat, pods)
+        stepFerry(boat, pods, 0.05, { wind, time }, status?.state === 'moored')
+      }
+      expect(boat).toEqual(start)
+      const thrust = { ...pods, ...command }
+      const released = tick(19, docks, boat, thrust)
+      expect(released?.state).toBe('near')
+      stepFerry(boat, thrust, 0.05, { wind, time: 19 }, released?.state === 'moored')
+      expect(boat.speed).not.toBe(0)
+      expect(formatDocking(tick(20, docks, boat, pods))).toBe('dockable 3.5s')
+    }
   })
 })

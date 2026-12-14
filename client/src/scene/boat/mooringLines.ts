@@ -2,19 +2,28 @@ import { useEffect, useMemo } from 'react'
 import * as THREE from 'three'
 import type { MapData } from '../../map/mapData'
 import { dockBoxes, dockPiles, type DockBox, type DockPile } from '../harborLayout'
+import { FERRY_MOORING_LEADS } from './ferryGeometry'
 import { MOORING_LEADS } from './geometry'
 import type { Pose } from './physics'
+import type { VesselKind } from './vessel'
 
 type Location = Pick<Pose, 'x' | 'z' | 'yaw'>
 
 /** The two rail posts nearest the dock face. Bow-in and stern-in get a
  * pair across the end instead of a line running the length of the deck. */
-function tiePoints(dock: DockBox, piles: DockPile[], pose: Location) {
+function tiePoints(dock: DockBox, piles: DockPile[], pose: Location, kind: VesselKind) {
   const c = Math.cos(pose.yaw)
   const s = Math.sin(pose.yaw)
   const dc = Math.cos(dock.rotationY)
   const ds = Math.sin(dock.rotationY)
-  const leads = MOORING_LEADS.map((lead) => {
+  // At a ferry ramp the piles are on the walls flanking the slip. The back
+  // row on the quay would pull the lines across the vehicle deck.
+  const terminal = kind === 'ferry' && dock.kind === 'deck' ? dock.ferryTerminal : undefined
+  const candidates = piles.filter((p) => terminal
+    ? p.dock.ferryTerminal === terminal && p.dock.kind === 'finger'
+    : p.dock === dock)
+  const posts = kind === 'ferry' ? FERRY_MOORING_LEADS : MOORING_LEADS
+  const leads = posts.map((lead) => {
     const x = pose.x + lead.x * c + lead.z * s
     const z = pose.z - lead.x * s + lead.z * c
     const dx = x - dock.x
@@ -25,10 +34,21 @@ function tiePoints(dock: DockBox, piles: DockPile[], pose: Location) {
     )
     return { lead, x, z, gap }
   })
-  return leads.sort((a, b) => a.gap - b.gap).slice(0, 2).map(({ lead, x, z }) => {
-    const distance = (p: DockPile) => (x - p.x) ** 2 + (z - p.z) ** 2
-    const pile = piles.reduce((a, b) => distance(a) <= distance(b) ? a : b)
-    return { lead, pile }
+  return leads.sort((a, b) => a.gap - b.gap).slice(0, 2).flatMap(({ lead, x, z }) => {
+    let pile: DockPile | null = null
+    let best = Infinity
+    for (const p of candidates) {
+      const dx = p.x - x
+      const dz = p.z - z
+      // Each rope must run outboard from its own rail, even off-centre in a slip.
+      if (terminal && (dx * c - dz * s) * lead.x <= 0) continue
+      const distance = dx * dx + dz * dz
+      if (distance < best) {
+        best = distance
+        pile = p
+      }
+    }
+    return pile ? [{ lead, pile }] : []
   })
 }
 
@@ -37,11 +57,12 @@ const UP = new THREE.Vector3(0, 1, 0)
 const ROLL = new THREE.Vector3(0, 0, 1)
 
 /** One draw for both ropes. The parent follows the hull's yaw and heave. */
-export function createMooringLines(map: MapData) {
+export function createMooringLines(map: MapData, kind: VesselKind = 'sail') {
   const docks = dockBoxes(map)
   const piles = dockPiles(docks)
+  const radius = kind === 'ferry' ? 0.065 : 0.035
   const mesh = new THREE.InstancedMesh(
-    new THREE.CylinderGeometry(0.035, 0.035, 1, 6),
+    new THREE.CylinderGeometry(radius, radius, 1, 6),
     new THREE.MeshLambertMaterial({ color: 0xffcf82 }),
     2 * SEGMENTS,
   )
@@ -59,8 +80,8 @@ export function createMooringLines(map: MapData) {
   function update(dock: DockBox | null, pose: Location, heave: number, heel: number) {
     if (dock !== tied) {
       tied = dock
-      const posts = dock && piles.filter((p) => p.dock === dock)
-      points = dock && posts?.length ? tiePoints(dock, posts, pose) : []
+      points = dock ? tiePoints(dock, piles, pose, kind) : []
+      mesh.count = points.length * SEGMENTS
     }
     mesh.visible = points.length > 0
     if (!mesh.visible) return
@@ -96,8 +117,8 @@ export function createMooringLines(map: MapData) {
   return { docks, mesh, update, dispose }
 }
 
-export function useMooringLines(map: MapData) {
-  const lines = useMemo(() => createMooringLines(map), [map])
+export function useMooringLines(map: MapData, kind: VesselKind = 'sail') {
+  const lines = useMemo(() => createMooringLines(map, kind), [map, kind])
   useEffect(() => lines.dispose, [lines])
   return lines
 }

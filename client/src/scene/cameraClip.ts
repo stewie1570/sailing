@@ -2,6 +2,7 @@ import type { CameraBox, CameraDisc, ColliderWorld } from './boat/collision'
 import { CARGO_DECK, type BoatShape, type HullSlice, type Spar } from './boat/geometry'
 import { FERRY_CARGO } from './boat/ferryGeometry'
 import type { VesselKind } from './boat/vessel'
+import { carHalfLength, carHalfWidth, carLayout } from './carGeometry'
 
 /**
  * The chase camera orbits a point on the boat, so a short zoom or a swing
@@ -614,16 +615,9 @@ function crate(x: number, z: number, yaw: number, lx: number, lz: number, y0: nu
 
 /** Three cars. `file` lines them up along the ship; otherwise they sit side by side. */
 function cars(x: number, z: number, yaw: number, lx: number, lz: number, y0: number, file: boolean): CameraBox[] {
-  const gap = file ? 5.05 : 2.35
-  const boxes: CameraBox[] = []
-  for (let i = 0; i < 3; i++) {
-    const at = (i - 1) * gap
-    // The body is centred 15 cm forward of the group's origin.
-    const ox = lx + (file ? 0 : at)
-    const oz = lz + (file ? at : 0) + 0.15
-    boxes.push(placeBox(x, z, yaw, ox, oz, y0, y0 + 1.11, 0.86, 2.025))
-  }
-  return boxes
+  return carLayout(file).map((car) =>
+    placeBox(x, z, yaw, lx + car.x, lz + car.z, y0, y0 + car.height, carHalfWidth, carHalfLength),
+  )
 }
 
 function placeBox(

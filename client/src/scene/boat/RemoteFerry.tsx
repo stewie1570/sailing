@@ -2,6 +2,8 @@ import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import type { MapData } from '../../map/mapData'
+import { createFerryDockingTimer } from './docking'
+import { useMooringLines } from './mooringLines'
 import { remoteShip, shipIsFresh, useRemoteShipIds, useShipKind } from '../../net/session'
 import { POD_Y, POD_Z, buildFerry, buildPod, buildPodScrew, buildWheelhouse } from './ferryGeometry'
 import { swell } from './physics'
@@ -20,7 +22,9 @@ function disposeMesh(mesh: THREE.Mesh) {
  * The pods yaw and the screws spin from that snapshot. This mesh does not
  * step their dynamics.
  */
-export function RemoteFerry({ playerId }: { playerId: string }) {
+export function RemoteFerry({ playerId, map }: { playerId: string; map: MapData }) {
+  const lines = useMooringLines(map, 'ferry')
+  const stepDocking = useMemo(() => createFerryDockingTimer(), [])
   const hull = useMemo(() => buildFerry(), [])
   const house = useMemo(() => buildWheelhouse(), [])
   const bowPod = useMemo(() => buildPod(), [])
@@ -78,6 +82,13 @@ export function RemoteFerry({ playerId }: { playerId: string }) {
     g.position.set(pose.x, swell(pose.x, pose.z, time) - pose.sink, pose.z)
     g.rotation.x = sinkPitch(pose.sink)
     g.rotation.y = pose.yaw
+    // Like the sloop, use the published motion for docking and the interpolated hull for the ropes.
+    const docking = stepDocking(time, sink ? [] : lines.docks, { ...ship, yawRate: 0 }, {
+      bowThrust: ship.bowThrust ?? 0,
+      sternThrust: ship.sternThrust ?? 0,
+    })
+    const dock = docking?.state === 'moored' && !ship.speed && !ship.sway ? docking.dock : null
+    lines.update(dock, pose, g.position.y, 0)
     const bowAz = ship.bowAz || 0
     const sternAz = ship.sternAz || 0
     if (bowRef.current) bowRef.current.rotation.y = bowAz + Math.PI
@@ -89,6 +100,7 @@ export function RemoteFerry({ playerId }: { playerId: string }) {
   return (
     <group ref={group}>
       <primitive object={hull} />
+      <primitive object={lines.mesh} />
       <primitive object={house} />
       <primitive object={nameTag} />
       <group ref={bowRef} position={[0, POD_Y, POD_Z]}>
@@ -121,7 +133,7 @@ export function RemoteFleet({ map }: { map: MapData }) {
 
 function RemoteHull({ playerId, map }: { playerId: string; map: MapData }) {
   const kind = useShipKind(playerId)
-  if (kind === 'ferry') return <RemoteFerry playerId={playerId} />
+  if (kind === 'ferry') return <RemoteFerry playerId={playerId} map={map} />
   if (kind === 'sail') return <RemoteBoat playerId={playerId} map={map} />
   return null
 }

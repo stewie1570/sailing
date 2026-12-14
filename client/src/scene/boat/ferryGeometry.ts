@@ -305,15 +305,26 @@ function addDressing(g: Geo) {
   }
 }
 
+const RAIL_POSTS = [-15, -11, -7, -3, 1, 5, 9, 13]
+
+function railPost(z: number) {
+  const p = hullPoint((z + HALF) / (2 * HALF), 1)
+  return { x: p.x - 0.12, y: p.y + 0.02, z }
+}
+
+/** Leads on the end posts of each rail, clear of both loading ramps. */
+export const FERRY_MOORING_LEADS = [RAIL_POSTS[0], RAIL_POSTS[RAIL_POSTS.length - 1]].flatMap((z) => {
+  const p = railPost(z)
+  return [1, -1].map((side) => new THREE.Vector3(side * p.x, p.y + 0.85, z))
+})
+
 function addRails(g: Geo) {
-  const posts = [-15, -11, -7, -3, 1, 5, 9, 13]
   for (const side of [1, -1]) {
     const pts: { x: number; y: number; z: number }[] = []
-    for (const z of posts) {
-      const u = (z + HALF) / (2 * HALF)
-      const p = hullPoint(Math.min(0.98, Math.max(0.02, u)), 1)
-      const x = side * (p.x - 0.12)
-      const y0 = p.y + 0.02
+    for (const z of RAIL_POSTS) {
+      const p = railPost(z)
+      const x = side * p.x
+      const y0 = p.y
       const y1 = y0 + 1.05
       addCylinderBetween(g, x, y0, z, x, y1, z, 0.045, RAIL)
       pts.push({ x, y: y1, z })

@@ -1,5 +1,5 @@
-import { useFrame } from '@react-three/fiber'
-import { useEffect, useMemo, useRef } from 'react'
+import { useFrame, useLoader } from '@react-three/fiber'
+import { Suspense, useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { alongsidePose, packageAlong, getChallenge, startChallenge, stepChallenge, dismissChallenge, useChallenge } from './challenge'
 import { sailsSet } from './boat/docking'
@@ -8,66 +8,26 @@ import { getPods } from './boat/pods'
 import { getHoist, getJibHoist, getSpinHoist } from './boat/sail'
 import { enginesRunning, telemetry } from './boat/telemetry'
 import { getVessel } from './boat/vessel'
+import { buildCarGeometry } from './carGeometry'
+import carAtlas from './cars.svg'
 
-const FLEET = [
-  { color: '#c0392b', glass: '#9ec8e8' },
-  { color: '#f2f4f6', glass: '#7f93a8' },
-  { color: '#1e4f8a', glass: '#9ec8e8' },
-] as const
-
-/** A car, about 4 m long. Origin is the bottom centre, nose toward +z. */
-function Car({ color, glass }: { color: string; glass: string }) {
-  const wheels: Array<[number, number]> = [
-    [-0.72, 1.25],
-    [0.72, 1.25],
-    [-0.72, -1.15],
-    [0.72, -1.15],
-  ]
+function ParkedCars({ file }: { file: boolean }) {
+  const map = useLoader(THREE.TextureLoader, carAtlas)
+  const geometry = useMemo(() => buildCarGeometry(file), [file])
+  useEffect(() => () => geometry.dispose(), [geometry])
   return (
-    <group>
-      <mesh position={[0, 0.38, 0.15]}>
-        <boxGeometry args={[1.72, 0.48, 4.05]} />
-        <meshLambertMaterial color={color} />
-      </mesh>
-      <mesh position={[0, 0.86, -0.25]}>
-        <boxGeometry args={[1.52, 0.5, 1.85]} />
-        <meshLambertMaterial color={color} />
-      </mesh>
-      <mesh position={[0, 0.92, 0.55]}>
-        <boxGeometry args={[1.38, 0.36, 0.08]} />
-        <meshLambertMaterial color={glass} />
-      </mesh>
-      <mesh position={[0, 0.92, -1.15]}>
-        <boxGeometry args={[1.38, 0.32, 0.08]} />
-        <meshLambertMaterial color={glass} />
-      </mesh>
-      {wheels.map(([x, z]) => (
-        <mesh key={`${x}:${z}`} position={[x, 0.22, z]} rotation={[0, 0, Math.PI / 2]}>
-          <cylinderGeometry args={[0.22, 0.22, 0.18, 8]} />
-          <meshLambertMaterial color="#1a1c1f" />
-        </mesh>
-      ))}
-    </group>
+    <mesh geometry={geometry}>
+      <meshLambertMaterial map={map} vertexColors />
+    </mesh>
   )
 }
 
-/**
- * Three cars for the ferry challenge. Side by side on a linkspan, or in a
- * file along the vehicle lane once they are aboard.
- */
+/** Keep the rest of the scene visible while the shared car texture loads. */
 export function Cars({ file = false }: { file?: boolean }) {
-  const gap = file ? 5.05 : 2.35
   return (
-    <group>
-      {FLEET.map((car, i) => {
-        const at = (i - 1) * gap
-        return (
-          <group key={car.color} position={file ? [0, 0, at] : [at, 0, 0]}>
-            <Car color={car.color} glass={car.glass} />
-          </group>
-        )
-      })}
-    </group>
+    <Suspense fallback={null}>
+      <ParkedCars file={file} />
+    </Suspense>
   )
 }
 

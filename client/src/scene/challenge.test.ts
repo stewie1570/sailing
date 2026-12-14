@@ -283,10 +283,11 @@ describe('ferry linkspans', () => {
     expect(berths.filter((berth) => berth.harbor === 1).length).toBeGreaterThanOrEqual(3)
   })
 
-  it('accepts a stopped bow against the linkspan and rejects thrust', () => {
+  it('requires lines, a stopped bow against the linkspan and no thrust', () => {
     const berth = berths[0]!
     const pose = bowIn(berth)
-    expect(besidePackage(berth, { ...pose, moored: false }, 'ferry')).toBe(true)
+    expect(besidePackage(berth, { ...pose, moored: false }, 'ferry')).toBe(false)
+    expect(besidePackage(berth, pose, 'ferry')).toBe(true)
     expect(besidePackage(berth, { ...pose, speed: 0.23 }, 'ferry')).toBe(false)
     expect(besidePackage(berth, { ...pose, engines: true }, 'ferry')).toBe(false)
   })

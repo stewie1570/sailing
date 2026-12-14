@@ -1,5 +1,6 @@
 import type { Berth, DockBox } from '../harborLayout'
 import type { Pose } from './physics'
+import type { Pods } from './pods'
 import { enginesRunning } from './telemetry'
 import { FERRY_BEAM, FERRY_LOA, SAIL_LOA, type VesselKind } from './vessel'
 import { MS_TO_KN } from './wind'
@@ -45,18 +46,28 @@ export type DockingStatus =
   | { state: 'moored'; dock: DockBox }
   | null
 
-/** One clock per sloop. All docking conditions must hold continuously. */
 export function createDockingTimer() {
+  const tick = dockingTimer('sail')
+  return (now: number, docks: readonly DockBox[], pose: Pose, drive: Engines, sail: Sails) =>
+    tick(now, docks, pose, enginesRunning(drive.port, drive.starboard), sailsSet(sail.hoist, sail.jibHoist, sail.spinHoist))
+}
+
+export function createFerryDockingTimer() {
+  const tick = dockingTimer('ferry')
+  return (now: number, docks: readonly DockBox[], pose: Pose, pods: Pick<Pods, 'bowThrust' | 'sternThrust'>) =>
+    tick(now, docks, pose, enginesRunning(pods.bowThrust, pods.sternThrust), false)
+}
+
+/** One clock per hull. All docking conditions must hold continuously. */
+function dockingTimer(kind: VesselKind) {
   let started: number | null = null
-  return (now: number, docks: readonly DockBox[], pose: Pose, drive: Engines, sail: Sails): DockingStatus => {
-    const dock = nearestDock(docks, pose)
+  return (now: number, docks: readonly DockBox[], pose: Pose, engines: boolean, sails: boolean): DockingStatus => {
+    const dock = nearestDock(docks, pose, kind)
     if (!dock) {
       started = null
       return null
     }
-    const engines = enginesRunning(drive.port, drive.starboard)
-    const sails = sailsSet(sail.hoist, sail.jibHoist, sail.spinHoist)
-    if (!stoppedForDocking(pose, engines, sails, 'sail')) {
+    if (!stoppedForDocking(pose, engines, sails, kind)) {
       started = null
       return { state: 'near' }
     }
@@ -105,16 +116,17 @@ export function dockGap(dock: Dock, pose: Pose, kind: VesselKind, parcel?: { alo
   return gap
 }
 
-/** All wooden docks are available, even outside a delivery run. */
-function nearestDock(docks: readonly DockBox[], pose: Pose) {
+/** Sloops can use any wooden dock. Ferries can only tie up at the terminals. */
+function nearestDock(docks: readonly DockBox[], pose: Pose, kind: VesselKind) {
+  const length = kind === 'ferry' ? FERRY_LOA : SAIL_LOA
   let nearest: DockBox | null = null
   let best = Infinity
   for (const dock of docks) {
-    if (dock.kind === 'mole') continue
+    if (dock.kind === 'mole' || (kind === 'ferry' && !dock.ferryTerminal)) continue
     // Reject distant boxes before transforming the hull into dock space.
-    const range = (dock.length + dock.thickness + SAIL_LOA) / 2 + FACE_OUT
+    const range = (dock.length + dock.thickness + length) / 2 + FACE_OUT
     if (Math.abs(pose.x - dock.x) > range || Math.abs(pose.z - dock.z) > range) continue
-    const gap = dockGap(dock, pose, 'sail')
+    const gap = dockGap(dock, pose, kind)
     if (gap < best) {
       best = gap
       nearest = dock

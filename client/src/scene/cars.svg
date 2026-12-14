@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="glass" x2="0" y2="1">
+      <stop stop-color="#9bc5df"/><stop offset=".45" stop-color="#517592"/>
+      <stop offset=".5" stop-color="#324d66"/><stop offset="1" stop-color="#152539"/>
+    </linearGradient>
+    <linearGradient id="metal" x2="0" y2="1">
+      <stop stop-color="#fff"/><stop offset=".6" stop-color="#a0b1bf"/><stop offset="1" stop-color="#526073"/>
+    </linearGradient>
+    <linearGradient id="bonnet">
+      <stop stop-color="#c4c4c4"/><stop offset=".12" stop-color="#fff"/>
+      <stop offset=".15" stop-color="#ddd"/><stop offset=".35" stop-color="#f8f8f8"/>
+      <stop offset=".65" stop-color="#f8f8f8"/><stop offset=".85" stop-color="#ddd"/>
+      <stop offset=".88" stop-color="#fff"/><stop offset="1" stop-color="#c4c4c4"/>
+    </linearGradient>
+    <radialGradient id="shadow" r=".6">
+      <stop offset=".52" stop-color="#383838"/><stop offset=".83" stop-color="#888"/>
+      <stop offset="1" stop-color="white"/>
+    </radialGradient>
+    <linearGradient id="body" x2="0" y2="1">
+      <stop stop-color="#eee"/><stop offset=".18" stop-color="#fff"/><stop offset=".23" stop-color="#dcdcdc"/>
+      <stop offset=".74" stop-color="#aaa"/><stop offset=".79" stop-color="#e5e5e5"/><stop offset=".91" stop-color="#aaa"/>
+      <stop offset=".92" stop-color="#555"/>
+    </linearGradient>
+    <path id="spoke" d="M-3 0 -5 -23 0 -26 5 -23 3 0Z" fill="#d4dfe5"/>
+    <g id="lights">
+      <path fill="url(#metal)" d="M2 4H44L33 18H5Z"/>
+      <path fill="#425467" d="M5 6H39L33 14H9Z"/>
+      <path fill="#f9ffff" d="M4 8 10 13H34L31 16H8Z"/>
+      <circle cx="26" cy="10" r="5" fill="#e4f8ff"/>
+      <path fill="#ffb446" d="M2 5H7L10 13 3 11Z"/>
+      <path fill="#e52b33" d="M0 44H50L43 57 4 61 0 57Z"/>
+      <path fill="#ff7060" d="M2 46H46L44 49 9 51V57H4Z"/>
+      <path fill="#f6d6c9" d="M16 53H42L40 55 16 57Z"/>
+      <path fill="#ce2132" d="M9 70H29V73H9Z"/>
+    </g>
+  </defs>
+  <rect width="256" height="256" fill="white"/>
+  <!-- Front grille, headlamps, rear lights and plates. -->
+  <path fill="#151c28" d="M0 0H165V81H0Z"/>
+  <path d="M0 19H164M0 39H164M0 64H164" stroke="#52606c" stroke-width="2"/>
+  <path d="M47 5H117L108 17H56Z" stroke="#c1cbd4" stroke-width="2" fill="#11161c"/>
+  <path d="M36 24H128M32 28H132M28 32H136" stroke="#47535c" stroke-width="2"/>
+  <use xlink:href="#lights"/><use xlink:href="#lights" transform="translate(164) scale(-1 1)"/>
+  <path fill="#e7e8df" d="M60 21H104V32H60ZM60 59H104V70H60Z"/>
+  <path stroke="#384351" stroke-width="2" stroke-dasharray="3 1 2 3" d="M66 27H98M66 65H98"/>
+  <path fill="#d6e0e5" d="M75 9H89L82 15ZM75 48H89L82 54Z"/>
+  <!-- Alloy wheel. -->
+  <g transform="translate(212 44)">
+    <rect x="-44" y="-44" width="88" height="88" fill="#181b20"/>
+    <circle r="35" fill="none" stroke="#30353b" stroke-width="2"/>
+    <circle r="26" fill="#293440" stroke="url(#metal)" stroke-width="5"/>
+    <use xlink:href="#spoke"/><use xlink:href="#spoke" transform="rotate(72)"/>
+    <use xlink:href="#spoke" transform="rotate(144)"/><use xlink:href="#spoke" transform="rotate(216)"/>
+    <use xlink:href="#spoke" transform="rotate(288)"/>
+    <circle r="7" fill="#43505c" stroke="#b9c7d1" stroke-width="3"/>
+  </g>
+  <!-- Opaque glass with sky reflections, pillars and brightwork. -->
+  <rect y="88" width="256" height="64" fill="#152030"/>
+  <rect x="6" y="94" width="244" height="49" rx="6" fill="url(#glass)"/>
+  <path fill="#cde9ff" opacity=".22" d="M16 143 92 94H117L41 143ZM164 143 224 94H241L181 143Z"/>
+  <path fill="#101923" d="M95 91H108V145H95ZM209 91H214V145H209Z"/>
+  <path stroke="#b8c6d2" stroke-width="2" d="M3 147H253"/>
+  <rect y="152" width="144" height="56" fill="#182431"/>
+  <rect x="6" y="156" width="132" height="46" rx="5" fill="url(#glass)"/>
+  <path fill="#d5f2ff" opacity=".2" d="M8 178 95 156H135L8 190ZM8 194 138 159V163L8 198Z"/>
+  <rect x="146" y="154" width="110" height="19" fill="url(#bonnet)"/>
+  <rect x="148" y="175" width="106" height="13" fill="url(#shadow)"/>
+  <rect x="146" y="190" width="110" height="17" fill="url(#body)"/>
+  <rect x="146" y="203" width="110" height="4" fill="#555"/>
+  <!-- Door shading and wheel wells, multiplied by the paint colour. -->
+  <rect y="208" width="256" height="48" fill="url(#body)"/>
+  <path stroke="#727272" fill="none" d="M77 210 73 247H133V210M133 247H182L194 216V210"/>
+  <path stroke="#444" stroke-width="3" d="M111 218H126M168 218H183"/>
+  <path stroke="#fff" stroke-width="2" d="M111 217H126M168 217H183"/>
+  <path fill="#202020" d="M15 256V244a26 26 0 0 1 52 0V256ZM189 256V244a26 26 0 0 1 52 0V256Z"/>
+</svg>

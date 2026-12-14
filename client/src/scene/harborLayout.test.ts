@@ -90,6 +90,17 @@ describe('dock piles', () => {
     return Math.abs(lx) + radius <= box.length / 2 + 0.02 && Math.abs(lz) + radius <= box.thickness / 2 + 0.02
   }
 
+  it('omits only the ramp-facing row on the ferry quays and their extensions in both harbours', () => {
+    const full: DockBox[] = boxes.map((box) => ({ ...box, ferryTerminal: undefined }))
+    const expected = dockPiles(full).filter(({ dock, x, z }) => {
+      const terminal = boxes[full.indexOf(dock)].ferryTerminal
+      if (!terminal || dock.kind !== 'deck') return true
+      // The remaining posts must be on the shore side of the quay centre.
+      return (x - dock.x) * terminal.ax + (z - dock.z) * terminal.ay < 0
+    })
+    expect(piles.map(({ x, z }) => [x, z])).toEqual(expected.map(({ x, z }) => [x, z]))
+  })
+
   it('stays on the deck, clear of the slip, and small enough to instance once', () => {
     expect(piles.length).toBeGreaterThan(80)
     // Six-sided cylinder, caps included: 24 triangles. One draw for the lot.

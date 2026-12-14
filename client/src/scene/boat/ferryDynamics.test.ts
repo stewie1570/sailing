@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import { bridgeExitLocal, overFerryDeck, shipToWorld, worldToShip } from './ferryBridge'
 import { BRIDGE_EYE } from './ferryGeometry'
+import { swell } from './physics'
 import { boatShape } from './geometry'
 import { stepFerry, type FerryPose } from './ferryDynamics'
 import { buildFerry, ferryShape } from './ferryGeometry'
@@ -200,15 +201,47 @@ describe('ferry dynamics', () => {
     expect(Math.abs(spin.sway)).toBeLessThan(0.35)
   })
 
-  it('settles in the stop notch and holds a ferry cruise', () => {
+  it('drifts downwind on either beam and can be blown astern from a slow approach', () => {
+    for (const sign of [-1, 1]) {
+      const boat = { ...rest(), yaw: sign * Math.PI / 2 }
+      const wind = { speed: 10, blowYaw: 0 }
+      for (let i = 0; i < 200; i++) stepFerry(boat, stopped, 0.05, { wind })
+      expect(boat.z).toBeGreaterThan(0.5)
+      expect(boat.sway * sign).toBeLessThan(0)
+      expect(boat.yawRate * sign).toBeLessThan(0)
+    }
+    const boat = { ...rest(), speed: 0.02 }
+    const wind = { speed: 10, blowYaw: Math.PI }
+    for (let i = 0; i < 200; i++) stepFerry(boat, stopped, 0.05, { wind })
+    expect(boat.speed).toBeLessThan(-0.02)
+  })
+
+  it('slides down the swell in calm air and reverses as the slope changes', () => {
+    const wind = { speed: 0, blowYaw: 0 }
+    const speeds = [0, 20].map((time) => {
+      const boat = rest()
+      stepFerry(boat, stopped, 0.05, { wind, time })
+      expect(boat.speed * (swell(0, 20, time) - swell(0, -20, time))).toBeLessThan(0)
+      expect(boat.sway * (swell(5.5, 0, time) - swell(-5.5, 0, time))).toBeLessThan(0)
+      return boat.speed
+    })
+    expect(speeds[0] * speeds[1]).toBeLessThan(0)
+  })
+
+  it('coasts through dead slow in neutral and still holds a ferry cruise under power', () => {
+    for (const speed of [-0.02, 0.02]) {
+      const boat = run({ ...rest(), speed }, stopped, 2)
+      expect(boat.speed / speed).toBeGreaterThan(0.5)
+      expect(boat.speed / speed).toBeLessThan(1)
+      expect(boat.z / speed).toBeGreaterThan(1)
+    }
     const moving = rest()
     moving.speed = 1.4
     moving.sway = 0.4
     moving.yawRate = 0.1
-    run(moving, stopped, 14)
-    expect(moving.speed).toBe(0)
-    expect(moving.sway).toBe(0)
-    expect(moving.yawRate).toBe(0)
+    run(moving, stopped, 30)
+    expect(Math.hypot(moving.speed, moving.sway)).toBeLessThan(0.01)
+    expect(Math.abs(moving.yawRate)).toBeLessThan(0.001)
 
     const cruise = run(rest(), { ...stopped, bowThrust: 1, sternThrust: 1 }, 40)
     expect(cruise.speed).toBeGreaterThan(7)
