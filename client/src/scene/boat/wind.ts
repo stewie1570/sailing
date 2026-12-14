@@ -5,8 +5,7 @@ import { useSyncExternalStore } from 'react'
  *
  * Direction uses the hull's yaw sense: 0 blows toward +z (south). Meteorologists
  * name the opposite heading — where the air comes from — and that is what the
- * dial shows. Speed stays between 6 and 30 knots: light air through a near
- * gale, enough to move a heavy cruiser.
+ * dial shows. The breeze starts at 18 knots and stays between 6 and 25 knots.
  *
  * How long the breeze holds, which way it turns, and how hard it blows are
  * each chosen on their own. The hold is anywhere from two minutes to six.
@@ -26,8 +25,8 @@ export const WIND_SPEED_STEP_MAX_KN = 5
 export const MS_TO_KN = 1.943844
 /** Metres per second. 6 knots. */
 export const WIND_SPEED_MIN = 6 / MS_TO_KN
-/** Metres per second. 30 knots. */
-export const WIND_SPEED_MAX = 30 / MS_TO_KN
+/** Metres per second. 25 knots. */
+export const WIND_SPEED_MAX = 25 / MS_TO_KN
 
 const POINTS = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'] as const
 
@@ -60,7 +59,7 @@ interface Clock {
   steadyFor: number
 }
 
-const START_SPEED = (WIND_SPEED_MIN + WIND_SPEED_MAX) / 2
+const START_SPEED = 18 / MS_TO_KN
 
 let random = Math.random
 let clock: Clock = fresh(random() * Math.PI * 2, START_SPEED)
@@ -162,7 +161,7 @@ export function getWindDebug() {
 }
 
 export function resetWind(blowYaw = random() * Math.PI * 2, speed = START_SPEED) {
-  clock = fresh(blowYaw, speed)
+  clock = fresh(blowYaw, Math.min(speed, WIND_SPEED_MAX))
   publish()
 }
 
@@ -174,6 +173,8 @@ export function resetWind(blowYaw = random() * Math.PI * 2, speed = START_SPEED)
 let followed: { yaw: number; speed: number; shifting: boolean } | null = null
 
 export function followWind(blowYaw: number, speed: number, shifting: boolean, snap: boolean) {
+  // A host running an older build can still send stronger wind.
+  speed = Math.min(speed, WIND_SPEED_MAX)
   followed = { yaw: blowYaw, speed, shifting }
   if (!snap) return
   clock.blowYaw = blowYaw

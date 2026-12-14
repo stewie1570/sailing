@@ -3,8 +3,11 @@ import { useMemo } from 'react'
 import * as THREE from 'three'
 import type { MapData } from '../map/mapData'
 import { environment, skyGlsl, skyUniforms } from './environment'
-import { WIND_SPEED_MAX, WIND_SPEED_MIN, getWind } from './boat/wind'
+import { MS_TO_KN, WIND_SPEED_MIN, getWind } from './boat/wind'
 import { QUALITY_PRESETS, useQuality } from './quality'
+
+// Keep the same chop at a given wind speed when the forecast limit changes.
+const FULL_CHOP_SPEED = 30 / MS_TO_KN
 
 const vertexShader = /* glsl */ `
   uniform float uTime;
@@ -246,8 +249,7 @@ export function Water({ map }: { map: MapData }) {
     const wind = getWind()
     const dir = material.uniforms.uWindDir.value as THREE.Vector2
     dir.set(Math.sin(wind.blowYaw), Math.cos(wind.blowYaw))
-    const span = WIND_SPEED_MAX - WIND_SPEED_MIN
-    // Chop follows the 6–30 kn band. The quiet end still keeps a little texture.
+    const span = FULL_CHOP_SPEED - WIND_SPEED_MIN
     material.uniforms.uWindGain.value = 0.95 + 0.8 * ((wind.speed - WIND_SPEED_MIN) / span)
     const cam = state.camera as THREE.PerspectiveCamera
     const heightPx = state.size.height * state.viewport.dpr
