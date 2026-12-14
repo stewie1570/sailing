@@ -119,6 +119,8 @@ export interface HarborPiece {
   harbor: number
   /** A sail finger a sloop can lie against. Linkspan wings are not slips. */
   slip?: 'sail'
+  /** Quay, raised lip or side wall built for a ferry landing. */
+  ferryTerminal?: boolean
   /** 0 keeps the surface. 1 gives way where another dock crosses it. */
   seam: DeckSeam
 }
@@ -310,6 +312,7 @@ function terminalPieces(terminal: Terminal, mpp: number): HarborPiece[] {
       seam: 1,
     })
   }
+  for (const piece of out) piece.ferryTerminal = true
   return out
 }
 
@@ -526,6 +529,7 @@ export interface DockBox {
   height: number
   thickness: number
   kind: Kind
+  ferryTerminal?: boolean
   /** 0 draws in front of a crossing dock. 1 is the piece that gives way. */
   seam: DeckSeam
 }
@@ -552,6 +556,7 @@ export function dockBoxes(map: MapData): DockBox[] {
       height: mole ? 4.3 : 0.7,
       thickness: seg.thickness,
       kind: seg.kind,
+      ferryTerminal: seg.ferryTerminal,
       seam: seg.seam,
     })
   }

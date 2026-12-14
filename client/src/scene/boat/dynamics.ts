@@ -21,9 +21,10 @@
  * part of that limit.
  */
 
-import { swell, type Pose } from './physics'
+import { driftForces, type DriftConditions } from './drift'
+import type { Pose } from './physics'
 import { holdStill } from './ram'
-import { apparentWind, rigForce, type SailCommand, type Air } from './sail'
+import { rigForce, type SailCommand } from './sail'
 import { MS_TO_KN } from './wind'
 
 export interface Drive {
@@ -62,6 +63,8 @@ const HULL = {
   sideArea: 17,
   /** Centre of windage slightly forward of the keel (m). */
   windArm: 0.3,
+  waterlineLength: 12,
+  waterlineBeam: 4,
   /** Effective distance from the pivot to each end's lateral resistance (m). */
   yawArm: 3,
   swayLin: 2200,
@@ -153,11 +156,8 @@ function engineThrust(throttle: number) {
   return shaped * HULL.ahead * HULL.astern
 }
 
-export interface AirDrive {
-  wind: Air
+export interface AirDrive extends DriftConditions {
   sail: SailCommand
-  /** Water shader clock in seconds. Omit for flat water. */
-  time?: number
 }
 
 /**
@@ -243,23 +243,10 @@ export function stepMotion(
     n -= exposure * HULL.yawArm * drag / (1 + (aheadWash + asternWash) ** 2)
   }
   if (air && exposure > 0) {
-    const { airBow, airPort } = apparentWind(pose, air.wind)
-    const airFactor = 0.5 * 1.225 * exposure // half the air density (kg/m³), scaled by exposure
-    const side = airFactor * HULL.sideArea * airPort * Math.abs(airPort)
-    fx += airFactor * HULL.endArea * airBow * Math.abs(airBow)
-    fy += side
-    n += HULL.windArm * side
-
-    // Gravity down the local water slope, averaged across the waterline.
-    // Sample the standing swell itself so the push reverses with the waves.
-    if (air.time != null) {
-      const { x, z, yaw } = pose
-      const s = Math.sin(yaw)
-      const c = Math.cos(yaw)
-      const weight = HULL.mass * 9.81 * exposure
-      fx += weight * (swell(x - 6 * s, z - 6 * c, air.time) - swell(x + 6 * s, z + 6 * c, air.time)) / 12
-      fy += weight * (swell(x - 2 * c, z + 2 * s, air.time) - swell(x + 2 * c, z - 2 * s, air.time)) / 4
-    }
+    const drift = driftForces(pose, air, HULL, exposure)
+    fx += drift.surge
+    fy += drift.sway
+    n += drift.yaw
   }
 
   // The linear term is what makes the hull feel reluctant to gather way.

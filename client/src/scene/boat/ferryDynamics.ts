@@ -1,4 +1,7 @@
+import { driftForces, type DriftConditions } from './drift'
+import type { Pose } from './physics'
 import type { Pods } from './pods'
+import { holdStill } from './ram'
 
 /**
  * Azimuth-pod dynamics for the vehicle ferry.
@@ -14,14 +17,7 @@ import type { Pods } from './pods'
  * ones rotate the hull in place.
  */
 
-export interface FerryPose {
-  x: number
-  z: number
-  yaw: number
-  speed: number
-  sway: number
-  yawRate: number
-}
+export type FerryPose = Pose
 
 /** Centreline pods, metres forward of midships. The stern pod is the negative. */
 export const POD_Z = 16.2
@@ -40,7 +36,13 @@ const HULL = {
   yawLin: 7.5e6,
   yawQuad: 1.1e7,
   /** Extra surge damping once both levers are in stop, so she settles. */
-  creep: 28000,
+  idleDrag: 60000,
+  /** Projected areas of the topsides and wheelhouse (m²). */
+  endArea: 36,
+  sideArea: 124,
+  windArm: 0.5,
+  waterlineLength: 40,
+  waterlineBeam: 11,
 }
 
 function clamp(v: number, lo: number, hi: number) {
@@ -70,10 +72,14 @@ function podHeading(azimuth: number, aim: number | undefined) {
 
 /**
  * One explicit step. `pose` is mutated. Collision is the caller's job.
- * Thrust follows the pod's current heading. A lever that has moved ahead
- * of the pod does not push until the pod has turned to meet it.
+ * Thrust follows each pod's current heading as it slews toward the lever.
+ * Only the lines constrain planar motion. Heave and pod slew stay live.
  */
-export function stepFerry(pose: FerryPose, command: Pods, dt: number) {
+export function stepFerry(pose: FerryPose, command: Pods, dt: number, air?: DriftConditions, moored = false) {
+  if (moored) {
+    holdStill(pose)
+    return
+  }
   const step = Math.min(Math.max(dt, 0), 0.1)
   if (step === 0) return
   const bow = podPush(podHeading(command.bowAz, command.bowAim), command.bowThrust)
@@ -89,11 +95,19 @@ export function stepFerry(pose: FerryPose, command: Pods, dt: number) {
   const surgeAbs = Math.abs(u)
   surge -= HULL.dragQuad * u * surgeAbs + HULL.dragLin * u
   sway -= HULL.swayLin * v + HULL.swayQuad * v * Math.abs(v)
-  const spd = Math.max(Math.hypot(u, v), 0.35)
-  yaw -= HULL.yawLin * r + HULL.yawQuad * spd * r * Math.abs(r)
+  const spd = Math.hypot(u, v)
+  yaw -= HULL.yawLin * r + HULL.yawQuad * Math.max(spd, 0.35) * r * Math.abs(r)
 
+  if (air) {
+    const drift = driftForces(pose, air, HULL, 1 / (1 + (spd / 2) ** 2))
+    surge += drift.surge
+    sway += drift.sway
+    yaw += drift.yaw
+  }
+
+  // Resistance fades continuously to zero, leaving small wind and wave forces free to move the hull.
   const idle = Math.abs(command.bowThrust) < 0.03 && Math.abs(command.sternThrust) < 0.03
-  if (idle) surge -= u * (HULL.creep / (0.55 + surgeAbs))
+  if (idle) surge -= HULL.idleDrag * u / (1 + surgeAbs)
 
   let nu = u + (surge / HULL.mass + v * r) * step
   let nv = v + (sway / HULL.mass - u * r) * step
@@ -101,17 +115,6 @@ export function stepFerry(pose: FerryPose, command: Pods, dt: number) {
   nu = clamp(nu, -7, 14)
   nv = clamp(nv, -2.2, 2.2)
   nr = clamp(nr, -0.5, 0.5)
-  if (idle) {
-    const cut = 0.16 * step
-    nu = Math.abs(nu) <= cut ? 0 : nu - Math.sign(nu) * cut
-    nv = Math.abs(nv) <= cut ? 0 : nv - Math.sign(nv) * cut
-    if (Math.abs(nr) < 0.04 * step) nr = 0
-    if (Math.abs(nu) < 0.04 && Math.abs(nv) < 0.04 && Math.abs(nr) < 0.02) {
-      nu = 0
-      nv = 0
-      nr = 0
-    }
-  }
 
   pose.speed = nu
   pose.sway = nv

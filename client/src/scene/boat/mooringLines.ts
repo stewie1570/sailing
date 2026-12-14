@@ -2,19 +2,22 @@ import { useEffect, useMemo } from 'react'
 import * as THREE from 'three'
 import type { MapData } from '../../map/mapData'
 import { dockBoxes, dockPiles, type DockBox, type DockPile } from '../harborLayout'
+import { FERRY_MOORING_LEADS } from './ferryGeometry'
 import { MOORING_LEADS } from './geometry'
 import type { Pose } from './physics'
+import type { VesselKind } from './vessel'
 
 type Location = Pick<Pose, 'x' | 'z' | 'yaw'>
 
 /** The two rail posts nearest the dock face. Bow-in and stern-in get a
  * pair across the end instead of a line running the length of the deck. */
-function tiePoints(dock: DockBox, piles: DockPile[], pose: Location) {
+function tiePoints(dock: DockBox, piles: DockPile[], pose: Location, kind: VesselKind) {
   const c = Math.cos(pose.yaw)
   const s = Math.sin(pose.yaw)
   const dc = Math.cos(dock.rotationY)
   const ds = Math.sin(dock.rotationY)
-  const leads = MOORING_LEADS.map((lead) => {
+  const posts = kind === 'ferry' ? FERRY_MOORING_LEADS : MOORING_LEADS
+  const leads = posts.map((lead) => {
     const x = pose.x + lead.x * c + lead.z * s
     const z = pose.z - lead.x * s + lead.z * c
     const dx = x - dock.x
@@ -37,11 +40,12 @@ const UP = new THREE.Vector3(0, 1, 0)
 const ROLL = new THREE.Vector3(0, 0, 1)
 
 /** One draw for both ropes. The parent follows the hull's yaw and heave. */
-export function createMooringLines(map: MapData) {
+export function createMooringLines(map: MapData, kind: VesselKind = 'sail') {
   const docks = dockBoxes(map)
   const piles = dockPiles(docks)
+  const radius = kind === 'ferry' ? 0.065 : 0.035
   const mesh = new THREE.InstancedMesh(
-    new THREE.CylinderGeometry(0.035, 0.035, 1, 6),
+    new THREE.CylinderGeometry(radius, radius, 1, 6),
     new THREE.MeshLambertMaterial({ color: 0xffcf82 }),
     2 * SEGMENTS,
   )
@@ -60,7 +64,7 @@ export function createMooringLines(map: MapData) {
     if (dock !== tied) {
       tied = dock
       const posts = dock && piles.filter((p) => p.dock === dock)
-      points = dock && posts?.length ? tiePoints(dock, posts, pose) : []
+      points = dock && posts?.length ? tiePoints(dock, posts, pose, kind) : []
     }
     mesh.visible = points.length > 0
     if (!mesh.visible) return
@@ -96,8 +100,8 @@ export function createMooringLines(map: MapData) {
   return { docks, mesh, update, dispose }
 }
 
-export function useMooringLines(map: MapData) {
-  const lines = useMemo(() => createMooringLines(map), [map])
+export function useMooringLines(map: MapData, kind: VesselKind = 'sail') {
+  const lines = useMemo(() => createMooringLines(map, kind), [map, kind])
   useEffect(() => lines.dispose, [lines])
   return lines
 }

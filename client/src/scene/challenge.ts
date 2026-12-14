@@ -7,10 +7,10 @@ import { fingerBerths, linkspanBerths, type Berth } from './harborLayout'
 /**
  * A delivery run between the two harbours. Pickup is a random dock in the
  * harbour the boat is nearest: a finger for a sloop, a linkspan for a ferry.
- * Stopping beside the parcel, with the drive at stop and any sails furled,
- * puts it on deck. The run then points at the other harbour. Stopping there
- * the same way sets the parcel down and freezes the clock. A finger whose
- * deck is on the shore is left out, and so is any dock with no open side.
+ * Mooring beside the cargo puts it on deck. The run then points at the
+ * other harbour. Mooring at the destination sets the cargo down and
+ * freezes the clock. A finger whose deck is on the shore is left out,
+ * and so is any dock with no open side.
  * A linkspan may sit on the beach; it stays in the draw when the boat can
  * meet it from the water.
  */
@@ -186,7 +186,7 @@ export function packageAlong(berth: Berth) {
 }
 
 /** World point on the finger. `along` is toward the tip, `across` is to the finger's side. */
-export function dockPoint(berth: Berth, along: number, across = 0) {
+export function dockPoint(berth: Pick<Berth, 'x' | 'z' | 'rotationY'>, along: number, across = 0) {
   const c = Math.cos(berth.rotationY)
   const s = Math.sin(berth.rotationY)
   return {
@@ -214,10 +214,9 @@ export function alongsidePose(berth: Berth, side: 1 | -1 = 1) {
   return { x: p.x, z: p.z, yaw: berth.rotationY + Math.PI / 2 }
 }
 
-/** True when the hull is against the parcel, stopped, with the screws at stop and the sails furled. */
+/** Cargo can move only after the hull is tied up within reach of it. */
 export function besidePackage(berth: Berth, pose: BoatSample, kind: VesselKind = 'sail') {
-  // A sloop must finish the cutoff delay and take lines before cargo can move.
-  if (kind === 'sail' && !pose.moored) return false
+  if (!pose.moored) return false
   if (!stoppedForDocking(pose, pose.engines, pose.sails, kind)) return false
   const parcel = { along: packageAlong(berth), reach: ALONG_REACH }
   return Number.isFinite(dockGap(berth, pose, kind, parcel))
