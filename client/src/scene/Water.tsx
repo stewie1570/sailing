@@ -44,6 +44,7 @@ const fragmentShader = /* glsl */ `
   uniform vec2 uMapSize;      // world size of the map in metres
   uniform float uDepthOffset; // metres above water encoded as 0
   uniform float uDepthRange;  // metres spanned by 0..1
+  uniform vec3 uTint;
   uniform vec3 uDeepColor;
   uniform vec3 uShallowColor;
   uniform float uSunIntensity;
@@ -164,7 +165,7 @@ const fragmentShader = /* glsl */ `
     float absorb = 1.0 - exp(-max(depth, 0.0) / 8.0);
     vec3 body = mix(uShallowColor, uDeepColor, absorb);
     float ndl = max(dot(N, uSunDir), 0.0);
-    body *= 0.75 + 0.5 * ndl;
+    body *= 0.75 + 0.5 * ndl * uSunColor.r;
 
     // Shore shallows show the bottom. That same ramp used to reach solid by a
     // couple of metres, which hid the rudder and screws in open water.
@@ -184,8 +185,8 @@ const fragmentShader = /* glsl */ `
     // Tint what shows through. A deep-water body colour here would ink it back out.
     body = mix(body, mix(uShallowColor, body, 0.25) * 1.2, window);
 
-    vec3 col = mix(body, reflection, F * mix(1.0, 0.35, window));
-    col = mix(col, vec3(0.85, 0.88, 0.9), foam);
+    vec3 col = mix(body * uTint, reflection, F * mix(1.0, 0.35, window));
+    col = mix(col, vec3(0.85, 0.88, 0.9) * uTint, foam);
     float solidAlpha = max(shoreAlpha, F * 0.9);
     float openAlpha = min(shoreAlpha, 0.36);
     float alpha = mix(solidAlpha, openAlpha, window);
@@ -211,38 +212,33 @@ export function Water({ map }: { map: MapData }) {
   }, [map, preset.waterSegments])
 
   const material = useMemo(() => {
-    const mat = new THREE.ShaderMaterial({
+    return new THREE.ShaderMaterial({
       vertexShader,
       fragmentShader,
       fog: true,
       transparent: true,
       depthWrite: false,
-      uniforms: THREE.UniformsUtils.merge([
-        THREE.UniformsLib.fog,
-        skyUniforms(),
-        {
-          uTime: { value: 0 },
-          uDepthMap: { value: null },
-          uDetailMap: { value: null },
-          uMapOrigin: { value: new THREE.Vector2(-map.worldWidth / 2, -map.worldDepth / 2) },
-          uMapSize: { value: new THREE.Vector2(map.worldWidth, map.worldDepth) },
-          uDepthOffset: { value: map.waterDepth.offset },
-          uDepthRange: { value: map.waterDepth.range },
-          uDeepColor: { value: environment.waterDeep },
-          uShallowColor: { value: environment.waterShallow },
-          uSunIntensity: { value: environment.sunIntensity },
-          uPixelAngle: { value: 0.001 },
-          uNormalMap: { value: null },
-          uRippleStrength: { value: 0.28 },
-          uWindDir: { value: new THREE.Vector2(0, 1) },
-          uWindGain: { value: 1.2 },
-        },
-      ]),
+      uniforms: {
+        ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
+        ...skyUniforms(),
+        uTint: { value: environment.tint },
+        uTime: { value: 0 },
+        uDepthMap: { value: map.textures.waterDepth },
+        uDetailMap: { value: map.textures.detail },
+        uMapOrigin: { value: new THREE.Vector2(-map.worldWidth / 2, -map.worldDepth / 2) },
+        uMapSize: { value: new THREE.Vector2(map.worldWidth, map.worldDepth) },
+        uDepthOffset: { value: map.waterDepth.offset },
+        uDepthRange: { value: map.waterDepth.range },
+        uDeepColor: { value: environment.waterDeep },
+        uShallowColor: { value: environment.waterShallow },
+        uSunIntensity: { value: environment.sunIntensity },
+        uPixelAngle: { value: 0.001 },
+        uNormalMap: { value: map.textures.waterNormal },
+        uRippleStrength: { value: 0.28 },
+        uWindDir: { value: new THREE.Vector2(0, 1) },
+        uWindGain: { value: 1.2 },
+      },
     })
-    mat.uniforms.uDepthMap.value = map.textures.waterDepth
-    mat.uniforms.uDetailMap.value = map.textures.detail
-    mat.uniforms.uNormalMap.value = map.textures.waterNormal
-    return mat
   }, [map])
 
   useFrame((state) => {

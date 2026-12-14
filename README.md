@@ -92,6 +92,8 @@ World units are metres; origin at the map centre, +x east, +z south, water at y 
 
 The first screen is the menu. Pick a sailboat or a vehicle ferry before you leave it. The ferry is a double-ended hull with one bow pod and one stern pod; its bridge is a single panel, not the engine and sailing tabs. Each pod is one lever on a dome: where you place it is the direction and the amount of thrust. The pod takes a couple of seconds to turn onto that heading, and a mark on the dome shows where it is pointing while it catches up. A gamepad does the same thing, the left stick for the bow pod and the right stick for the stern. Active throttles make each stick the lever, and centred is stop. Turn that off and the sticks walk the levers and leave them where you let go. The same switch is on the sailboat's engine levers. Zooming the camera onto the ferry puts you in the captain's chair. The cabin is drawn only from the outside, so from that seat you see the deck and the lake, and the view can turn a full circle. Zooming out steps just outside the hull and then further away. The ferry docks run along the shore opposite each harbour inlet. The sailboat's challenge is still one package. The ferry's is three cars.
 
+The small clock beside the speed shows lake time. New outings start at **15:00**. Each real minute advances the clock by one hour, so a full day takes **24 minutes**. The sun rises in the east at 06:00 and sets in the west at 18:00. Guests join at the host's time of day.
+
 Both boats coast and drift with the breeze and swell. When a suitable dock is within reach, **dockable** appears in orange below the speed.
 
 - **Sloop** — Approach any wooden dock. Centre both throttles, furl the main, jib and spinnaker, and slow to 1.2 knots or less.

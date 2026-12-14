@@ -123,10 +123,22 @@ html:-webkit-full-screen {
   text-transform: uppercase;
 }
 .hud-speed-value {
+  position: relative;
+  white-space: nowrap;
   font-size: 28px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   line-height: 1.05;
+}
+.hud-time {
+  position: absolute;
+  left: calc(100% + 12px);
+  top: 50%;
+  transform: translateY(-50%);
+  padding-left: 12px;
+  border-left: 1px solid rgba(247, 251, 255, 0.6);
+  font-size: 16px;
+  font-weight: 500;
 }
 .hud-speed-unit {
   margin-left: 4px;
@@ -143,8 +155,18 @@ html:-webkit-full-screen {
   white-space: nowrap;
 }
 .hud-docking:empty { display: none; }
-@media (max-width: 900px) {
-  .hud-speed {
+@media (max-width: 950px) {
+  .hud-time {
+    position: static;
+    margin-left: 8px;
+    padding-left: 8px;
+    font-size: 14px;
+    vertical-align: middle;
+  }
+}
+/* Only the sloop on larger tablets has space between the chart and the helm. */
+@media (min-width: 741px) and (max-width: 900px) and (min-height: 501px) {
+  .app:has(.mode-engine, .mode-sailing) .hud-speed {
     top: auto;
     bottom: max(12px, env(safe-area-inset-bottom));
   }
@@ -2099,18 +2121,8 @@ html:-webkit-full-screen {
 @media (max-height: 500px) and (max-width: 950px) and (min-width: 501px) {
   .hud-speed {
     top: max(2px, env(safe-area-inset-top));
-    display: grid;
-    grid-template-columns: auto auto;
-    align-items: baseline;
-    justify-content: center;
-    column-gap: 8px;
-    white-space: nowrap;
   }
-  .hud-speed-label {
-    font-size: 11px;
-    letter-spacing: 0.14em;
-    line-height: 1;
-  }
+  .hud-speed-label { display: none; }
   .hud-speed-value {
     font-size: 22px;
     line-height: 1;

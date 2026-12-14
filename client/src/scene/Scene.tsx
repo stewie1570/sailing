@@ -1,6 +1,6 @@
 import { OrbitControls } from '@react-three/drei'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
-import { Suspense, use, useEffect, useMemo, useState } from 'react'
+import { Suspense, use, useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { loadMapData, type MapData } from '../map/mapData'
 import { useMySlot } from '../net/session'
@@ -15,7 +15,8 @@ import { stepWind } from './boat/wind'
 import { useVessel, vesselView } from './boat/vessel'
 import { helmLookLocal, helmMinDistance, PHONE_HELM } from './cameraDrive'
 import { Buoys } from './Buoys'
-import { environment } from './environment'
+import { gameMinutes } from './dayClock'
+import { environment, updateEnvironment } from './environment'
 import { Harbors } from './Harbors'
 import { MAX_FPS, perf, QUALITY_PRESETS, useQuality } from './quality'
 import { createFramePacer, notifyRenderFrame } from './framePacing'
@@ -86,11 +87,24 @@ function QualityApplier() {
 }
 
 function Lighting() {
-  const sunPos = useMemo(() => environment.sunDirection.clone().multiplyScalar(5000), [])
+  const sky = useRef<THREE.HemisphereLight>(null)
+  const sun = useRef<THREE.DirectionalLight>(null)
+
+  useFrame(({ scene, gl }) => {
+    updateEnvironment(gameMinutes())
+    const { hemiSky, hemiGround, sunColor, sunDirection, fogColor } = environment
+    sky.current!.color.copy(hemiSky)
+    sky.current!.groundColor.copy(hemiGround)
+    sun.current!.color.copy(sunColor)
+    sun.current!.position.copy(sunDirection).multiplyScalar(5000)
+    scene.fog?.color.copy(fogColor)
+    gl.setClearColor(fogColor)
+  })
+
   return (
     <>
-      <hemisphereLight color={environment.hemiSky} groundColor={environment.hemiGround} intensity={1.0} />
-      <directionalLight position={sunPos} color={environment.sunColor} intensity={environment.sunIntensity} />
+      <hemisphereLight ref={sky} intensity={1} />
+      <directionalLight ref={sun} intensity={environment.sunIntensity} />
     </>
   )
 }

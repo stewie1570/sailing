@@ -1,0 +1,56 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { formatTime, gameMinutes, startDay } from './dayClock'
+import { environment, skyUniforms, updateEnvironment } from './environment'
+
+describe('lake time', () => {
+  afterEach(() => { vi.restoreAllMocks() })
+
+  it('advances an hour per minute and repeats after 24 real minutes, regardless of frames', () => {
+    const now = vi.spyOn(performance, 'now').mockReturnValue(100)
+    startDay()
+    expect(formatTime(gameMinutes())).toBe('15:00')
+    now.mockReturnValue(60_100)
+    expect(formatTime(gameMinutes())).toBe('16:00')
+    now.mockReturnValue(24 * 60_000 + 100)
+    expect(formatTime(gameMinutes())).toBe('15:00')
+  })
+
+  it('preserves fractional minutes when joining a room and rolls through midnight', () => {
+    const now = vi.spyOn(performance, 'now').mockReturnValue(0)
+    startDay(1439.5)
+    expect(formatTime(gameMinutes())).toBe('23:59')
+    now.mockReturnValue(500)
+    expect(formatTime(gameMinutes())).toBe('00:00')
+    now.mockReturnValue(5500)
+    expect(formatTime(gameMinutes())).toBe('00:05')
+  })
+})
+
+describe('lake lighting', () => {
+  it('moves the sun from east to west through a shared set of shader values', () => {
+    const uniforms = skyUniforms()
+    updateEnvironment(6 * 60)
+    expect(uniforms.uSunDir.value.x).toBeCloseTo(1)
+    const dawn = uniforms.uSkyHorizon.value.clone()
+    updateEnvironment(12 * 60)
+    expect(uniforms.uSunDir.value.y).toBeGreaterThan(0)
+    expect(environment.tint.r).toBe(1)
+    updateEnvironment(18 * 60)
+    expect(uniforms.uSunDir.value.x).toBeCloseTo(-1)
+    expect(uniforms.uSkyHorizon.value.b).toBeLessThan(dawn.b)
+  })
+
+  it('keeps a dim, cool light on the deck at night and wraps smoothly at midnight', () => {
+    updateEnvironment(0)
+    const { sunColor, sunDirection, hemiSky } = environment
+    expect(sunColor.b).toBeGreaterThan(sunColor.r)
+    expect(sunDirection.y).toBeGreaterThan(0)
+    expect(hemiSky.b).toBeGreaterThan(0)
+    const midnight = sunDirection.clone()
+    updateEnvironment(1439.99)
+    expect(sunDirection.distanceTo(midnight)).toBeLessThan(0.001)
+    const moon = sunColor.clone()
+    updateEnvironment(12 * 60)
+    expect(sunColor.b).toBeGreaterThan(moon.b)
+  })
+})

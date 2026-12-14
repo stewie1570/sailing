@@ -5,6 +5,7 @@ import { resetPods } from '../scene/boat/pods'
 import { resetSail } from '../scene/boat/sail'
 import { getVessel, vesselKind } from '../scene/boat/vessel'
 import { followWind, getWind, releaseWind, resetWind } from '../scene/boat/wind'
+import { gameMinutes, startDay } from '../scene/dayClock'
 import { exitFullscreen } from '../ui/fullscreen'
 import { clearAis, receiveAis } from './aisMail'
 import {
@@ -399,6 +400,7 @@ async function broadcastRoster() {
   const wind = getWind()
   const message: RoomMessage = {
     code: state.code,
+    gameMinutes: gameMinutes(),
     seats: hostSeats.map((seat) => ({ ...seat })),
     wind: { blowYaw: round(wind.blowYaw, 4), speed: round(wind.speed, 3), shifting: wind.shifting },
   }
@@ -410,6 +412,7 @@ async function broadcastRoster() {
 }
 
 function acceptHost() {
+  if (state.phase !== 'sailing') startDay()
   hostSeats = [{ playerId: state.playerId, name: state.name, host: true, slot: 0 }]
   publishRoster()
   update({ phase: 'sailing', link: 'up', error: null, notice: null })
@@ -532,6 +535,12 @@ function onRoom(room: RoomMessage) {
   if (!mine) {
     if (state.phase === 'sailing') requestPresent()
     return
+  }
+  const minutes = room.gameMinutes
+  if (typeof minutes === 'number' && minutes >= 0 && minutes < 24 * 60) {
+    startDay(minutes)
+  } else if (state.phase !== 'sailing') {
+    startDay()
   }
   clearJoinTimeout()
   clearRoomClose()
@@ -715,6 +724,7 @@ export function sailAlone(rawName: string) {
   prepareBoat()
   releaseWind()
   resetWind()
+  startDay()
   clearShips()
   hostSeats = []
   update({
