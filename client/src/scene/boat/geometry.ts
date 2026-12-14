@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { environment } from '../environment'
 
 /**
  * A 14 m cruising sloop, sized to the marina: beam about half a finger-pontoon
@@ -786,10 +787,7 @@ export function buildMainsail(): THREE.Mesh {
     }
   }
   const mesh = toMesh(g, 'mainsail', false)
-  // A vertical sail in the shade only sees the dim sky fill, which turns
-  // white cloth charcoal. A little emissive keeps the Dacron light.
-  const material = mesh.material as THREE.MeshLambertMaterial
-  material.emissive = new THREE.Color(0.55, 0.52, 0.46)
+  mesh.material.emissive = environment.sailFill
   return mesh
 }
 
@@ -836,7 +834,7 @@ const JIB_NU = 5
 const JIB_NV = 7
 
 /** Headsail cloth in boat space. poseJib moves the clew and rolls the sail onto the luff. */
-function buildHeadsail(name: string, clothColor: RGB, band: RGB, emissive: RGB): THREE.Mesh {
+function buildHeadsail(name: string, clothColor: RGB, band: RGB, fill: THREE.Color): THREE.Mesh {
   const g: Geo = { pos: [], col: [], idx: [] }
   const cloth: ClothVert[] = []
   const skins = [1, -1]
@@ -864,15 +862,14 @@ function buildHeadsail(name: string, clothColor: RGB, band: RGB, emissive: RGB):
     }
   }
   const mesh = toMesh(g, name, false)
-  const material = mesh.material as THREE.MeshLambertMaterial
-  material.emissive = new THREE.Color(emissive[0], emissive[1], emissive[2])
+  mesh.material.emissive = fill
   mesh.userData.cloth = cloth
   return mesh
 }
 
 /** Jib cloth in boat space. poseJib moves the clew and rolls the sail onto the stay. */
 export function buildJib(): THREE.Mesh {
-  return buildHeadsail('jib', SAIL, SAIL_BAND, [0.55, 0.52, 0.46])
+  return buildHeadsail('jib', SAIL, SAIL_BAND, environment.sailFill)
 }
 
 /**
@@ -880,7 +877,7 @@ export function buildJib(): THREE.Mesh {
  * The emissive is red rather than cream, or the kite washes out to the same colour as the jib.
  */
 export function buildSpin(): THREE.Mesh {
-  return buildHeadsail('spinnaker', SPIN, SPIN_BAND, [0.2, 0.045, 0.035])
+  return buildHeadsail('spinnaker', SPIN, SPIN_BAND, environment.spinFill)
 }
 
 const jibTack = new THREE.Vector3()

@@ -1,4 +1,6 @@
+import type { MeshLambertMaterial } from 'three'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { buildJib, buildMainsail, buildSpin } from './boat/geometry'
 import { formatTime, gameMinutes, startDay } from './dayClock'
 import { environment, skyUniforms, updateEnvironment } from './environment'
 
@@ -27,6 +29,22 @@ describe('lake time', () => {
 })
 
 describe('lake lighting', () => {
+  it('fades the fill on already rigged sails and restores it the next day', () => {
+    updateEnvironment(12 * 60)
+    const sails = [buildMainsail(), buildJib(), buildSpin()]
+    const materials = sails.map(sail => sail.material as MeshLambertMaterial)
+    const noon = materials.map(material => material.emissive.clone())
+    updateEnvironment(17 * 60)
+    materials.forEach((material, i) => {
+      expect(material.emissive.r).toBeGreaterThan(0)
+      expect(material.emissive.r).toBeLessThan(noon[i].r)
+    })
+    updateEnvironment(0)
+    for (const material of materials) expect(material.emissive.toArray()).toEqual([0, 0, 0])
+    updateEnvironment(12 * 60)
+    expect(materials.map(material => material.emissive)).toEqual(noon)
+  })
+
   it('moves the sun from east to west through a shared set of shader values', () => {
     const uniforms = skyUniforms()
     updateEnvironment(6 * 60)

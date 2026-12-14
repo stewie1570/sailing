@@ -42,12 +42,16 @@ const paletteKeys = Object.keys(day) as (keyof typeof day)[]
 const sunlight = new THREE.Color(1, 0.93, 0.82)
 const lowSun = new THREE.Color(1, 0.38, 0.12)
 const moonlight = new THREE.Color(0.065, 0.12, 0.24)
+const whiteCloth = new THREE.Color(0.55, 0.52, 0.46)
+const redCloth = new THREE.Color(0.2, 0.045, 0.035)
 
 /** Mutate these objects in place so every shader sees the same light each frame. */
 export const environment = {
   sunDirection: new THREE.Vector3(),
   sunColor: sunlight.clone(),
   sunIntensity: 1.7,
+  sailFill: whiteCloth.clone(),
+  spinFill: redCloth.clone(),
   skyZenith: day.skyZenith.clone(),
   skyHorizon: day.skyHorizon.clone(),
   hemiSky: day.hemiSky.clone(),
@@ -72,6 +76,11 @@ export function updateEnvironment(minutes: number) {
   for (const key of paletteKeys) {
     environment[key].lerpColors(night[key], twilight[key], twilightAmount).lerp(day[key], daylight)
   }
+
+  // Daylight passing through the cloth brightens the shaded tack. After
+  // sunset, the same moon and sky that light the hull also light the sails.
+  environment.sailFill.copy(whiteCloth).multiply(environment.tint).multiplyScalar(daylight)
+  environment.spinFill.copy(redCloth).multiply(environment.tint).multiplyScalar(daylight)
 
   // Reuse the same light and reflection lobe for the opposite moon. Fade
   // completely through zero before switching direction below the horizon.
