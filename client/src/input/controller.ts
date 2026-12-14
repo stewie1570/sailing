@@ -1,4 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react'
+import { forEachConnectedPad } from './devices'
 import { nudgeCamera } from '../scene/cameraDrive'
 import { controlDrag, getHelm, updateHelm, type Helm, type HelmMode } from '../scene/boat/helm'
 import { ferryStickPatch, podDrag, updatePods, type StickMemory } from '../scene/boat/pods'
@@ -317,34 +318,17 @@ function axisValues(axes: ArrayLike<number> | null | undefined) {
   return values
 }
 
-/**
- * Indexed on purpose. Chrome's older GamepadList is not iterable and its button
- * list has no map, and a throw here used to be discarded, so the USB pad vanished.
- */
 function readPads(): PadSample[] {
-  let list: ArrayLike<Gamepad | null> | null = null
-  try {
-    list = navigator.getGamepads?.() ?? null
-  } catch {
-    return []
-  }
-  if (!list) return []
   const pads: PadSample[] = []
-  for (let i = 0; i < list.length; i++) {
-    const pad = list[i]
-    if (!pad || pad.connected === false) continue
-    try {
-      pads.push({
-        id: pad.id || `Controller ${pad.index + 1}`,
-        index: pad.index,
-        mapping: pad.mapping || '',
-        buttons: buttonValues(pad.buttons),
-        axes: axisValues(pad.axes),
-      })
-    } catch {
-      // One slot can fail as the device drops. The pad in the next slot still counts.
-    }
-  }
+  forEachConnectedPad((pad) => {
+    pads.push({
+      id: pad.id || `Controller ${pad.index + 1}`,
+      index: pad.index,
+      mapping: pad.mapping || '',
+      buttons: buttonValues(pad.buttons),
+      axes: axisValues(pad.axes),
+    })
+  })
   return pads
 }
 

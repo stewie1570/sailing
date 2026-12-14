@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { integrate, type Pose } from './physics'
 import { SPEED_GUARD, stepMotion, type Drive } from './dynamics'
 import {
   JIB_SHEET_MAX,
@@ -60,6 +61,27 @@ function settleBoom(awa: number, sheet = 1, frames = 50) {
   for (let i = 0; i < frames; i++) rigForce(pose, wind, sail, 0.05)
   return getBoom()
 }
+
+describe('hull impacts', () => {
+  function advance(pose: Pose, dt: number) {
+    pose.z += pose.speed * dt
+  }
+
+  it('reports a hit even if the next step in the frame is clear', () => {
+    const pose = { x: 0, z: 0, yaw: 0, speed: 4, sway: 0, yawRate: 0 }
+    const wall = (_x: number, z: number) => z >= 0.3
+    expect(integrate(pose, 0.05, wall, advance)).toBe(false)
+    expect(integrate(pose, 0.1, wall, advance)).toBe(true)
+    expect(pose.speed).toBeLessThan(0)
+    expect(integrate(pose, 0.1, wall, advance)).toBe(false)
+  })
+
+  it('reports contact even when the hull cannot find a clear pose', () => {
+    const pose = { x: 0, z: 0, yaw: 0, speed: 4, sway: 0, yawRate: 0 }
+    expect(integrate(pose, 0.05, () => true, advance)).toBe(true)
+    expect(pose.speed).toBe(0)
+  })
+})
 
 describe('apparent wind', () => {
   it('is the true wind when the hull is stopped', () => {

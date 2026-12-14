@@ -100,6 +100,7 @@ export interface HullEmbed {
  * that is already inside the ground or a dock — a hard hit that skipped the
  * skin — is pushed back out instead of being left there with no way on.
  *
+ * Returns true if any motion step hit a solid or another hull.
  * `probe` on `hit` marks a clearance sample. The hull's own step does not set it,
  * so a ram is only counted for a pose the boat actually tried to reach.
  */
@@ -109,7 +110,7 @@ export function integrate(
   hit: (x: number, z: number, yaw: number, probe?: boolean) => boolean,
   advance: (pose: Pose, dt: number) => void,
   embed?: (x: number, z: number, yaw: number) => HullEmbed,
-) {
+): boolean {
   let remaining = Math.min(Math.max(dt, 0), MOTION.maxFrame)
   let impacts = 0
   while (remaining > 1e-5) {
@@ -126,10 +127,11 @@ export function integrate(
     const endYaw = pose.yaw
     // A second hit in the same frame is a corner. Separate, but don't add another rebound on top.
     const soft = impacts > 0
-    if (!settle(pose, prevX, prevZ, prevYaw, endX, endZ, endYaw, impact, hit, embed, soft)) return
+    if (!settle(pose, prevX, prevZ, prevYaw, endX, endZ, endYaw, impact, hit, embed, soft)) return true
     impacts++
-    if (impacts >= 3) return
+    if (impacts >= 3) break
   }
+  return impacts > 0
 }
 
 function worldVelocity(yaw: number, speed: number, sway: number) {

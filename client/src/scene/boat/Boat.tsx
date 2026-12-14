@@ -1,6 +1,7 @@
 import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
+import { createCollisionRumble } from '../../input/devices'
 import type { MapData } from '../../map/mapData'
 import { applyCameraNudge, chaseAim, DECK_LOOK, helmLookLocal, PHONE_HELM, stepChaseCamera, type ChaseLook } from '../cameraDrive'
 import { clearChaseBody, publishChaseBody } from '../cameraClip'
@@ -131,6 +132,7 @@ export function Boat({ map, slot = 0 }: { map: MapData; slot?: number }) {
   const [berth] = useState(slot)
   const origin = useMemo(() => spawnPose(map, berth), [map, berth])
   const pose = useMemo<Pose>(() => ({ ...origin }), [origin])
+  const rumble = useMemo(() => createCollisionRumble(), [])
   const wreckRef = useRef(freshWreck())
   const fleetRef = useRef<{
     id: string
@@ -321,7 +323,7 @@ export function Boat({ map, slot = 0 }: { map: MapData; slot?: number }) {
       }
       let boatHit = false
       let ramSpeed = pose.speed
-      integrate(pose, delta, (x, z, yaw, probe) => {
+      let collided = integrate(pose, delta, (x, z, yaw, probe) => {
         const heave = swell(x, z, time)
         if (blocked(world, x, z, yaw, heave)) return true
         for (let i = 0; i < fleetCount; i++) {
@@ -384,12 +386,14 @@ export function Boat({ map, slot = 0 }: { map: MapData; slot?: number }) {
           performance.now() < wreck.safeUntil,
         )
         if (decision.sink) {
+          collided = true
           beginSink(wreck, map.heightAt(pose.x, pose.z))
           holdStill(pose)
         } else if (decision.claim) {
           noteClaim(wreck, decision.claim, performance.now())
         }
       }
+      if (collided) rumble(time)
     }
     if (wreck.phase !== 'sail') docking = null
     publishTelemetry(pose, docking)
