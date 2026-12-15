@@ -7,9 +7,21 @@ import { environment, skyUniforms, updateEnvironment } from './environment'
 describe('lake time', () => {
   afterEach(() => { vi.restoreAllMocks() })
 
+  it('picks a fresh starting minute across the whole day for each new outing', () => {
+    vi.spyOn(performance, 'now').mockReturnValue(500)
+    const random = vi.spyOn(Math, 'random').mockReturnValueOnce(0).mockReturnValueOnce(0.99999)
+    startDay()
+    expect(formatTime(gameMinutes())).toBe('00:00')
+    startDay()
+    expect(formatTime(gameMinutes())).toBe('23:59')
+    startDay(721.5)
+    expect(gameMinutes()).toBe(721.5)
+    expect(random).toHaveBeenCalledTimes(2)
+  })
+
   it('advances an hour per minute and repeats after 24 real minutes, regardless of frames', () => {
     const now = vi.spyOn(performance, 'now').mockReturnValue(100)
-    startDay()
+    startDay(15 * 60)
     expect(formatTime(gameMinutes())).toBe('15:00')
     now.mockReturnValue(60_100)
     expect(formatTime(gameMinutes())).toBe('16:00')

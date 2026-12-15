@@ -24,8 +24,7 @@ export function useRunningLights(hull: THREE.Object3D, mounts: Mounts) {
   return (next: Mode) => { mode.current = next }
 }
 
-// Each sidelight covers 112.5 degrees from dead ahead. The white stern
-// light covers the remaining 135 degrees. Boat-local +X is port, +Z forward.
+// The white stern light covers 135 degrees astern. Boat-local +X is port, +Z forward.
 const AFT_LIMIT = Math.cos(112.5 * Math.PI / 180)
 const port = new THREE.Color(1, 0.012, 0.006)
 const starboard = new THREE.Color(0.005, 1, 0.12)
@@ -101,17 +100,18 @@ export function createLampBatch(posts: DockPile[]) {
     for (const { hull, mounts, mode } of fleet) {
       if (mode.current === 'off') continue
       const matrix = hull.matrixWorld
+      // Keep both rail lights on as the camera orbits. The depth test hides
+      // a lamp only when the hull or another object blocks the view.
+      add(matrix, mounts.port, port)
+      add(matrix, mounts.port, starboard, true)
       eye.setFromMatrixPosition(camera.matrixWorld).sub(point.setFromMatrixPosition(matrix))
       // Measure the horizontal bearing in the hull's frame, including heel.
       const x = eye.dot(point.setFromMatrixColumn(matrix, 0))
       const z = eye.dot(point.setFromMatrixColumn(matrix, 2))
       if (z < AFT_LIMIT * Math.hypot(x, z)) {
         add(matrix, mounts.stern, white)
-      } else {
-        // Narrow overlap so an observer dead ahead sees both lights.
-        if (x >= -0.02 * z) add(matrix, mounts.port, port)
-        if (x <= 0.02 * z) add(matrix, mounts.port, starboard, true)
-        if (mode.current === 'power') add(matrix, mounts.mast, white)
+      } else if (mode.current === 'power') {
+        add(matrix, mounts.mast, white)
       }
     }
     geometry.setDrawRange(0, count)
