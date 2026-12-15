@@ -1,11 +1,12 @@
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
+import { useRunningLights } from '../navigationLights'
 import type { MapData } from '../../map/mapData'
 import { createFerryDockingTimer } from './docking'
 import { useMooringLines } from './mooringLines'
 import { remoteShip, shipIsFresh, useRemoteShipIds, useShipKind } from '../../net/session'
-import { POD_Y, POD_Z, buildFerry, buildPod, buildPodScrew, buildWheelhouse } from './ferryGeometry'
+import { FERRY_LIGHTS, POD_Y, POD_Z, buildFerry, buildPod, buildPodScrew, buildWheelhouse } from './ferryGeometry'
 import { swell } from './physics'
 import { sinkPitch } from './ram'
 import { RemoteBoat, makeNameSprite, retitle } from './RemoteBoat'
@@ -26,6 +27,7 @@ export function RemoteFerry({ playerId, map }: { playerId: string; map: MapData 
   const lines = useMooringLines(map, 'ferry')
   const stepDocking = useMemo(() => createFerryDockingTimer(), [])
   const hull = useMemo(() => buildFerry(), [])
+  const showLights = useRunningLights(hull, FERRY_LIGHTS)
   const house = useMemo(() => buildWheelhouse(), [])
   const bowPod = useMemo(() => buildPod(), [])
   const sternPod = useMemo(() => buildPod(), [])
@@ -50,6 +52,7 @@ export function RemoteFerry({ playerId, map }: { playerId: string; map: MapData 
   }, [hull, house, bowPod, sternPod, bowScrew, sternScrew, nameTag])
 
   useFrame((state, delta) => {
+    showLights('off')
     const ship = remoteShip(playerId)
     const g = group.current
     if (!ship || !g) return
@@ -88,6 +91,7 @@ export function RemoteFerry({ playerId, map }: { playerId: string; map: MapData 
       sternThrust: ship.sternThrust ?? 0,
     })
     const dock = docking?.state === 'moored' && !ship.speed && !ship.sway ? docking.dock : null
+    showLights(dock || sink ? 'off' : 'power')
     lines.update(dock, pose, g.position.y, 0)
     const bowAz = ship.bowAz || 0
     const sternAz = ship.sternAz || 0

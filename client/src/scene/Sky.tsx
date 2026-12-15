@@ -1,7 +1,7 @@
 import { useFrame } from '@react-three/fiber'
 import { useMemo } from 'react'
 import * as THREE from 'three'
-import { skyGlsl, skyUniforms } from './environment'
+import { environment, skyGlsl, skyUniforms } from './environment'
 
 const vertexShader = /* glsl */ `
   varying vec3 vDir;
@@ -21,12 +21,25 @@ const vertexShader = /* glsl */ `
 const fragmentShader = /* glsl */ `
   uniform sampler2D uCloudMap;
   uniform float uTime;
+  uniform vec3 uTint;
   varying vec3 vDir;
   ${skyGlsl}
 
   void main() {
     vec3 dir = normalize(vDir);
     vec3 col = skyColor(dir, true);
+
+    // Sparse stars on a seamless projection of the upper hemisphere.
+    // Draw them before the clouds, fading into the haze at the horizon.
+    if (uTint.r < 0.3 && dir.y > 0.03) {
+      vec2 grid = 170.0 * dir.xz / (1.0 + dir.y);
+      vec3 hash = fract(floor(grid).xyx * vec3(0.1031, 0.1030, 0.0973));
+      hash += dot(hash, hash.yzx + 33.33);
+      vec3 seed = fract((hash.xxy + hash.yzz) * hash.zyx);
+      vec2 offset = fract(grid) - (0.2 + 0.6 * seed.xy);
+      float star = smoothstep(0.97, 1.0, seed.z) * (1.0 - smoothstep(0.01, 0.16, length(offset)));
+      col += star * smoothstep(0.03, 0.25, dir.y) * (0.3 - uTint.r) * 3.0;
+    }
 
     // Cheap cloud layer: project the view ray onto a plane 1500 m up and sample tiling noise twice.
     if (dir.y > 0.01) {
@@ -37,9 +50,9 @@ const fragmentShader = /* glsl */ `
       float horizonFade = smoothstep(0.01, 0.12, dir.y);
       cloud *= horizonFade;
       // lit from the sun side, grey underneath
-      float lit = 0.6 + 0.4 * max(dot(dir, uSunDir), 0.0);
+      float lit = 0.6 + 0.4 * uSunColor.r * max(dot(dir, uSunDir), 0.0);
       vec3 cloudCol = mix(vec3(0.55, 0.6, 0.68), vec3(1.05, 1.0, 0.95), lit);
-      col = mix(col, cloudCol, cloud * 0.9);
+      col = mix(col, cloudCol * uTint, cloud * 0.9);
     }
 
     gl_FragColor = vec4(col, 1.0);
@@ -57,7 +70,12 @@ export function Sky({ cloudMap }: { cloudMap: THREE.Texture }) {
       depthWrite: false,
       depthTest: true,
       depthFunc: THREE.LessEqualDepth,
-      uniforms: { ...skyUniforms(), uCloudMap: { value: cloudMap }, uTime: { value: 0 } },
+      uniforms: {
+        ...skyUniforms(),
+        uCloudMap: { value: cloudMap },
+        uTime: { value: 0 },
+        uTint: { value: environment.tint },
+      },
     })
     return mat
   }, [cloudMap])

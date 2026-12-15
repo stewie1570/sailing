@@ -9,6 +9,7 @@ import { AisNote } from './AisNote'
 import { NavMap } from './NavMap'
 import { WheelSlider } from './WheelSlider'
 import { perf } from '../scene/quality'
+import { formatTime, gameMinutes } from '../scene/dayClock'
 import { subscribeRenderFrame } from '../scene/framePacing'
 import { canFullscreen, enterFullscreen, exitFullscreen, fullscreenElement } from './fullscreen'
 
@@ -103,10 +104,12 @@ function SimMenu() {
 
 function BoatSpeed() {
   const valueRef = useRef<HTMLSpanElement>(null)
+  const timeRef = useRef<HTMLTimeElement>(null)
   const dockingRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     let shown = ''
+    let shownMinute = -1
     const update = () => {
       const node = valueRef.current
       if (!node) return
@@ -115,6 +118,11 @@ function BoatSpeed() {
       if (text !== shown) {
         shown = text
         node.textContent = text
+      }
+      const minute = Math.floor(gameMinutes())
+      if (timeRef.current && minute !== shownMinute) {
+        shownMinute = minute
+        timeRef.current.textContent = formatTime(minute)
       }
       const hint = dockingRef.current
       const docking = formatDocking(telemetry.docking)
@@ -130,6 +138,7 @@ function BoatSpeed() {
       <div className="hud-speed-value">
         <span ref={valueRef}>0.0</span>
         <span className="hud-speed-unit">kn</span>
+        <time className="hud-time" ref={timeRef} title="Lake time" />
       </div>
       <div className="hud-docking" ref={dockingRef} />
     </div>

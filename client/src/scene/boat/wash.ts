@@ -18,6 +18,7 @@
  */
 
 import * as THREE from 'three'
+import { environment } from '../environment'
 import { RUDDER_LOCK } from './dynamics'
 import { MS_TO_KN } from './wind'
 
@@ -111,6 +112,7 @@ const fragmentShader = /* glsl */ `
   uniform float uStrength;
   varying float vAlong;
   varying float vSide;
+  uniform vec3 uTint;
   #include <fog_pars_fragment>
 
   void main() {
@@ -126,7 +128,7 @@ const fragmentShader = /* glsl */ `
     float tip = 1.0 - smoothstep(0.4, 1.0, vAlong);
     float alpha = uStrength * (0.4 + 0.6 * streak) * edge * (0.5 + 0.5 * core) * head * tip;
     vec3 col = mix(vec3(0.58, 0.78, 0.84), vec3(0.97, 0.98, 0.99), streak);
-    gl_FragColor = vec4(col, alpha);
+    gl_FragColor = vec4(col * uTint, alpha);
     #include <fog_fragment>
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -206,18 +208,17 @@ export function createEngineWash(side: 1 | -1): EngineWash {
     depthWrite: false,
     side: THREE.DoubleSide,
     fog: true,
-    uniforms: THREE.UniformsUtils.merge([
-      THREE.UniformsLib.fog,
-      {
-        uScroll: { value: 0 },
-        uPhase: { value: side > 0 ? 0.4 : 2.15 },
-        uStrength: { value: 0 },
-        uKick: { value: 0 },
-        uHinge: { value: hingeAlong },
-        uHingeX: { value: side * HINGE.x },
-        uHingeZ: { value: HINGE.z },
-      },
-    ]),
+    uniforms: {
+      ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
+      uTint: { value: environment.tint },
+      uScroll: { value: 0 },
+      uPhase: { value: side > 0 ? 0.4 : 2.15 },
+      uStrength: { value: 0 },
+      uKick: { value: 0 },
+      uHinge: { value: hingeAlong },
+      uHingeX: { value: side * HINGE.x },
+      uHingeZ: { value: HINGE.z },
+    },
   })
 
   const mesh = new THREE.Mesh(geometry, material)
@@ -364,6 +365,7 @@ const wakeFragmentShader = /* glsl */ `
   uniform float uStrength;
   varying float vAlong;
   varying float vSide;
+  uniform vec3 uTint;
   #include <fog_pars_fragment>
 
   void main() {
@@ -385,7 +387,7 @@ const wakeFragmentShader = /* glsl */ `
     float foam = limb + stern * 0.5;
     float alpha = uStrength * min(foam, 1.0) * head * tip * 0.72;
     vec3 col = mix(vec3(0.58, 0.78, 0.84), vec3(0.97, 0.98, 0.99), max(streak, stern));
-    gl_FragColor = vec4(col, alpha);
+    gl_FragColor = vec4(col * uTint, alpha);
     #include <fog_fragment>
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -436,21 +438,20 @@ export function createHullWake(): HullWake {
     depthWrite: false,
     side: THREE.DoubleSide,
     fog: true,
-    uniforms: THREE.UniformsUtils.merge([
-      THREE.UniformsLib.fog,
-      {
-        uScroll: { value: 0 },
-        uPhase: { value: 1.15 },
-        uStrength: { value: 0 },
-        uBend: { value: 0 },
-        uReach: { value: 0 },
-        uTail: { value: WAKE_TAIL },
-        uHalf: { value: WAKE_HALF },
-        uSpread: { value: WAKE_SPREAD },
-        uStern: { value: WAKE_STERN },
-        uLift: { value: WAKE_Y },
-      },
-    ]),
+    uniforms: {
+      ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
+      uTint: { value: environment.tint },
+      uScroll: { value: 0 },
+      uPhase: { value: 1.15 },
+      uStrength: { value: 0 },
+      uBend: { value: 0 },
+      uReach: { value: 0 },
+      uTail: { value: WAKE_TAIL },
+      uHalf: { value: WAKE_HALF },
+      uSpread: { value: WAKE_SPREAD },
+      uStern: { value: WAKE_STERN },
+      uLift: { value: WAKE_Y },
+    },
   })
 
   const mesh = new THREE.Mesh(geometry, material)

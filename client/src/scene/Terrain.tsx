@@ -83,28 +83,22 @@ export function Terrain({ map }: { map: MapData }) {
   )
 
   const material = useMemo(() => {
-    const mat = new THREE.ShaderMaterial({
+    return new THREE.ShaderMaterial({
       vertexShader,
       fragmentShader,
       fog: true,
-      uniforms: THREE.UniformsUtils.merge([
-        THREE.UniformsLib.fog,
-        {
-          uColorMap: { value: null },
-          uDetailMap: { value: null },
-          uSunDir: { value: environment.sunDirection },
-          uSunColor: { value: environment.sunColor },
-          uSunIntensity: { value: environment.sunIntensity },
-          uHemiSky: { value: environment.hemiSky },
-          uHemiGround: { value: environment.hemiGround },
-          uFineDetail: { value: 1 },
-        },
-      ]),
+      uniforms: {
+        ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
+        uColorMap: { value: map.textures.color },
+        uDetailMap: { value: map.textures.detail },
+        uSunDir: { value: environment.sunDirection },
+        uSunColor: { value: environment.sunColor },
+        uSunIntensity: { value: environment.sunIntensity },
+        uHemiSky: { value: environment.hemiSky },
+        uHemiGround: { value: environment.hemiGround },
+        uFineDetail: { value: 1 },
+      },
     })
-    // UniformsUtils.merge clones values; assign textures afterwards so they are shared, not cloned.
-    mat.uniforms.uColorMap.value = map.textures.color
-    mat.uniforms.uDetailMap.value = map.textures.detail
-    return mat
   }, [map])
 
   useEffect(() => {

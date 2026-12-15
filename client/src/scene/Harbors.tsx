@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import * as THREE from 'three'
 import type { MapData } from '../map/mapData'
-import { BEACON_COLUMN, BEACON_LAMP, BEACONS, ROOF_CONE_RADIUS, ROOF_PAD, chartToWorld, dockBoxes, dockPiles, roofHeight, townBuildings, type DeckSeam, type TownBuilding } from './harborLayout'
+import { BEACON_COLUMN, BEACON_LAMP, BEACONS, ROOF_CONE_RADIUS, ROOF_PAD, chartToWorld, type DockBox, type DockPile, roofHeight, townBuildings, type DeckSeam, type TownBuilding } from './harborLayout'
 import { makePlankTexture, plankVertexShader } from './planks'
 
 const ROCK = new THREE.Color(0.62, 0.55, 0.45)
@@ -108,7 +108,7 @@ function pushBox(list: Placement[], building: TownBuilding, lx: number, y: numbe
  * Walkways and fingers are planked. Moles stay rock. Piles are one more
  * instanced cylinder, with no texture sample of their own.
  */
-export function Harbors({ map }: { map: MapData }) {
+export function Harbors({ map, docks, posts }: { map: MapData; docks: DockBox[]; posts: DockPile[] }) {
   const meshes = useMemo(() => {
     const boxes: Placement[][] = [[], []]
     const wood: Placement[][] = [[], []]
@@ -127,7 +127,6 @@ export function Harbors({ map }: { map: MapData }) {
     pileGeo.translate(0, 0.5, 0)
     const planks = makePlankTexture()
 
-    const docks = dockBoxes(map)
     for (const box of docks) {
       if (box.kind === 'mole') {
         boxes[box.seam].push({
@@ -145,7 +144,7 @@ export function Harbors({ map }: { map: MapData }) {
         color: woodTone(box.kind === 'finger' ? FINGER_WOOD : DECK_WOOD, box.x, box.z, 0.06),
       })
     }
-    for (const pile of dockPiles(docks)) {
+    for (const pile of posts) {
       piles.push({
         position: new THREE.Vector3(pile.x, pile.y, pile.z),
         rotationY: pile.rotationY,
@@ -234,7 +233,7 @@ export function Harbors({ map }: { map: MapData }) {
       instanced(roofGeo, roofs),
       instanced(beaconGeo, beacons),
     ].filter((m): m is THREE.InstancedMesh => m !== null)
-  }, [map])
+  }, [map, docks, posts])
 
   return <>{meshes.map((m, i) => <primitive key={i} object={m} />)}</>
 }
