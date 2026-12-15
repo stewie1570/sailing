@@ -318,6 +318,15 @@ export const FERRY_MOORING_LEADS = [RAIL_POSTS[0], RAIL_POSTS[RAIL_POSTS.length 
   return [1, -1].map((side) => new THREE.Vector3(side * p.x, p.y + 0.85, z))
 })
 
+// The stern lamp sits on the aft rail post, clear of the loading ramp.
+const fore = railPost(13)
+const aft = railPost(-15)
+export const FERRY_LIGHTS = {
+  port: new THREE.Vector3(fore.x, fore.y + 1.15, fore.z),
+  stern: new THREE.Vector3(aft.x, aft.y + 1.15, aft.z),
+  mast: new THREE.Vector3(2.5, HOUSE.y1 + 2.8, 1.6),
+}
+
 function addRails(g: Geo) {
   for (const side of [1, -1]) {
     const pts: { x: number; y: number; z: number }[] = []

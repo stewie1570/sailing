@@ -1,6 +1,7 @@
 import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
+import { useRunningLights } from '../navigationLights'
 import type { MapData } from '../../map/mapData'
 import { createFerryDockingTimer } from './docking'
 import { useMooringLines } from './mooringLines'
@@ -11,7 +12,7 @@ import { clearChaseBody, publishChaseBody } from '../cameraClip'
 import { QUALITY_PRESETS, useQuality } from '../quality'
 import { blocked, colliderWorld, hullClearance, hullOverlap, hullPenetration } from './collision'
 import { stepFerry } from './ferryDynamics'
-import { POD_Y, POD_Z, BRIDGE_EYE, FERRY_CARGO, buildFerry, buildPod, buildPodScrew, buildWheelhouse, ferryShape } from './ferryGeometry'
+import { FERRY_LIGHTS, POD_Y, POD_Z, BRIDGE_EYE, FERRY_CARGO, buildFerry, buildPod, buildPodScrew, buildWheelhouse, ferryShape } from './ferryGeometry'
 import { bridgeExitLocal, bridgeLookDir, overFerryDeck, shipToWorld, worldToShip } from './ferryBridge'
 import { useChallenge } from '../challenge'
 import { Cars } from '../ChallengeView'
@@ -69,6 +70,7 @@ export function Ferry({ map, slot = 0 }: { map: MapData; slot?: number }) {
   const lines = useMooringLines(map, 'ferry')
   const stepDocking = useMemo(() => createFerryDockingTimer(), [])
   const hull = useMemo(() => buildFerry(), [])
+  const showLights = useRunningLights(hull, FERRY_LIGHTS)
   const house = useMemo(() => buildWheelhouse(), [])
   const bowPod = useMemo(() => buildPod(), [])
   const sternPod = useMemo(() => buildPod(), [])
@@ -380,6 +382,7 @@ export function Ferry({ map, slot = 0 }: { map: MapData; slot?: number }) {
     if (sternSpinRef.current) sternSpinRef.current.rotation.z += command.sternThrust * 14 * spin
 
     const y = swell(pose.x, pose.z, time) - wreck.depth
+    showLights(docking?.state === 'moored' || wreck.phase !== 'sail' ? 'off' : 'power')
     lines.update(docking?.state === 'moored' ? docking.dock : null, pose, y, 0)
     const g = group.current
     if (g) {

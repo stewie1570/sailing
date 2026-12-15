@@ -583,6 +583,7 @@ const PILE_CLEAR = 1.15
 
 export interface DockPile {
   dock: DockBox
+  lamp: boolean
   x: number
   z: number
   /** Bottom of the post, sunk a little into the deck. */
@@ -656,6 +657,11 @@ export function dockPiles(boxes: readonly DockBox[]): DockPile[] {
         const above = PILE_ABOVE + jitter * 0.28
         piles.push({
           dock: box,
+          // One warm post cap at each finger tip. Stagger the lights along
+          // the main walkways, using the back row on the ferry quays.
+          lamp: box.kind === 'finger'
+            ? i === gaps && lz === rows[0]
+            : i % 2 === 0 && (rampSide !== 0 || lz === rows[0]),
           x,
           z,
           y: deckTop - PILE_SINK,

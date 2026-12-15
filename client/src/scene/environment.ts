@@ -50,6 +50,7 @@ export const environment = {
   sunDirection: new THREE.Vector3(),
   sunColor: sunlight.clone(),
   sunIntensity: 1.7,
+  lampIntensity: 0,
   sailFill: whiteCloth.clone(),
   spinFill: redCloth.clone(),
   skyZenith: day.skyZenith.clone(),
@@ -69,6 +70,8 @@ export function updateEnvironment(minutes: number) {
   const height = Math.sin(angle) * Math.SQRT1_2
   const { sunDirection, sunColor } = environment
   sunDirection.set(Math.cos(angle), height, height)
+
+  environment.lampIntensity = 1 - THREE.MathUtils.smoothstep(height, -0.12, 0.03)
 
   const twilight = sunDirection.x > 0 ? dawn : dusk
   const twilightAmount = THREE.MathUtils.smoothstep(height, -0.27, 0)

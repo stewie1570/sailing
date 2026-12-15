@@ -1,6 +1,7 @@
 import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
+import { useRunningLights } from '../navigationLights'
 import type { MapData } from '../../map/mapData'
 import { applyCameraNudge, chaseAim, DECK_LOOK, helmLookLocal, PHONE_HELM, stepChaseCamera, type ChaseLook } from '../cameraDrive'
 import { clearChaseBody, publishChaseBody } from '../cameraClip'
@@ -8,6 +9,7 @@ import { QUALITY_PRESETS, useQuality } from '../quality'
 import { inHarbor } from '../harborLayout'
 import { blocked, colliderWorld, hullClearance, hullOverlap, hullPenetration } from './collision'
 import {
+  SLOOP_LIGHTS,
   buildBoom,
   buildFenders,
   buildJib,
@@ -64,7 +66,7 @@ import {
   stepWreck,
   type RamContact,
 } from './ram'
-import { publishTelemetry, publishWheel, publishWheelWorld } from './telemetry'
+import { enginesRunning, publishTelemetry, publishWheel, publishWheelWorld } from './telemetry'
 import { createEngineWash, createHullWake, disposeEngineWash, disposeHullWake, poseEngineWash, poseHullWake } from './wash'
 
 type OrbitLike = { target: THREE.Vector3; update: () => void }
@@ -99,6 +101,7 @@ function disposeMesh(mesh: THREE.Mesh) {
 export function Boat({ map, slot = 0 }: { map: MapData; slot?: number }) {
   const cargoOnDeck = useChallenge().cargo === 'deck'
   const hull = useMemo(() => buildSailboat(), [])
+  const showLights = useRunningLights(hull, SLOOP_LIGHTS)
   const lines = useMooringLines(map)
   const stepDocking = useMemo(() => createDockingTimer(), [])
   const fenders = useMemo(() => buildFenders(), [])
@@ -464,6 +467,7 @@ export function Boat({ map, slot = 0 }: { map: MapData; slot?: number }) {
       getSpinHoist() * (1 - trim.spin.luff),
     )
     heel.current = stepHeel(heel.current, target, frame)
+    showLights(docking?.state === 'moored' || wreck.phase !== 'sail' ? 'off' : enginesRunning(drive.port, drive.starboard) ? 'power' : 'sail')
     lines.update(docking?.state === 'moored' ? docking.dock : null, pose, y, heel.current)
     if (g) {
       g.position.set(pose.x, y, pose.z)

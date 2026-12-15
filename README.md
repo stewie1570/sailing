@@ -94,6 +94,8 @@ The first screen is the menu. Pick a sailboat or a vehicle ferry before you leav
 
 The small clock beside the speed shows lake time. New outings start at **15:00**. Each real minute advances the clock by one hour, so a full day takes **24 minutes**. The sun rises in the east at 06:00 and sets in the west at 18:00. Guests join at the host's time of day.
 
+At dusk, warm lamps mark the dock walkways and the ends of the fingers. Underway, boats show red to port (left), green to starboard (right) and white astern. A boat coming straight toward you shows both colours. The ferry and a sloop using its engines also show a forward-facing white mast light. Running lights switch off when moored.
+
 The breeze starts at 18 knots and varies between 6 and 25 knots. Both boats coast and drift with the breeze and swell. When a suitable dock is within reach, **dockable** appears in orange below the speed.
 
 - **Sloop** — Approach any wooden dock. Centre both throttles, furl the main, jib and spinnaker, and slow to 1.2 knots or less.

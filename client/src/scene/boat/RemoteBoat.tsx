@@ -1,6 +1,7 @@
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
+import { useRunningLights } from '../navigationLights'
 import type { MapData } from '../../map/mapData'
 import { remoteShip, shipIsFresh } from '../../net/session'
 import { inHarbor } from '../harborLayout'
@@ -8,6 +9,7 @@ import { createDockingTimer } from './docking'
 import { useMooringLines } from './mooringLines'
 import { RUDDER_LOCK, WHEEL_LOCK } from './dynamics'
 import {
+  SLOOP_LIGHTS,
   buildBoom,
   buildFenders,
   buildJib,
@@ -30,6 +32,7 @@ import { heelTarget, stepHeel } from './heel'
 import { swell } from './physics'
 import { sinkPitch } from './ram'
 import { apparentWind, spinHalfFromCenter } from './sail'
+import { enginesRunning } from './telemetry'
 import { getWind } from './wind'
 import { createEngineWash, createHullWake, disposeEngineWash, disposeHullWake, poseEngineWash, poseHullWake } from './wash'
 
@@ -41,6 +44,7 @@ import { createEngineWash, createHullWake, disposeEngineWash, disposeHullWake, p
  */
 export function RemoteBoat({ playerId, map }: { playerId: string; map: MapData }) {
   const hull = useMemo(() => buildSailboat(), [])
+  const showLights = useRunningLights(hull, SLOOP_LIGHTS)
   const lines = useMooringLines(map)
   const stepDocking = useMemo(() => createDockingTimer(), [])
   const fenders = useMemo(() => buildFenders(), [])
@@ -95,6 +99,7 @@ export function RemoteBoat({ playerId, map }: { playerId: string; map: MapData }
   }, [hull, fenders, wheel, boomMesh, sailMesh, jibMesh, spinMesh, vaneMesh, rudderMesh, portProp, stbdProp, portStrut, stbdStrut, portWash, stbdWash, hullWake, nameTag])
 
   useFrame((state, delta) => {
+    showLights('off')
     const ship = remoteShip(playerId)
     const g = group.current
     if (!ship || !g) return
@@ -152,6 +157,7 @@ export function RemoteBoat({ playerId, map }: { playerId: string; map: MapData }
     // and the interpolated hull for the leads, without simulating a second boat.
     const docking = stepDocking(time, sink ? [] : lines.docks, { ...ship, yawRate: 0 }, ship, ship)
     const dock = docking?.state === 'moored' && !ship.speed && !ship.sway ? docking.dock : null
+    showLights(dock || sink ? 'off' : enginesRunning(ship.port, ship.starboard) ? 'power' : 'sail')
     lines.update(dock, pose, g.position.y, heel.current)
 
     const spin = Math.min(step, 0.1)

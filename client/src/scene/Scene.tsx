@@ -17,6 +17,8 @@ import { helmLookLocal, helmMinDistance, PHONE_HELM } from './cameraDrive'
 import { Buoys } from './Buoys'
 import { gameMinutes } from './dayClock'
 import { environment, updateEnvironment } from './environment'
+import { dockBoxes, dockPiles } from './harborLayout'
+import { NightLights } from './NightLights'
 import { Harbors } from './Harbors'
 import { MAX_FPS, perf, QUALITY_PRESETS, useQuality } from './quality'
 import { createFramePacer, notifyRenderFrame } from './framePacing'
@@ -130,6 +132,8 @@ function usePhoneHelm() {
 
 function World({ mapPromise }: { mapPromise: Promise<MapData> }) {
   const map = use(mapPromise)
+  const docks = useMemo(() => dockBoxes(map), [map])
+  const posts = useMemo(() => dockPiles(docks), [docks])
   const slot = useMySlot()
   const vessel = useVessel()
   const view = vesselView(vessel)
@@ -183,12 +187,14 @@ function World({ mapPromise }: { mapPromise: Promise<MapData> }) {
       <Water map={map} />
       <Trees map={map} />
       <Buoys map={map} />
-      <Harbors map={map} />
       <WindClock />
-      {vessel === 'ferry' ? <Ferry map={map} slot={slot} /> : <Boat map={map} slot={slot} />}
+      <NightLights posts={posts}>
+        <Harbors map={map} docks={docks} posts={posts} />
+        {vessel === 'ferry' ? <Ferry map={map} slot={slot} /> : <Boat map={map} slot={slot} />}
+        <RemoteFleet map={map} />
+      </NightLights>
       <ChallengeMarkers />
       <ChallengeDirector />
-      <RemoteFleet map={map} />
       <OrbitControls
         makeDefault
         target={target}

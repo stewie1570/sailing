@@ -565,6 +565,15 @@ export const MOORING_LEADS = [0.06, 0.88].flatMap((u) => {
   return [p, new THREE.Vector3(-p.x, p.y, p.z)]
 })
 
+// Forward stanchions, pushpit and forward face of the mast.
+const forwardPost = hullPoint(0.88, 1)
+const pushpit = hullPoint(0.03, 1)
+export const SLOOP_LIGHTS = {
+  port: new THREE.Vector3(forwardPost.x, forwardPost.y + RAIL_H + 0.06, forwardPost.z),
+  stern: new THREE.Vector3(0, pushpit.y + 0.7, pushpit.z - 0.05),
+  mast: new THREE.Vector3(0, 7, MAST_Z + MAST_R + 0.04),
+}
+
 function addRails(g: Geo) {
   const stations = [0.06, 0.16, 0.28, 0.4, 0.52, 0.64, 0.76, 0.88]
   for (const s of [1, -1]) {
