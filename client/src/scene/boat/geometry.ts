@@ -251,6 +251,13 @@ function hullColor(y: number): RGB {
   return TOPSIDE
 }
 
+/** Snap the hull skin and deck to the same centreline at the stem. */
+function loftPoint(u: number, v: number) {
+  const p = hullPoint(u, v)
+  if (p.x < 0.015) p.x = 0
+  return p
+}
+
 function addHull(g: Geo) {
   const us = loftUs()
   const V = 14
@@ -259,11 +266,10 @@ function addHull(g: Geo) {
     const row: number[] = []
     const u = us[i]
     for (let j = 0; j <= V; j++) {
-      const p = hullPoint(u, j / V)
+      const p = loftPoint(u, j / V)
       // The transom face is one panel; keep the boot stripe from painting the whole stern grey.
       const c = u < 0.03 && p.y > -0.02 ? TOPSIDE : hullColor(p.y)
-      if (p.x < 0.015) row.push(vert(g, 0, p.y, p.z, c))
-      else row.push(vert(g, p.x, p.y, p.z, c))
+      row.push(vert(g, p.x, p.y, p.z, c))
     }
     grid.push(row)
   }
@@ -272,8 +278,8 @@ function addHull(g: Geo) {
     const row: number[] = []
     const u = us[i]
     for (let j = 0; j <= V; j++) {
-      const p = hullPoint(u, j / V)
-      if (p.x < 0.015) row.push(grid[i][j])
+      const p = loftPoint(u, j / V)
+      if (p.x === 0) row.push(grid[i][j])
       else row.push(vert(g, -p.x, p.y, p.z, hullColor(p.y)))
     }
     port.push(row)
@@ -292,30 +298,32 @@ function addHull(g: Geo) {
 }
 
 function addDeck(g: Geo) {
-  const us = loftUs()
-  for (let i = 0; i < us.length - 1; i++) {
-    const u0 = us[i]
-    const u1 = us[i + 1]
-    const a = hullPoint(u0, 1)
-    const b = hullPoint(u1, 1)
-    const crown = 0.045 * Math.sin(Math.PI * ((u0 + u1) / 2))
-    const plank = ((i % 2) === 0 ? TEAK : TEAK_DARK)
-    const c0 = vert(g, 0, a.y + crown, a.z, plank)
-    const c1 = vert(g, 0, b.y + crown, b.z, plank)
-    const s0 = vert(g, a.x * 0.96, a.y + 0.01, a.z, plank)
-    const s1 = vert(g, b.x * 0.96, b.y + 0.01, b.z, plank)
-    const p0 = vert(g, -a.x * 0.96, a.y + 0.01, a.z, plank)
-    const p1 = vert(g, -b.x * 0.96, b.y + 0.01, b.z, plank)
-    quad(g, c0, c1, s1, s0)
-    quad(g, p0, p1, c1, c0)
-  }
-  // Toe rail, a low lip just outside the sheer.
-  for (let i = 0; i < us.length - 1; i++) {
-    const u0 = us[i]
-    const u1 = us[i + 1]
+  // Planks have separate colours, but share the same sheer and crown at each station.
+  const stations = loftUs().map((u) => {
+    const edge = loftPoint(u, 1)
+    return { edge, centerY: edge.y + 0.045 * Math.sin(Math.PI * u) }
+  })
+  for (let i = 0; i < stations.length - 1; i++) {
+    const a = stations[i].edge
+    const b = stations[i + 1].edge
+    const plank = i % 2 === 0 ? TEAK : TEAK_DARK
+    const c0 = vert(g, 0, stations[i].centerY, a.z, plank)
+    const c1 = vert(g, 0, stations[i + 1].centerY, b.z, plank)
+    const s0 = vert(g, a.x, a.y, a.z, plank)
+    const p0 = vert(g, -a.x, a.y, a.z, plank)
+    if (b.x === 0) {
+      // Both halves end at a single point on the bow.
+      tri(g, c0, c1, s0)
+      tri(g, p0, c1, c0)
+    } else {
+      const s1 = vert(g, b.x, b.y, b.z, plank)
+      const p1 = vert(g, -b.x, b.y, b.z, plank)
+      quad(g, c0, c1, s1, s0)
+      quad(g, p0, p1, c1, c0)
+    }
+
+    // Toe rail, a low lip just outside the sheer.
     for (const side of [1, -1]) {
-      const a = hullPoint(u0, 1)
-      const b = hullPoint(u1, 1)
       const o = 0.035
       const h = 0.07
       const a0 = vert(g, side * a.x, a.y, a.z, WOOD)
