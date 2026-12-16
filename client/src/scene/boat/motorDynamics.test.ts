@@ -52,6 +52,27 @@ describe('single outboard', () => {
     expect(run(2, 0, 0, 90).speed).toBeLessThan(0.1)
   })
 
+  it('carries a turn into neutral with the wheel centred, then settles', () => {
+    for (const hz of [20, 60]) {
+      for (const steering of [-1, 1]) {
+        const boat = { ...still }
+        const motor = { ...createOutboard(), steering }
+        // Start the coast at about two knots, with the leg already turned.
+        for (let i = 0; i < 4 * hz; i++) stepMotor(boat, motor, 0.5, steering, 1 / hz)
+        const { yaw, yawRate } = boat
+        for (let i = 0; i < 3 * hz; i++) stepMotor(boat, motor, 0, 0, 1 / hz)
+        expect(motor.rpm).toBe(0)
+        expect(motor.steering).toBe(0)
+        expect(boat.yawRate / yawRate).toBeGreaterThan(0.2)
+        expect(boat.yawRate / yawRate).toBeLessThan(0.35)
+        expect(-steering * (boat.yaw - yaw)).toBeGreaterThan(15 * Math.PI / 180)
+        for (let i = 0; i < 17 * hz; i++) stepMotor(boat, motor, 0, 0, 1 / hz)
+        expect(Math.abs(boat.yawRate)).toBeLessThan(0.001)
+        expect(Math.abs(boat.yaw - yaw)).toBeLessThan(30 * Math.PI / 180)
+      }
+    }
+  })
+
   it('drifts and turns in a beam wind, and still feels wind and swell with way on', () => {
     function drift(speed: number, windSpeed: number, blowYaw: number, waves = false) {
       const motor = createOutboard()

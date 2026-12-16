@@ -10,7 +10,7 @@ const MASS = 2020
 const HULL = {
   mass: MASS,
   // Include the water accelerated sideways by the bow and stern in a turn.
-  inertia: 1.6 * MASS * (MOTOR_LOA ** 2 + MOTOR_BEAM ** 2) / 12,
+  inertia: 2 * MASS * (MOTOR_LOA ** 2 + MOTOR_BEAM ** 2) / 12,
   endArea: 2.1,
   sideArea: 7.5,
   windArm: 0.38,
@@ -100,7 +100,7 @@ export function stepMotor(
   // backing into the water keeps its higher resistance.
   const drag = 55 + speed * (2.4 + 80 / (1 + (Math.max(0, u) / 5) ** 4))
   const lateral = 700 + 1250 * speed + 2250 * Math.abs(v)
-  const damping = 3200 + 4600 * speed + 21500 * Math.abs(r)
+  const damping = 3000 + 4600 * speed + 18000 * Math.abs(r)
   // Implicit damping keeps the stiff lateral resistance stable at speed.
   const surge = (u + dt * (force.surge / HULL.mass + v * r)) / (1 + dt * drag / HULL.mass)
   const sway = (v + dt * (force.sway / HULL.mass - u * r)) / (1 + dt * lateral / HULL.mass)
