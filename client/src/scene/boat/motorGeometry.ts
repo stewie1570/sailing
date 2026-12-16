@@ -42,7 +42,8 @@ function addHull(g: Geo) {
     const sections = stations.map(([z, w, keel, rail]) => {
       const floor = z >= 1.5 ? MOTOR_CARGO.y : FLOOR
       const chine = keel + (rail - keel) * 0.28
-      const inner = w - Math.min(0.15, w * 0.5)
+      // Let the inside edges meet at the stem, closing the recess above the deck.
+      const inner = Math.max(0, w - 0.15)
       return [
         [0, keel], [w * 0.84, chine], [w * 0.9, chine + 0.035],
         [w * 0.94, rail - 0.18], [w, rail - 0.08], [w, rail - 0.045],
@@ -55,8 +56,11 @@ function addHull(g: Geo) {
       colors.forEach((color, j) => {
         const point = (p: THREE.Vector3) => vert(g, p.x, p.y, p.z, color)
         const face = [a[j], a[j + 1], b[j + 1], b[j]]
+        // The last half-deck narrows to a triangle at the centreline.
+        if (face[2].equals(face[3])) face.pop()
         if (side < 0) face.reverse()
-        quad(g, point(face[0]), point(face[1]), point(face[2]), point(face[3]))
+        if (face.length === 3) g.idx.push(point(face[0]), point(face[1]), point(face[2]))
+        else quad(g, point(face[0]), point(face[1]), point(face[2]), point(face[3]))
       })
     }
     for (const section of [sections[0], sections[sections.length - 1]]) {

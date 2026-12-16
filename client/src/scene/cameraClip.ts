@@ -1,8 +1,8 @@
 import type { CameraBox, CameraDisc, ColliderWorld } from './boat/collision'
 import { CARGO_DECK, type BoatShape, type HullSlice, type Spar } from './boat/geometry'
 import { FERRY_CARGO } from './boat/ferryGeometry'
-import { MOTOR_CARGO } from './boat/motorGeometry'
-import type { VesselKind } from './boat/vessel'
+import { MOTOR_CARGO, MOTOR_WHEEL } from './boat/motorGeometry'
+import { vesselView, type VesselKind } from './boat/vessel'
 import { carHalfLength, carHalfWidth, carLayout } from './carGeometry'
 
 /**
@@ -68,8 +68,8 @@ export interface ChaseQuery {
   target: Vec
   hull?: ChaseHull | null
   /**
-   * The ferry chair is reached by zooming onto the deck. While the aim is
-   * already over that deck the hull must not push the lens back outside.
+   * The ferry chair and motorboat helm are open spaces inside the
+   * collision shape. Keep the world and cargo checks there.
    */
   allowInsideHull?: boolean
   boxes?: readonly CameraBox[]
@@ -112,6 +112,25 @@ export function chaseBody(): ChaseBody | null {
 
 export function clearChaseBody() {
   storedOn = false
+}
+
+/**
+ * The motorboat's collision box fills the open space above the helm seat.
+ * Ease the picture up to eye level as the orbit comes in from astern.
+ * Leave the orbit itself alone so zooming back out retraces the same path.
+ */
+export function motorHelmView(local: Vec, wheelHeight: number) {
+  const view = vesselView('motor')
+  const distance = Math.hypot(local.x, local.y - view.look, local.z)
+  const start = 2.5
+  if (distance >= start || local.z > -0.9 || local.y > 2.1) return null
+  // Ease back to the normal orbit as the view swings off the stern.
+  const zoom = Math.min(1, (start - distance) / (start - view.minDistance), (-local.z - 0.9) / 0.35)
+  const heave = wheelHeight - MOTOR_WHEEL.y
+  // Follow the wheel through the chop, keeping the horizon level and the
+  // lens between the seat back and the T-top.
+  const eye = Math.max(1.7, Math.min(2.12, local.y + 0.42 * zoom))
+  return { x: MOTOR_WHEEL.x * zoom, eye: eye + heave * zoom, look: view.look + (0.51 + heave) * zoom }
 }
 
 /** Near plane for a lens this far from the nearest solid. */

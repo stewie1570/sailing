@@ -22,6 +22,17 @@ it('covers the deck up to the hull on both sides', () => {
   if (!Array.isArray(boat.material)) boat.material.dispose()
 })
 
+it('closes the motorboat bow above the foredeck as seen from the helm', () => {
+  const boat = buildMotorboat()
+  const ray = new Raycaster(new Vector3(), new Vector3(0, 0, 1))
+  for (const x of [-0.01, 0, 0.01]) {
+    ray.ray.origin.set(x, 0.79, 3.5)
+    expect(ray.intersectObject(boat).length).toBeGreaterThan(0)
+  }
+  boat.geometry.dispose()
+  boat.material.dispose()
+})
+
 it('leaves the windshield open between its trim rails and side posts', () => {
   const boat = buildMotorboat()
   const ray = new Raycaster(new Vector3(), new Vector3(0, 0, 1), 0, 0.3)

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createOutboard, MOTOR_Z, outboardForces, stepMotor } from './motorDynamics'
 import type { Pose } from './physics'
+import { MOTOR_LOA } from './vessel'
 
 const still: Pose = { x: 0, z: 0, yaw: 0, speed: 0, sway: 0, yawRate: 0 }
 
@@ -91,6 +92,24 @@ describe('single outboard', () => {
     expect(run(0, 0.25, -1).yaw).toBeCloseTo(-ahead.yaw)
     expect(run(0, -0.25, 1).yaw).toBeGreaterThan(0)
     expect(run(0, 1, 0).yaw).toBe(0)
+  })
+
+  it('pulls the stern alongside with little bow swing through a reverse burst and coast', () => {
+    for (const hz of [20, 60]) {
+      for (const steering of [-1, 1]) {
+        const boat = { ...still }
+        const motor = { ...createOutboard(), steering }
+        // Dock parallel to the hull. Measure both ends across the dock face.
+        const across = (z: number) => steering * (boat.x + z * Math.sin(boat.yaw))
+        for (let i = 0; i < 3 * hz; i++) stepMotor(boat, motor, -0.5, steering, 1 / hz)
+        expect(across(-MOTOR_LOA / 2)).toBeLessThan(-0.55)
+        expect(across(MOTOR_LOA / 2)).toBeGreaterThan(0)
+        expect(across(MOTOR_LOA / 2)).toBeLessThan(0.15)
+        for (let i = 0; i < 3 * hz; i++) stepMotor(boat, motor, 0, steering, 1 / hz)
+        expect(across(-MOTOR_LOA / 2)).toBeLessThan(-1.2)
+        expect(across(MOTOR_LOA / 2)).toBeLessThan(0.3)
+      }
+    }
   })
 
   it('retains steering on a fast coast and loses it continuously with speed', () => {

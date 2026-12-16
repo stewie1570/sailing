@@ -5,6 +5,7 @@ import { chaseOffset, rotateYaw } from './boat/physics'
 import {
   DECK_LOOK,
   HELM_LOOK_CLEARANCE,
+  applyNudge,
   chaseAim,
   facingForward,
   helmLookLocal,
@@ -25,6 +26,14 @@ describe('steering slider view', () => {
       }
     }
   })
+})
+
+it('lets a controller zoom as close as the motorboat orbit controls', () => {
+  const view = vesselView('motor')
+  const camera = { position: new THREE.Vector3(0, 2, -2.5) }
+  const target = new THREE.Vector3(0, view.look, 0)
+  applyNudge(camera, target, { distance: 0.45, height: 0, yaw: 0 }, view.minDistance)
+  expect(camera.position.distanceTo(target)).toBeCloseTo(view.minDistance)
 })
 
 describe('helmLookLocal', () => {

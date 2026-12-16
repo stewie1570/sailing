@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { MOTOR_WHEEL, motorShape } from './boat/motorGeometry'
+import { vesselView } from './boat/vessel'
 import type { CameraBox } from './boat/collision'
 import { boatShape, CARGO_DECK } from './boat/geometry'
 import {
@@ -8,6 +10,7 @@ import {
   cameraNear,
   cargoBoxes,
   hullSkinGap,
+  motorHelmView,
   resolveChaseCamera,
   type ChaseHull,
 } from './cameraClip'
@@ -23,6 +26,37 @@ function findInside() {
   }
   return null
 }
+
+describe('motorboat helm zoom', () => {
+  const view = vesselView('motor')
+  const slope = (view.height - view.look) / view.back
+  const back = view.minDistance / Math.hypot(1, slope)
+  const close = { x: 0, y: view.look + back * slope, z: -back }
+
+  it('reaches eye height over the seat and rises with the wheel', () => {
+    const helm = motorHelmView(close, MOTOR_WHEEL.y)!
+    const camera = { x: helm.x, y: helm.eye, z: close.z }
+    const result = resolveChaseCamera({
+      camera, target: { x: helm.x, y: helm.look, z: 0 },
+      hull: { ...hull, shape: motorShape() }, allowInsideHull: true,
+    })
+    expect(result.z).toBeGreaterThan(-1.4)
+    expect(result.z).toBeLessThan(-1)
+    expect(result.x).toBeCloseTo(MOTOR_WHEEL.x)
+    expect(result.y).toBeGreaterThan(1.95)
+    expect(result.y).toBeLessThan(2.2)
+    const lifted = motorHelmView(close, MOTOR_WHEEL.y + 0.1)!
+    expect(lifted.eye - helm.eye).toBeCloseTo(0.1)
+    expect(lifted.look - helm.look).toBeCloseTo(0.1)
+  })
+
+  it('keeps the ordinary guard for distant, side, bow and overhead views', () => {
+    for (const point of [
+      { ...close, z: -3 }, { ...close, x: back, z: 0 },
+      { ...close, z: back }, { ...close, y: 2.4 },
+    ]) expect(motorHelmView(point, MOTOR_WHEEL.y)).toBeNull()
+  })
+})
 
 describe('cameraNear', () => {
   it('stays at the far-view plane until the lens is close', () => {

@@ -22,7 +22,7 @@ import { publishWheel, publishWheelWorld } from './telemetry'
 import { useLocalHull } from './useLocalHull'
 import { useRemotePose } from './useRemotePose'
 import { createEngineWash, createHullWake, disposeEngineWash, disposeHullWake, poseEngineWash, poseHullWake } from './wash'
-import { MOTOR_LOA } from './vessel'
+import { MOTOR_LOA, vesselView } from './vessel'
 import { getWind } from './wind'
 
 const PROP_Z = -0.34
@@ -159,7 +159,7 @@ export function Motorboat({ map, slot = 0 }: { map: MapData; slot?: number }) {
       const yaw = chaseYaw(prev.yaw, pose.yaw, delta)
       const aim = stepChaseCamera(camera.position, prev, pose, y, yaw, DECK_LOOK, DECK_LOOK)
       controls.target.set(aim.x, aim.y, aim.z)
-      applyCameraNudge(camera, controls.target)
+      applyCameraNudge(camera, controls.target, vesselView('motor').minDistance)
       camera.lookAt(controls.target)
       Object.assign(prev, { x: pose.x, y, z: pose.z, yaw })
     }

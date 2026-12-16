@@ -87,6 +87,15 @@ export function stepMotor(
   force.sway += drift.sway
   force.yaw += drift.yaw
 
+  // At docking speed the forefoot resists swinging sideways as the
+  // outboard pulls the stern across. Oppose local crossflow there so
+  // this force damps rotation and carries the hull sideways together.
+  const bow = HULL.waterlineLength / 2
+  const reverse = Math.max(0, -motor.rpm) / (1 + speed ** 2)
+  const reaction = -3500 * reverse * (v + bow * r)
+  force.sway += reaction
+  force.yaw += bow * reaction
+
   // Displacement drag eases onto the plane ahead. A square transom
   // backing into the water keeps its higher resistance.
   const drag = 55 + speed * (2.4 + 80 / (1 + (Math.max(0, u) / 5) ** 4))
