@@ -28,6 +28,11 @@ export const WIND_SPEED_MIN = 6 / MS_TO_KN
 /** Metres per second. 25 knots. */
 export const WIND_SPEED_MAX = 25 / MS_TO_KN
 
+// Time constants in simulation seconds. After three time constants the
+// short waves have covered 95% of the change. They linger after a lull.
+const WAVE_BUILD_S = 15
+const WAVE_DECAY_S = 30
+
 const POINTS = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'] as const
 
 export interface Wind {
@@ -37,6 +42,8 @@ export interface Wind {
   speed: number
   /** True while the breeze is easing onto its next direction. */
   shifting: boolean
+  /** Short-wave amplitude relative to a steady 18-knot breeze. */
+  waveScale: number
 }
 
 export interface WindDisplay {
@@ -50,6 +57,7 @@ export interface WindDisplay {
 interface Clock {
   blowYaw: number
   speed: number
+  waveScale: number
   fromYaw: number
   fromSpeed: number
   toYaw: number
@@ -61,6 +69,17 @@ interface Clock {
 
 const START_SPEED = 18 / MS_TO_KN
 
+export function steadyWaveScale(speed: number) {
+  return (Math.max(0, speed) / START_SPEED) ** 1.25
+}
+
+// Advance once per lake tick, regardless of how many hulls are visible.
+function stepWaves(dt: number) {
+  const change = steadyWaveScale(clock.speed) - clock.waveScale
+  const tau = change > 0 ? WAVE_BUILD_S : WAVE_DECAY_S
+  clock.waveScale += change * (1 - Math.exp(-dt / tau))
+}
+
 let random = Math.random
 let clock: Clock = fresh(random() * Math.PI * 2, START_SPEED)
 let display: WindDisplay = quantize(clock)
@@ -70,6 +89,7 @@ function fresh(blowYaw: number, speed: number): Clock {
   return {
     blowYaw,
     speed,
+    waveScale: steadyWaveScale(speed),
     fromYaw: blowYaw,
     fromSpeed: speed,
     toYaw: blowYaw,
@@ -141,7 +161,7 @@ function nextBreeze(fromYaw: number, fromSpeed: number) {
 }
 
 export function getWind(): Wind {
-  return { blowYaw: clock.blowYaw, speed: clock.speed, shifting: clock.phase === 'shift' }
+  return { blowYaw: clock.blowYaw, speed: clock.speed, shifting: clock.phase === 'shift', waveScale: clock.waveScale }
 }
 
 export function getWindDisplay(): WindDisplay {
@@ -170,15 +190,19 @@ export function resetWind(blowYaw = random() * Math.PI * 2, speed = START_SPEED)
  * and between samples the needle eases toward the last one instead of jumping.
  * `snap` is for the sample that arrives before the hull is ticking.
  */
-let followed: { yaw: number; speed: number; shifting: boolean } | null = null
+let followed: { yaw: number; speed: number; shifting: boolean; waveScale?: number } | null = null
 
-export function followWind(blowYaw: number, speed: number, shifting: boolean, snap: boolean) {
+export function followWind(blowYaw: number, speed: number, shifting: boolean, snap: boolean, waveScale?: number | null) {
   // A host running an older build can still send stronger wind.
   speed = Math.min(speed, WIND_SPEED_MAX)
-  followed = { yaw: blowYaw, speed, shifting }
+  const waves = waveScale != null && Number.isFinite(waveScale)
+    ? Math.max(0, Math.min(waveScale, steadyWaveScale(WIND_SPEED_MAX)))
+    : undefined
+  followed = { yaw: blowYaw, speed, shifting, waveScale: waves }
   if (!snap) return
   clock.blowYaw = blowYaw
   clock.speed = speed
+  clock.waveScale = waves ?? steadyWaveScale(speed)
   clock.toYaw = blowYaw
   clock.toSpeed = speed
   clock.fromYaw = blowYaw
@@ -208,6 +232,10 @@ export function stepWind(dt: number) {
     const k = 1 - Math.exp(-step / 0.45)
     clock.blowYaw += wrapPi(followed.yaw - clock.blowYaw) * k
     clock.speed += (followed.speed - clock.speed) * k
+    // The host already applied buildup and decay. Only older rooms need
+    // to derive wave strength locally from the received wind.
+    if (followed.waveScale == null) stepWaves(step)
+    else clock.waveScale += (followed.waveScale - clock.waveScale) * k
     clock.toYaw = clock.blowYaw
     clock.toSpeed = clock.speed
     clock.fromYaw = clock.blowYaw
@@ -243,6 +271,7 @@ export function stepWind(dt: number) {
       clock.steadyFor = holdSeconds()
     }
   }
+  stepWaves(step)
   publish()
 }
 

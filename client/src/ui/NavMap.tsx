@@ -107,7 +107,8 @@ export function NavMap() {
   const tipDriveRef = useRef<HTMLElement>(null)
   const [span, setSpan] = useState<ChartSpan>('lake')
   const [wide, setWide] = useState(false)
-  const [open, setOpen] = useState(true)
+  // On phones, leave the small motorboat visible until the sailor picks a scale.
+  const [open, setOpen] = useState(() => getVessel() !== 'motor')
   const phone = usePhoneHelm()
   const chartOn = !phone || open
   const grown = wide && !phone

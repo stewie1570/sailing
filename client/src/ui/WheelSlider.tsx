@@ -89,10 +89,12 @@ function trackMid(el: HTMLElement) {
  * the rudder lies parallel with the hull. Dragging left is port helm.
  */
 export function WheelSlider() {
-  const ferry = useVessel() === 'ferry'
+  const vessel = useVessel()
+  const ferry = vessel === 'ferry'
   const helm = useHelm()
   const rootRef = useRef<HTMLDivElement>(null)
   const notch = useRef(false)
+  const pointer = useRef<number | null>(null)
   const [dragging, setDragging] = useState(false)
   useCancelSliderTouch(rootRef)
 
@@ -127,6 +129,22 @@ export function WheelSlider() {
     const update = (now: number, force = false) => {
       const el = rootRef.current
       if (!el) return
+      // Check each frame, including on phones where layout runs less often.
+      if (!wheelScreen.facingForward) {
+        if (!el.hidden) el.hidden = true
+        if (pointer.current !== null) {
+          if (el.hasPointerCapture(pointer.current)) el.releasePointerCapture(pointer.current)
+          pointer.current = null
+          notch.current = false
+          setDragging(false)
+          setControlDrag('rudder', false)
+        }
+        return
+      }
+      if (el.hidden) {
+        el.hidden = false
+        force = true
+      }
       const vw = window.innerWidth
       const vh = window.innerHeight
       if (isPhone) {
@@ -231,7 +249,9 @@ export function WheelSlider() {
   const onDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     e.preventDefault()
     e.stopPropagation()
+    if (pointer.current !== null) return
     e.currentTarget.setPointerCapture(e.pointerId)
+    pointer.current = e.pointerId
     setDragging(true)
     setControlDrag('rudder', true)
     apply(rudderFromX(e.currentTarget, e.clientX), false)
@@ -242,7 +262,8 @@ export function WheelSlider() {
     apply(rudderFromX(e.currentTarget, e.clientX), false)
   }
   const onUp = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (!dragging && !e.currentTarget.hasPointerCapture(e.pointerId)) return
+    if (pointer.current !== e.pointerId) return
+    pointer.current = null
     apply(rudderFromX(e.currentTarget, e.clientX), true)
     setDragging(false)
     setControlDrag('rudder', false)
@@ -256,7 +277,7 @@ export function WheelSlider() {
       ref={rootRef}
       className={`wheel-slider${dragging ? ' dragging' : ''}`}
       role="slider"
-      aria-label="Rudder"
+      aria-label={vessel === 'motor' ? 'Outboard steering' : 'Rudder'}
       aria-valuemin={-1}
       aria-valuemax={1}
       aria-valuenow={Number(helm.rudder.toFixed(2))}

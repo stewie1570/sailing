@@ -6,7 +6,7 @@ import type { MapData } from '../../map/mapData'
 import { remoteShip, shipIsFresh } from '../../net/session'
 import { inHarbor } from '../harborLayout'
 import { createDockingTimer } from './docking'
-import { useMooringLines } from './mooringLines'
+import { useHullMotion } from './useHullMotion'
 import { RUDDER_LOCK, WHEEL_LOCK } from './dynamics'
 import {
   SLOOP_LIGHTS,
@@ -28,9 +28,8 @@ import {
   rigFrame,
   spinFrame,
 } from './geometry'
-import { heelTarget, stepHeel } from './heel'
-import { swell } from './physics'
-import { sinkPitch } from './ram'
+import { sailResponse, stepHeel } from './heel'
+import { useRemotePose } from './useRemotePose'
 import { apparentWind, spinHalfFromCenter } from './sail'
 import { enginesRunning } from './telemetry'
 import { getWind } from './wind'
@@ -45,7 +44,7 @@ import { createEngineWash, createHullWake, disposeEngineWash, disposeHullWake, p
 export function RemoteBoat({ playerId, map }: { playerId: string; map: MapData }) {
   const hull = useMemo(() => buildSailboat(), [])
   const showLights = useRunningLights(hull, SLOOP_LIGHTS)
-  const lines = useMooringLines(map)
+  const { group, attitude, lines, rideWaves, setVisible } = useHullMotion(map, 'sail')
   const stepDocking = useMemo(() => createDockingTimer(), [])
   const fenders = useMemo(() => buildFenders(), [])
   const [fendersHung, setFendersHung] = useState(false)
@@ -68,8 +67,6 @@ export function RemoteBoat({ playerId, map }: { playerId: string; map: MapData }
   const hullWake = useMemo(() => createHullWake(), [])
   const hardware = useMemo(() => helmHardware(), [])
   const nameTag = useMemo(() => makeNameSprite('Sailor'), [])
-  const group = useRef<THREE.Group>(null)
-  const attitude = useRef<THREE.Group>(null)
   const heel = useRef(0)
   const wheelRef = useRef<THREE.Group>(null)
   const boomRef = useRef<THREE.Group>(null)
@@ -82,7 +79,7 @@ export function RemoteBoat({ playerId, map }: { playerId: string; map: MapData }
   const stbdSpinRef = useRef<THREE.Group>(null)
   const camberSide = useRef(1)
   const titled = useRef('Sailor')
-  const view = useRef({ x: 0, z: 0, yaw: 0, sink: 0, ready: false })
+  const interpolate = useRemotePose(8)
 
   useEffect(() => {
     return () => {
@@ -101,64 +98,40 @@ export function RemoteBoat({ playerId, map }: { playerId: string; map: MapData }
   useFrame((state, delta) => {
     showLights('off')
     const ship = remoteShip(playerId)
-    const g = group.current
-    if (!ship || !g) return
-    const fresh = shipIsFresh(playerId)
-    g.visible = fresh
+    const fresh = !!ship && shipIsFresh(playerId)
+    setVisible(fresh)
     if (!fresh) return
-
     if (ship.name !== titled.current) {
       titled.current = ship.name
       retitle(nameTag, ship.name)
     }
 
     const step = Math.min(Math.max(delta, 0), 0.1)
-    const pose = view.current
+    const pose = interpolate(ship, step)
     const sink = ship.sink || 0
-    // A respawn jumps back to the berth. Lerping that would drag the hull across the lake.
-    const jump = Math.hypot(ship.x - pose.x, ship.z - pose.z)
-    if (!pose.ready || jump > 8) {
-      pose.x = ship.x
-      pose.z = ship.z
-      pose.yaw = ship.yaw
-      pose.sink = sink
-      pose.ready = true
-    } else {
-      const k = 1 - Math.exp(-step / 0.09)
-      pose.x += (ship.x - pose.x) * k
-      pose.z += (ship.z - pose.z) * k
-      const turn = Math.atan2(Math.sin(ship.yaw - pose.yaw), Math.cos(ship.yaw - pose.yaw))
-      pose.yaw += turn * k
-      pose.sink += (sink - pose.sink) * k
-    }
-
     const time = state.clock.elapsedTime
-    g.position.set(pose.x, swell(pose.x, pose.z, time) - pose.sink, pose.z)
     const hung = inHarbor(map, pose.x, pose.z)
     if (hung !== fendersHung) setFendersHung(hung)
-    g.rotation.x = sinkPitch(pose.sink)
-    g.rotation.y = pose.yaw
     const aw = apparentWind(
       { yaw: pose.yaw, speed: ship.speed || 0, sway: ship.sway || 0 },
       getWind(),
     )
     const afloat = pose.sink > 0 ? Math.max(0, 1 - pose.sink / 3) : 1
-    const target = afloat * heelTarget(
+    const response = sailResponse(
       aw.awa,
       aw.aws,
       (ship.hoist || 0) * (1 - (ship.luff || 0)),
       (ship.jibHoist || 0) * (1 - (ship.jibLuff || 0)),
       (ship.spinHoist || 0) * (1 - (ship.spinLuff || 0)),
     )
-    heel.current = stepHeel(heel.current, target, step)
-    if (attitude.current) attitude.current.rotation.z = heel.current
+    heel.current = stepHeel(heel.current, afloat * response.heel, step)
 
     // A made-fast owner publishes zero way. Use the packet for detection
     // and the interpolated hull for the leads, without simulating a second boat.
     const docking = stepDocking(time, sink ? [] : lines.docks, { ...ship, yawRate: 0 }, ship, ship)
     const dock = docking?.state === 'moored' && !ship.speed && !ship.sway ? docking.dock : null
     showLights(dock || sink ? 'off' : enginesRunning(ship.port, ship.starboard) ? 'power' : 'sail')
-    lines.update(dock, pose, g.position.y, heel.current)
+    rideWaves(pose, time, pose.sink, dock, heel.current, response.rollDamping)
 
     const spin = Math.min(step, 0.1)
     if (wheelRef.current) wheelRef.current.rotation.z = ship.rudder * WHEEL_LOCK
@@ -199,10 +172,10 @@ export function RemoteBoat({ playerId, map }: { playerId: string; map: MapData }
 
   return (
     <group ref={group}>
+      <primitive object={nameTag} />
       <group ref={attitude}>
         <primitive object={hull} />
         <primitive object={fenders} visible={fendersHung} />
-        <primitive object={nameTag} />
         <group ref={boomRef} position={[rig.boomX, rig.boomY, rig.boomZ]}>
           <primitive object={boomMesh} />
           <group ref={sailRef} visible={false}>

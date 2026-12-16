@@ -175,7 +175,7 @@ function RoomChip() {
 
 export function Hud({ loading }: { loading: boolean }) {
   const session = useSession()
-  const ferry = useVessel() === 'ferry'
+  const vessel = useVessel()
   const statsRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -239,9 +239,11 @@ export function Hud({ loading }: { loading: boolean }) {
       <div className="hud hud-bottom">
         {loading
           ? 'Loading chart…'
-          : ferry
-            ? 'Drag to look · scroll onto the deck for the bridge · place each pod lever'
-            : 'Drag to look · pinch or scroll to zoom · the gear sets a controller'}
+          : vessel === 'motor'
+            ? 'Steer with ← → · throttle with ↑ ↓ · use short bursts to turn at low speed'
+            : vessel === 'ferry'
+              ? 'Drag to look · scroll onto the deck for the bridge · place each pod lever'
+              : 'Drag to look · pinch or scroll to zoom · the gear sets a controller'}
       </div>
 
       <ChallengeResult />

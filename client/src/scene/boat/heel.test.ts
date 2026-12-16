@@ -14,7 +14,7 @@ import {
   type SailCommand,
 } from './sail'
 import { MS_TO_KN } from './wind'
-import { HEEL_MAX, heelTarget, heelingShare, stepHeel } from './heel'
+import { HEEL_MAX, heelTarget, heelingShare, sailResponse, stepHeel } from './heel'
 
 const deg = (d: number) => (d * Math.PI) / 180
 
@@ -195,6 +195,17 @@ describe('heel on the mesh', () => {
 })
 
 describe('heel response', () => {
+  it('only adds sail damping for loaded cloth and gives the same response on either tack', () => {
+    const reach = deg(65)
+    const drawing = sailResponse(reach, 9, 1, 1, 0)
+    expect(drawing.rollDamping).toBeGreaterThan(0)
+    expect(sailResponse(-reach, 9, 1, 1, 0).rollDamping).toBe(drawing.rollDamping)
+    expect(sailResponse(reach, 9, 0.1, 0.1, 0).rollDamping).toBeCloseTo(drawing.rollDamping * 0.1)
+    expect(sailResponse(reach, 9, 0, 0, 0).rollDamping).toBe(0)
+    expect(sailResponse(reach, 0, 1, 1, 0).rollDamping).toBe(0)
+    expect(sailResponse(0, 9, 1, 1, 0).rollDamping).toBe(0)
+  })
+
   it('rolls toward the new angle without passing it', () => {
     const target = deg(20)
     let heel = 0

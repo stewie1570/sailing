@@ -3,7 +3,7 @@ import { useSyncExternalStore } from 'react'
 import { resetHelm } from '../scene/boat/helm'
 import { resetPods } from '../scene/boat/pods'
 import { resetSail } from '../scene/boat/sail'
-import { getVessel, vesselKind } from '../scene/boat/vessel'
+import { getVessel, vesselKind, type VesselKind } from '../scene/boat/vessel'
 import { followWind, getWind, releaseWind, resetWind } from '../scene/boat/wind'
 import { gameMinutes, startDay } from '../scene/dayClock'
 import { exitFullscreen } from '../ui/fullscreen'
@@ -94,7 +94,7 @@ let shipOrder: readonly string[] = []
 const shipListeners = new Set<() => void>()
 
 /** '' until the first packet. After that, the hull they are actually driving. */
-export function useShipKind(playerId: string): '' | 'sail' | 'ferry' {
+export function useShipKind(playerId: string): '' | VesselKind {
   return useSyncExternalStore(
     (cb) => {
       shipListeners.add(cb)
@@ -103,7 +103,7 @@ export function useShipKind(playerId: string): '' | 'sail' | 'ferry' {
     () => {
       const ship = ships.get(playerId)
       if (!ship) return ''
-      return ship.kind === 'ferry' ? 'ferry' : 'sail'
+      return vesselKind(ship.kind)
     },
   )
 }
@@ -397,12 +397,11 @@ async function broadcastRoster() {
   const conn = connection
   if (!conn || state.role !== 'host' || state.code == null) return
   if (conn.state !== signalR.HubConnectionState.Connected) return
-  const wind = getWind()
   const message: RoomMessage = {
     code: state.code,
     gameMinutes: gameMinutes(),
     seats: hostSeats.map((seat) => ({ ...seat })),
-    wind: { blowYaw: round(wind.blowYaw, 4), speed: round(wind.speed, 3), shifting: wind.shifting },
+    wind: windSample(),
   }
   try {
     await conn.invoke('Room', message)
@@ -453,7 +452,7 @@ async function sendShip() {
     sway: round(localShip.sway, 2),
     sink: round(localShip.sink, 2),
     ram: localShip.ram,
-    kind: localShip.kind === 'ferry' ? 'ferry' : 'sail',
+    kind: vesselKind(localShip.kind),
     bowAz: round(localShip.bowAz ?? 0, 4),
     sternAz: round(localShip.sternAz ?? 0, 4),
     bowThrust: round(localShip.bowThrust ?? 0, 3),
@@ -466,17 +465,21 @@ async function sendShip() {
   }
 }
 
-async function sendWind() {
-  const conn = connection
-  if (!conn || state.role !== 'host' || conn.state !== signalR.HubConnectionState.Connected) return
+function windSample(): WindSample {
   const wind = getWind()
-  const message: WindSample = {
+  return {
     blowYaw: round(wind.blowYaw, 4),
     speed: round(wind.speed, 3),
     shifting: wind.shifting,
+    waveScale: round(wind.waveScale, 4),
   }
+}
+
+async function sendWind() {
+  const conn = connection
+  if (!conn || state.role !== 'host' || conn.state !== signalR.HubConnectionState.Connected) return
   try {
-    await conn.invoke('Wind', message)
+    await conn.invoke('Wind', windSample())
   } catch {
     /* next tick */
   }
@@ -529,7 +532,7 @@ function onRoom(room: RoomMessage) {
   const seats = Array.isArray(room.seats) ? room.seats : []
   const wind = room.wind
   if (wind && Number.isFinite(wind.blowYaw) && Number.isFinite(wind.speed)) {
-    followWind(wind.blowYaw, wind.speed, !!wind.shifting, state.phase !== 'sailing')
+    followWind(wind.blowYaw, wind.speed, !!wind.shifting, state.phase !== 'sailing', wind.waveScale)
   }
   const mine = seats.some((seat) => seat.playerId === state.playerId)
   if (!mine) {
@@ -579,7 +582,7 @@ export async function sendHail(toPlayerId: string, text: string): Promise<string
 function onWind(wind: WindSample) {
   if (state.role !== 'guest') return
   if (!Number.isFinite(wind.blowYaw) || !Number.isFinite(wind.speed)) return
-  followWind(wind.blowYaw, wind.speed, !!wind.shifting, false)
+  followWind(wind.blowYaw, wind.speed, !!wind.shifting, false, wind.waveScale)
 }
 
 function onHostReady() {

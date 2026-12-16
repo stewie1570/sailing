@@ -3,15 +3,44 @@ import * as THREE from 'three'
 import type { MapData } from '../../map/mapData'
 import { dockBoxes, dockPiles, type DockBox, type DockPile } from '../harborLayout'
 import { FERRY_MOORING_LEADS } from './ferryGeometry'
+import { MOTOR_LEADS } from './motorGeometry'
 import { MOORING_LEADS } from './geometry'
 import type { Pose } from './physics'
 import type { VesselKind } from './vessel'
 
 type Location = Pick<Pose, 'x' | 'z' | 'yaw'>
 
+// First point where the horizontal run from a low cleat to its pile
+// reaches timber. The cleat shifts as the boat pitches and rolls.
+function plankEdge(x: number, z: number, pile: DockPile, docks: DockBox[], radius: number) {
+  let first = 1
+  for (const dock of docks) {
+    if (dock.kind === 'mole') continue
+    const c = Math.cos(dock.rotationY), s = Math.sin(dock.rotationY)
+    const dx = x - dock.x, dz = z - dock.z
+    const vx = pile.x - x, vz = pile.z - z
+    let enter = 0, exit = first
+    // Clip the line to the two slabs of this dock in its own frame.
+    for (const [start, delta, half] of [
+      [dx * c - dz * s, vx * c - vz * s, dock.length / 2 + radius],
+      [dx * s + dz * c, vx * s + vz * c, dock.thickness / 2 + radius],
+    ]) {
+      if (Math.abs(delta) < 1e-8) {
+        if (Math.abs(start) > half) exit = -1
+        continue
+      }
+      const a = (-half - start) / delta, b = (half - start) / delta
+      enter = Math.max(enter, Math.min(a, b))
+      exit = Math.min(exit, Math.max(a, b))
+    }
+    if (enter <= exit) first = enter
+  }
+  return first
+}
+
 /** The two rail posts nearest the dock face. Bow-in and stern-in get a
  * pair across the end instead of a line running the length of the deck. */
-function tiePoints(dock: DockBox, piles: DockPile[], pose: Location, kind: VesselKind) {
+function tiePoints(dock: DockBox, piles: DockPile[], pose: Location, kind: VesselKind, docks: DockBox[]) {
   const c = Math.cos(pose.yaw)
   const s = Math.sin(pose.yaw)
   const dc = Math.cos(dock.rotationY)
@@ -22,7 +51,7 @@ function tiePoints(dock: DockBox, piles: DockPile[], pose: Location, kind: Vesse
   const candidates = piles.filter((p) => terminal
     ? p.dock.ferryTerminal === terminal && p.dock.kind === 'finger'
     : p.dock === dock)
-  const posts = kind === 'ferry' ? FERRY_MOORING_LEADS : MOORING_LEADS
+  const posts = kind === 'ferry' ? FERRY_MOORING_LEADS : kind === 'motor' ? MOTOR_LEADS : MOORING_LEADS
   const leads = posts.map((lead) => {
     const x = pose.x + lead.x * c + lead.z * s
     const z = pose.z - lead.x * s + lead.z * c
@@ -48,13 +77,19 @@ function tiePoints(dock: DockBox, piles: DockPile[], pose: Location, kind: Vesse
         pile = p
       }
     }
-    return pile ? [{ lead, pile }] : []
+    if (!pile) return []
+    // Keep just the decks within a rope length of the pile, allowing a
+    // metre of movement at the cleat. Include crossing walkways.
+    const anchor = pile
+    const nearby = kind === 'motor' ? docks.filter(d =>
+      Math.hypot(d.x - anchor.x, d.z - anchor.z) <= Math.hypot(d.length, d.thickness) / 2 + Math.sqrt(best) + 1,
+    ) : null
+    return [{ lead, pile, nearby }]
   })
 }
 
 const SEGMENTS = 6
 const UP = new THREE.Vector3(0, 1, 0)
-const ROLL = new THREE.Vector3(0, 0, 1)
 
 /** One draw for both ropes. The parent follows the hull's yaw and heave. */
 export function createMooringLines(map: MapData, kind: VesselKind = 'sail') {
@@ -77,25 +112,42 @@ export function createMooringLines(map: MapData, kind: VesselKind = 'sail') {
   let tied: DockBox | null = null
   let points: ReturnType<typeof tiePoints> = []
 
-  function update(dock: DockBox | null, pose: Location, heave: number, heel: number) {
+  function update(dock: DockBox | null, pose: Location, heave: number, deckMatrix?: THREE.Matrix4) {
     if (dock !== tied) {
       tied = dock
-      points = dock ? tiePoints(dock, piles, pose, kind) : []
+      points = dock ? tiePoints(dock, piles, pose, kind, docks) : []
       mesh.count = points.length * SEGMENTS
     }
     mesh.visible = points.length > 0
     if (!mesh.visible) return
     let index = 0
-    for (const { lead, pile } of points) {
-      start.copy(lead).applyAxisAngle(ROLL, heel)
-      end.set(pile.x - pose.x, pile.y + pile.height * 0.55 - heave, pile.z - pose.z)
+    for (const { lead, pile, nearby } of points) {
+      start.copy(lead)
+      if (deckMatrix) start.applyMatrix4(deckMatrix)
+      const world = next.copy(start).applyAxisAngle(UP, pose.yaw)
+      const edge = nearby ? plankEdge(pose.x + world.x, pose.z + world.z, pile, nearby, radius) : null
+      const tieHeight = pile.height * (kind === 'motor' ? 0.85 : 0.55)
+      end.set(pile.x - pose.x, pile.y + tieHeight - heave, pile.z - pose.z)
         .applyAxisAngle(UP, -pose.yaw)
-      const sag = Math.min(0.28, 0.03 * start.distanceTo(end))
+      let sag = Math.min(0.28, 0.03 * start.distanceTo(end))
+      // Take up slack smoothly as the cleat dips. If even a straight line
+      // hits the dock, the lip supports the taut line at the first joint.
+      const deck = pile.dock.y + pile.dock.height + radius + 0.01 - heave
+      const clearance = edge === null ? Infinity : start.y + (end.y - start.y) * edge - deck
+      if (edge !== null && edge > 0 && edge < 1 && clearance >= 0) {
+        sag = Math.min(sag, clearance / (4 * edge * (1 - edge)))
+      }
       prev.copy(start)
       for (let i = 1; i <= SEGMENTS; i++) {
-        const t = i / SEGMENTS
-        next.lerpVectors(start, end, t)
-        next.y -= 4 * sag * t * (1 - t)
+        if (edge !== null && clearance < 0) {
+          const t = (i - 1) / (SEGMENTS - 1)
+          next.lerpVectors(start, end, edge + t * (1 - edge))
+          next.y = deck + (end.y - deck) * t
+        } else {
+          const t = i / SEGMENTS
+          next.lerpVectors(start, end, t)
+          next.y -= 4 * sag * t * (1 - t)
+        }
         segment.position.lerpVectors(prev, next, 0.5)
         axis.subVectors(next, prev)
         segment.scale.y = axis.length() + 0.003

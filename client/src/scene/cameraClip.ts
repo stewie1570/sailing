@@ -1,6 +1,7 @@
 import type { CameraBox, CameraDisc, ColliderWorld } from './boat/collision'
 import { CARGO_DECK, type BoatShape, type HullSlice, type Spar } from './boat/geometry'
 import { FERRY_CARGO } from './boat/ferryGeometry'
+import { MOTOR_CARGO } from './boat/motorGeometry'
 import type { VesselKind } from './boat/vessel'
 import { carHalfLength, carHalfWidth, carLayout } from './carGeometry'
 
@@ -164,7 +165,8 @@ export function cargoBoxes(query: CargoQuery): CameraBox[] {
   if (query.kind === 'ferry') {
     return cars(pose.x, pose.z, pose.yaw, FERRY_CARGO.x, FERRY_CARGO.z, pose.y + FERRY_CARGO.y, true)
   }
-  return [crate(pose.x, pose.z, pose.yaw, CARGO_DECK.x, CARGO_DECK.z, pose.y + CARGO_DECK.y + 0.04)]
+  const deck = query.kind === 'motor' ? MOTOR_CARGO : CARGO_DECK
+  return [crate(pose.x, pose.z, pose.yaw, deck.x, deck.z, pose.y + deck.y + 0.04)]
 }
 
 /** Move the lens out of the hull and the other solids. The aim is not modified. */

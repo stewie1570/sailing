@@ -1,6 +1,13 @@
 import { rotateYaw } from './boat/physics'
 import { vesselView } from './boat/vessel'
 
+/** The view is within 45° of the bow if its forward component is at
+ * least as large as its sideways component. Ignore the camera's elevation. */
+export function facingForward(direction: { x: number; z: number }, yaw: number) {
+  const local = rotateYaw(direction.x, direction.z, -yaw)
+  return local.z > 0 && local.z + 1e-10 >= Math.abs(local.x)
+}
+
 /**
  * Camera nudges from the controller, consumed once per chase frame.
  * Distance is a scale on the offset from the boat (1 leaves it). Yaw rotates

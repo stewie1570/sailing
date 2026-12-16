@@ -60,7 +60,7 @@ Unity-WebGL because:
 | Element | Technique | Cost |
 | --- | --- | --- |
 | Terrain | One static mesh displaced on the CPU from a 16-bit heightmap; Lambert + hemisphere lighting; painted colour texture + tiling detail noise; slope-based rock tint | 1 draw, 100k–400k tris by quality |
-| Water | One plane with gentle vertex swell. Fragment: 3 scrolling normal-map taps + 2 directional sine waves, Schlick Fresnel, analytic sky reflection (no render target), sun glitter with distance-dependent roughness, depth-driven colour/transparency and shoreline foam from an 8-bit depth texture | 1 draw |
+| Water | One grid with a dense centre. Vertices follow the swell and nearby wind waves. Two normal-map samples add ripples to the sky reflection, sun glitter and occasional whitecaps. An 8-bit depth texture controls colour, transparency, wave shelter and shoreline foam. | 1 draw, 8,192 triangles on low |
 | Sky | Analytic gradient dome shared with the water reflection + a 2-tap cloud layer | 1 draw |
 | Trees | Two instanced meshes, ~7k instances along shorelines. Full palm (58 tris) within 650 m, simple palm (22 tris) beyond it | 2 draws |
 | Buoys / harbours | Instanced primitives; buoys bob with the swell | 5 draws |
@@ -90,15 +90,24 @@ World units are metres; origin at the map centre, +x east, +z south, water at y 
 
 ## Play
 
-The first screen is the menu. Pick a sailboat or a vehicle ferry before you leave it. The ferry is a double-ended hull with one bow pod and one stern pod; its bridge is a single panel, not the engine and sailing tabs. Each pod is one lever on a dome: where you place it is the direction and the amount of thrust. The pod takes a couple of seconds to turn onto that heading, and a mark on the dome shows where it is pointing while it catches up. A gamepad does the same thing, the left stick for the bow pod and the right stick for the stern. Active throttles make each stick the lever, and centred is stop. Turn that off and the sticks walk the levers and leave them where you let go. The same switch is on the sailboat's engine levers. Zooming the camera onto the ferry puts you in the captain's chair. The cabin is drawn only from the outside, so from that seat you see the deck and the lake, and the view can turn a full circle. Zooming out steps just outside the hull and then further away. The ferry docks run along the shore opposite each harbour inlet. The sailboat's challenge is still one package. The ferry's is three cars.
+The first screen is the menu. Pick a sailboat, a motorboat or a vehicle ferry.
+
+The **motorboat** is a 25 ft centre console with a single steerable outboard. Use the on-screen lever and wheel, or ↑/↓ for throttle and ←/→ to steer. On a standard gamepad, steer with the left stick and use the right stick for throttle. Double-click the lever to return to neutral. At docking speed, turn the wheel first and give the engine a short burst. In reverse the stern moves toward the selected side. In neutral you can still turn while coasting quickly, but the wheel has little effect as you slow down.
+
+The ferry is a double-ended hull with one bow pod and one stern pod; its bridge is a single panel, not the engine and sailing tabs. Each pod is one lever on a dome: where you place it is the direction and the amount of thrust. The pod takes a couple of seconds to turn onto that heading, and a mark on the dome shows where it is pointing while it catches up. A gamepad does the same thing, the left stick for the bow pod and the right stick for the stern. Active throttles make each stick the lever, and centred is stop. Turn that off and the sticks walk the levers and leave them where you let go. The same switch is on the sailboat's engine levers. Zooming the camera onto the ferry puts you in the captain's chair. The cabin is drawn only from the outside, so from that seat you see the deck and the lake, and the view can turn a full circle. Zooming out steps just outside the hull and then further away. The ferry docks run along the shore opposite each harbour inlet. The sailboat and motorboat each carry one package. The ferry carries three cars.
 
 The small clock beside the speed shows lake time. Each new solo outing or hosted room starts at a random time of day. Each real minute advances the clock by one hour, so a full day takes **24 minutes**. The sun rises in the east at 06:00 and sets in the west at 18:00. Guests join at the host's time of day.
 
-At dusk, warm lamps mark the dock walkways and the ends of the fingers. Underway, boats carry red on the port rail (left) and green on the starboard rail (right). Both lights stay on as you move the camera, though the boat can block your view of either lamp. A white light faces astern. The ferry and a sloop using its engines also show a forward-facing white mast light. Running lights switch off when moored.
+At dusk, warm lamps mark the dock walkways and the ends of the fingers. Underway, boats carry red on the port rail (left) and green on the starboard rail (right). Both lights stay on as you move the camera, though the boat can block your view of either lamp. A white light faces astern. The motorboat, the ferry and a sloop using its engines also show a forward-facing white mast light. Running lights switch off when moored.
 
-The breeze starts at 18 knots and varies between 6 and 25 knots. Both boats coast and drift with the breeze and swell. When a suitable dock is within reach, **dockable** appears in orange below the speed.
+The steering slider appears when you look forward from within 45° of directly astern on either side. Turn the camera farther and it disappears, leaving the helm setting unchanged. Keyboard and gamepad steering still work. The ferry's two pod controls stay available in every view.
+
+The breeze starts at 18 knots and varies between 6 and 25 knots. All three boats coast and drift with the breeze and swell. Waves lift the bow and stern in a head sea and roll the hull when they come from the side. The motorboat rides over individual crests, while the ferry spans several and moves less. The chase camera keeps the horizon level.
+
+When a suitable dock is within reach, **dockable** appears in orange below the speed.
 
 - **Sloop** — Approach any wooden dock. Centre both throttles, furl the main, jib and spinnaker, and slow to 1.2 knots or less.
+- **Motorboat** — Approach a wooden dock in neutral and slow to 1.2 knots or less.
 - **Ferry** — Approach a ferry terminal bow or stern first, or lie alongside a terminal wall. Centre both pod levers and slow to about 0.4 knots or less. To load or unload cars, bring a ramp up to the marked landing.
 
 Keep the boat in range with little turn for the **3.5-second countdown**. The lines go on automatically, and cargo can then move. Leaving range, speeding up or turning too quickly resets the countdown. Applying thrust or raising a sail resets the countdown or casts off if already tied up.
@@ -108,6 +117,33 @@ Keep the boat in range with little turn for the **3.5-second countdown**. The li
 - **Join** uses the code. Each guest is the source of truth for their own boat and publishes it into the room. Up to 8 sailors.
 
 Leaving the menu from the HUD closes a hosted room. If the host's connection drops, guests keep the last roster for a few seconds in case it reconnects, then return to the menu.
+
+### Wave motion
+
+Wind changes take about eight seconds. The short waves take longer to catch up. Once the breeze steadies, the water covers about 95% of the remaining change in 45 seconds as waves build and 90 seconds as they subside. These timings are tuned for the game's two- to six-minute spells of wind. Sails and wind drift respond to the current breeze throughout.
+
+The lake surface and all three hulls share one wave strength. At steady wind it scales as `(wind in knots / 18)^1.25`. The host sends the current strength with the room roster and live wind updates so guests joining during a lull see the lingering chop too. The long swell continues independently.
+
+The [wave model](client/src/scene/boat/waves.ts) samples the lake's long swell at the bow, stern and both rails. For shorter waves it combines wind-driven components with wavelengths of 12–24 m. Each component uses the deep-water dispersion relation `ω² = gk`. The model averages the height and slope over the hull's waterline and accounts for the rate at which the boat encounters crests. Wave heights, hull response times and damping are estimates.
+
+As speed builds, flow along the hull damps short-wave motion. The model scales speed by waterline length using the Froude number. The sloop gets extra roll damping from its keel, even under engine. Sails that are drawing also steady the roll around the boat's usual heel. This effect fades as the sails luff or furl. Speed and wave direction still matter, so a faster ride can feel rougher on some headings.
+
+The [water surface](client/src/scene/Water.tsx) uses the same wave directions, phases and amplitudes as the hulls. Its grid follows the camera in whole 2 m steps so the waves stay anchored in world space. The shader calculates height and slope at nearby vertices. Short waves fade between 38 and 54 m from the camera as grid spacing increases. The long swell, reflections and fine ripples continue beyond that range.
+
+Each player's device animates the surface, hulls and fittings locally. Hull size, speed and sail trim affect how the boat rides those waves. The collision waterline and steering forces stay unchanged. The longer swell still drives drift. Mooring lines follow the moving cleats while their other ends stay fixed to the piles.
+
+### Motorboat physics
+
+The [Pathfinder 2500 single F350 sea trial](https://cdn.maverickboatgroup.com/wp-content/uploads/sites/3/2026/07/01135046/2500TOURNAMENT_YF350XSA.pdf) gives a 24′9″ hull with an 8′6″ beam and a test weight of 4,451 lb (about 2,020 kg). The simulator fits straight-line thrust and resistance to its 0–20 mph time of 6.91 seconds and top speed of 60.1 mph. The tests use flat water and still air. The trial provides no turning data.
+
+The [planar motion model](https://www.fossen.biz/html/marineCraftModel.html) tracks forward speed, sideways speed and yaw rate. Two forces act at the transom in [motorDynamics.ts](client/src/scene/boat/motorDynamics.ts).
+
+- [Vectored thrust](https://github.com/cybergalactic/MSS/blob/master/LIBRARY/modeling/thrConfig.m) contributes `T cos δ` forward and `T sin δ` sideways. The sideways force times the signed distance aft gives the turning moment. Reverse thrust changes its sign.
+- The submerged leg and skeg resist water crossing them. Their normal force scales with [dynamic pressure](https://www1.grc.nasa.gov/beginners-guide-to-aeronautics/lift-equation/) as `½ ρ A V² Cn`. The local velocity includes the stern swinging during a turn. At a fixed flow angle, halving the speed cuts the force to a quarter. This also produces drag when coasting with the motor turned.
+
+The outboard takes about 0.9 seconds to swing from centre to full lock. Propeller speed builds gradually when you engage a gear. Neutral cuts thrust immediately, but the hull keeps moving and turning as water resistance slows it. Apparent wind acts on the exposed hull and console, and the slope of the swell pushes the boat even when underway.
+
+The model adds 60% to the hull's yaw inertia for the water moved in a turn. This allowance, windage, engine response, effective submerged area (0.055 m²), normal coefficient (1.25 times the sine of incidence), ±35° lock, reverse thrust fraction and hull damping are estimates. The drag curve approximates the transition onto plane. The model omits trim, propeller ventilation and detailed flow separation.
 
 ## Server
 

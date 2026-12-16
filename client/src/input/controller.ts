@@ -230,7 +230,8 @@ export function bindAction(id: ActionId, binding: Binding) {
     sailing: scope === 'engine' ? state.bindings.sailing : withoutControl(state.bindings.sailing, binding),
   }
   bindings[scope] = { ...bindings[scope], [id]: binding }
-  const list = actionsFor(state.helmMode)
+  const single = getVessel() === 'motor'
+  const list = actionsFor(single ? 'engine' : state.helmMode, single)
   const index = list.findIndex((action) => action.id === id)
   const next = list[index + 1]?.id ?? id
   replace({ bindings, layout: 'custom', listening: state.listening === id ? next : state.listening }, true)
@@ -485,7 +486,8 @@ function apply(pads: readonly PadSample[], dt: number) {
   }
   const helm = getHelm()
   const patch: Partial<Helm> = {}
-  const mode = state.helmMode
+  const single = getVessel() === 'motor'
+  const mode = single ? 'engine' : state.helmMode
   const active = state.activeThrottles && mode === 'engine'
 
   const lever = (
@@ -513,7 +515,7 @@ function apply(pads: readonly PadSample[], dt: number) {
   if (mode === 'engine') {
     const portPosition = active ? activeLever('portAhead', 'portAstern', pads) : null
     const stbdPosition = active ? activeLever('stbdAhead', 'stbdAstern', pads) : null
-    patch.port = lever(helm.port, 'portAhead', 'portAstern', RATE.throttle, 'port', -1, 1, portPosition)
+    if (!single) patch.port = lever(helm.port, 'portAhead', 'portAstern', RATE.throttle, 'port', -1, 1, portPosition)
     patch.starboard = lever(helm.starboard, 'stbdAhead', 'stbdAstern', RATE.throttle, 'starboard', -1, 1, stbdPosition)
   } else {
     patch.sheet = lever(helm.sheet, 'sheetOut', 'sheetIn', RATE.sheet, 'sheet', 0, 1, null)
@@ -531,7 +533,7 @@ function apply(pads: readonly PadSample[], dt: number) {
 export function driveController(pads: readonly PadSample[], dt: number, held: Map<ActionId, number>) {
   const activeEdge = rising('toggleActive', pads, held)
   const helmEdge = rising('toggleHelm', pads, held)
-  if (getVessel() === 'ferry') {
+  if (getVessel() !== 'sail') {
     if (activeEdge) setActiveThrottles(!state.activeThrottles)
   } else {
     if (helmEdge) setHelmMode(state.helmMode === 'engine' ? 'sailing' : 'engine')

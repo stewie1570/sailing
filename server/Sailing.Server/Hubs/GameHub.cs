@@ -203,7 +203,8 @@ public sealed class GameHub(ILogger<GameHub> logger) : Hub<IGameClient>
     private static string Group(string code) => "room:" + code;
 
     private static bool SaneWind(WindRelay? wind)
-        => wind is not null && double.IsFinite(wind.BlowYaw) && Finite(wind.Speed, 0, 40);
+        => wind is not null && double.IsFinite(wind.BlowYaw) && Finite(wind.Speed, 0, 40)
+        && (wind.WaveScale is null || Finite(wind.WaveScale.Value, 0, 2));
 
     private static bool Plausible(ShipRelay ship)
         => Finite(ship.X, -20000, 20000)
@@ -236,7 +237,7 @@ public sealed class GameHub(ILogger<GameHub> logger) : Hub<IGameClient>
 
     /// <summary>Missing means the sloop, which is what older helms still send.</summary>
     private static bool KnownHull(string? kind)
-        => kind is null or "" or "sail" or "ferry";
+        => kind is null or "" or "sail" or "motor" or "ferry";
 
     internal static string? NormalizeCode(string? raw)
     {
@@ -307,7 +308,7 @@ public interface IGameClient
 
 public sealed record RoomSeat(string PlayerId, string Name, bool Host, int Slot);
 
-public sealed record WindRelay(double BlowYaw, double Speed, bool Shifting);
+public sealed record WindRelay(double BlowYaw, double Speed, bool Shifting, double? WaveScale = null);
 
 public sealed record RoomRelay(string Code, RoomSeat[] Seats, WindRelay Wind, double? GameMinutes = null);
 

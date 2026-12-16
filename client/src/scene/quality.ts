@@ -8,7 +8,7 @@ export interface QualityPreset {
   maxDpr: number
   /** Terrain grid resolution (quads along x / z). */
   terrainSegments: [number, number]
-  /** Water surface grid resolution; only drives the large swell displacement. */
+  /** Water grid resolution, including the denser patch around the camera. */
   waterSegments: [number, number]
   /** Fraction of generated trees to draw. */
   treeFraction: number
@@ -18,7 +18,7 @@ export interface QualityPreset {
 }
 
 export const QUALITY_PRESETS: Record<QualityLevel, QualityPreset> = {
-  low: { maxDpr: 1, terrainSegments: [256, 192], waterSegments: [96, 72], treeFraction: 0.45, anisotropy: 1, fineDetail: false },
+  low: { maxDpr: 1, terrainSegments: [256, 192], waterSegments: [64, 64], treeFraction: 0.45, anisotropy: 1, fineDetail: false },
   medium: { maxDpr: 1.5, terrainSegments: [384, 288], waterSegments: [160, 120], treeFraction: 1, anisotropy: 2, fineDetail: true },
   high: { maxDpr: 2, terrainSegments: [512, 384], waterSegments: [224, 168], treeFraction: 1, anisotropy: 4, fineDetail: true },
 }

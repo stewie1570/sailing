@@ -3,21 +3,43 @@ import { useMemo } from 'react'
 import * as THREE from 'three'
 import type { MapData } from '../map/mapData'
 import { environment, skyGlsl, skyUniforms } from './environment'
-import { MS_TO_KN, WIND_SPEED_MIN, getWind } from './boat/wind'
+import { getWind } from './boat/wind'
 import { QUALITY_PRESETS, useQuality } from './quality'
+import { GRID_STEP, SURFACE_WAVES, waterGeometry, writeSurfaceWaves } from './waterSurface'
 
-// Keep the same chop at a given wind speed when the forecast limit changes.
-const FULL_CHOP_SPEED = 30 / MS_TO_KN
+const RIPPLE_STRENGTH = 0.57
+
+const waterGlsl = /* glsl */ `
+  uniform sampler2D uDepthMap;
+  uniform sampler2D uDetailMap;
+  uniform vec2 uMapOrigin;
+  uniform vec2 uMapSize;
+  uniform float uDepthOffset;
+  uniform float uDepthRange;
+  varying vec3 vWorldPos;
+  varying vec3 vWave; // surface slope in xz and height above the swell
+  varying float vGust;
+
+  float depthAt(vec2 p) {
+    vec2 uv = (p - uMapOrigin) / uMapSize;
+    bool outside = any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)));
+    return outside ? 40.0 : texture2D(uDepthMap, uv).r * uDepthRange - uDepthOffset;
+  }
+
+  float shelter(float depth) {
+    return mix(0.35, 1.0, clamp(depth / 6.0, 0.0, 1.0));
+  }
+`
 
 const vertexShader = /* glsl */ `
+  ${waterGlsl}
+  uniform vec4 uWaves[${SURFACE_WAVES}];
   uniform float uTime;
-  varying vec3 vWorldPos;
-  varying float vSwell;
   #include <fog_pars_vertex>
 
   // Standing swell. Crests stay put. The clock varies slowly across the lake so
   // the whole surface does not rise on one beat. Same constants as swell() in
-  // physics.ts. The wavelength stays long enough for the coarse water mesh.
+  // physics.ts.
   float swell(vec2 p, float t) {
     float a = sin(dot(p, vec2(0.0031, 0.0022)));
     float b = sin(dot(p, vec2(-0.0017, 0.0026)));
@@ -29,9 +51,29 @@ const vertexShader = /* glsl */ `
 
   void main() {
     vec4 wp = modelMatrix * vec4(position, 1.0);
-    float s = swell(wp.xz, uTime);
-    wp.y += s;
-    vSwell = s;
+    // Move by whole cells. Shared vertices sample the same world positions
+    // when the camera moves. Keep the whole map covered even in an orbital view.
+    vec2 focus = clamp(cameraPosition.xz, uMapOrigin, uMapOrigin + uMapSize);
+    float stepSize = ${GRID_STEP.toFixed(1)};
+    wp.xz += floor(focus / stepSize + 0.5) * stepSize;
+    wp.y += swell(wp.xz, uTime);
+
+    // Beyond the dense grid the short waves would alias. Fade their height
+    // and analytic slope together, leaving the long swell and fine ripples.
+    float weight = 1.0 - smoothstep(38.0, 54.0, length(wp.xyz - cameraPosition));
+    vWave = vec3(0.0);
+    vGust = 0.5;
+    if (weight > 0.0) {
+      // Sample broad wind patches once per nearby vertex.
+      vGust = mix(vGust, texture2D(uDetailMap, wp.xz / 420.0).r, weight);
+      for (int i = 0; i < ${SURFACE_WAVES}; i++) {
+        vec4 w = uWaves[i];
+        float phase = dot(w.xy, wp.xz) + w.z;
+        vWave += w.w * vec3(w.xy * cos(phase), sin(phase));
+      }
+      vWave *= weight * shelter(depthAt(wp.xz));
+      wp.y += vWave.z;
+    }
     vWorldPos = wp.xyz;
     vec4 mvPosition = viewMatrix * wp;
     gl_Position = projectionMatrix * mvPosition;
@@ -40,13 +82,8 @@ const vertexShader = /* glsl */ `
 `
 
 const fragmentShader = /* glsl */ `
-  uniform float uTime;
-  uniform sampler2D uDepthMap;
-  uniform sampler2D uDetailMap;
-  uniform vec2 uMapOrigin;    // world xz of pixel (0,0)
-  uniform vec2 uMapSize;      // world size of the map in metres
-  uniform float uDepthOffset; // metres above water encoded as 0
-  uniform float uDepthRange;  // metres spanned by 0..1
+  uniform vec2 uRippleOffset;
+  ${waterGlsl}
   uniform vec3 uTint;
   uniform vec3 uDeepColor;
   uniform vec3 uShallowColor;
@@ -54,75 +91,21 @@ const fragmentShader = /* glsl */ `
   uniform float uPixelAngle;  // radians subtended by one pixel
   uniform sampler2D uNormalMap;
   uniform float uRippleStrength;
-  uniform vec2 uWindDir;   // world xz, the way the air is moving
-  uniform float uWindGain; // chop scale, about 1 in a moderate breeze
-  varying vec3 vWorldPos;
-  varying float vSwell;
   #include <fog_pars_fragment>
   ${skyGlsl}
 
-  // Small wind ripples: height gradient of a handful of directional sines. Each wave fades out once the
-  // pixel footprint on the surface approaches its wavelength, which is what stops moiré at distance.
-  // 'foot' is the approximate ground size of one pixel in metres.
-  float waveWeight(float wavelength, float foot) {
-    return 1.0 - smoothstep(0.18 * wavelength, 0.5 * wavelength, foot);
-  }
-  // Where this patch of water is in its cycle, and how fast that cycle runs.
-  // Broad lazy regions, with a shorter phase so water near the boat is not one
-  // shimmer. Three sines, reused for every wave. No extra texture read.
-  vec2 patchClock(vec2 p, float gust) {
-    float slow = sin(dot(p, vec2(0.011, 0.008)));
-    float a = sin(dot(p, vec2(0.052, 0.034)));
-    float b = sin(dot(p, vec2(-0.081, 0.063)));
-    float phase = a * 2.4 + b * 1.8;
-    float rate = (0.32 + 0.68 * (slow * 0.5 + 0.5)) * mix(0.6, 1.0, gust);
-    return vec2(phase, rate);
-  }
-  // Wind-aligned chop that heaves in place. The crest lines do not travel.
-  vec2 windWaveSlope(vec2 p, float t, float foot, float gust, vec2 clk) {
-    vec2 g = vec2(0.0);
-    float w1 = waveWeight(14.0, foot);
-    if (w1 > 0.001) {
-      vec2 q = p + (gust - 0.5) * 9.0; // fixed bend so crests are not perfectly straight
-      vec2 d = uWindDir;
-      float k = 6.2831 / 14.0;
-      float a = 0.026 * uWindGain;
-      g += w1 * d * k * a * cos(dot(d, q) * k) * sin(t * 0.62 * clk.y + clk.x);
-      float w2 = waveWeight(7.5, foot);
-      if (w2 > 0.001) {
-        d = vec2(uWindDir.x * 0.80 - uWindDir.y * 0.60, uWindDir.x * 0.60 + uWindDir.y * 0.80);
-        k = 6.2831 / 7.5;
-        a = 0.014 * uWindGain;
-        g += w2 * d * k * a * cos(dot(d, q) * k) * sin(t * 0.93 * clk.y + clk.x * 0.61 + 2.2);
-      }
-    }
-    return g;
-  }
-
-  // Normal-map ripples rock up and down where they sit. The sample point never
-  // slides, so the pattern cannot drift across the water. Mipmapping averages
-  // the normals toward flat at distance, so skip fine octaves once a pixel spans a full tile.
-  vec2 rippleSlope(vec2 p, float t, float foot, vec2 clk) {
-    vec3 m1 = texture2D(uNormalMap, p / 19.0).xyz * 2.0 - 1.0;
-    vec2 sum = m1.xy * sin(t * 0.50 * clk.y + clk.x + m1.z * 6.2831) * 0.42;
-    float f2 = 1.0 - smoothstep(4.5, 9.0, foot);
-    if (f2 > 0.001) {
-      vec3 m2 = texture2D(uNormalMap, p / 6.5).xyz * 2.0 - 1.0;
-      sum += m2.xy * sin(t * 0.85 * clk.y + clk.x * 1.3 + m2.z * 6.2831) * (0.27 * f2);
-      float f3 = 1.0 - smoothstep(1.5, 3.0, foot);
-      if (f3 > 0.001) {
-        vec3 m3 = texture2D(uNormalMap, p / 1.7).xyz * 2.0 - 1.0;
-        sum += m3.xy * sin(t * 1.25 * clk.y + clk.x * 0.7 + 1.1 + m3.z * 6.2831) * (0.14 * f3);
-      }
-    }
-    return sum;
+  // Two scales of detail. Oscillate the fine layer around its rest position
+  // to keep the surface moving between crests without a steady texture drift.
+  vec2 rippleSlope(vec2 p) {
+    vec2 coarse = texture2D(uNormalMap, p / 68.0).xy * 2.0 - 1.0;
+    vec2 q = mat2(0.8, 0.6, -0.6, 0.8) * p + uRippleOffset * vGust;
+    vec2 fine = texture2D(uNormalMap, q / 14.0).xy * 2.0 - 1.0;
+    return 0.3 * coarse + 0.22 * fine;
   }
 
   void main() {
     // Depth under this point of the surface (negative over land).
-    vec2 uv = (vWorldPos.xz - uMapOrigin) / uMapSize;
-    bool outside = any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)));
-    float depth = outside ? 40.0 : texture2D(uDepthMap, uv).r * uDepthRange - uDepthOffset;
+    float depth = depthAt(vWorldPos.xz);
     if (depth <= -0.6) discard;
 
     vec3 toCam = cameraPosition - vWorldPos;
@@ -132,15 +115,15 @@ const fragmentShader = /* glsl */ `
     // Approximate ground footprint of one pixel (metres): grows with distance and at grazing angles.
     float foot = dist * uPixelAngle / max(V.y, 0.04);
     float rippleFade = 1.0 - smoothstep(3000.0, 9000.0, dist);
-    vec2 slope = vec2(0.0);
+    vec2 slope = 1.4 * vWave.xy;
+    float whitecap = 0.0;
     if (rippleFade > 0.001) {
-      // Low-frequency variation: breaks up the regular wave pattern and gives calm/ruffled patches (cat's paws).
-      float gust = texture2D(uDetailMap, vWorldPos.xz / 420.0).r;
-      vec2 clk = patchClock(vWorldPos.xz, gust);
-      slope = windWaveSlope(vWorldPos.xz, uTime, foot, gust, clk) + rippleSlope(vWorldPos.xz, uTime, foot, clk) * uRippleStrength;
-      slope *= rippleFade * mix(0.55, 1.25, gust);
-      // calm water in the lee near shore, choppier out in the lake
-      slope *= mix(0.35, 1.0, clamp(depth / 6.0, 0.0, 1.0));
+      // Rock fine detail with the passing crest. A little froth catches on
+      // rough patches at the highest crests, using the same ripple samples.
+      vec2 ripples = rippleSlope(vWorldPos.xz + 5.0 * vWave.xy);
+      float crest = smoothstep(0.075, 0.19, vWave.z);
+      whitecap = crest * smoothstep(0.008, 0.055, dot(ripples, ripples));
+      slope += ripples * uRippleStrength * rippleFade * mix(0.7, 1.4, vGust) * shelter(depth);
     }
     // Where ripples are no longer resolved the surface should still read as rough, not mirror-flat:
     // broaden the specular lobe instead (see below).
@@ -174,10 +157,10 @@ const fragmentShader = /* glsl */ `
     // couple of metres, which hid the rudder and screws in open water.
     float shoreAlpha = smoothstep(-0.15, 2.5, depth);
     float foamBand = (1.0 - smoothstep(0.0, 0.9, depth)) * smoothstep(-0.25, 0.05, depth);
-    float foam = 0.0;
+    float foam = 0.7 * whitecap;
     if (foamBand > 0.001 && rippleFade > 0.001) {
       float foamNoise = texture2D(uDetailMap, vWorldPos.xz / 18.0).r;
-      foam = foamBand * smoothstep(0.35, 0.75, foamNoise + 0.25 * vSwell * 3.0) * rippleFade;
+      foam = foamBand * smoothstep(0.35, 0.75, foamNoise + 0.75 * vWorldPos.y) * rippleFade;
     }
 
     // V.y is the view against a flat surface, so ripple normals cannot flicker
@@ -188,10 +171,14 @@ const fragmentShader = /* glsl */ `
     // Tint what shows through. A deep-water body colour here would ink it back out.
     body = mix(body, mix(uShallowColor, body, 0.25) * 1.2, window);
 
-    vec3 col = mix(body * uTint, reflection, F * mix(1.0, 0.35, window));
+    // Transmitted light catches the tops of the waves. Use the actual
+    // signed height so troughs darken and the contrast dies away in a lull.
+    body *= 1.0 + 2.4 * vWave.z;
+    body += max(vWave.z, 0.0) * vec3(0.15, 0.42, 0.52);
+    vec3 col = mix(body * uTint, reflection, F * mix(1.0, 0.65, window));
     col = mix(col, vec3(0.85, 0.88, 0.9) * uTint, foam);
     float solidAlpha = max(shoreAlpha, F * 0.9);
-    float openAlpha = min(shoreAlpha, 0.36);
+    float openAlpha = min(shoreAlpha, 0.36 + 0.9 * max(vWave.z, 0.0) + F * 0.24);
     float alpha = mix(solidAlpha, openAlpha, window);
     alpha = max(alpha, foam);
     alpha *= smoothstep(-0.6, -0.2, depth); // fully hidden over land
@@ -207,12 +194,8 @@ export function Water({ map }: { map: MapData }) {
   const quality = useQuality()
   const preset = QUALITY_PRESETS[quality]
 
-  // The surface extends beyond the map so the horizon is always water or hills, never a hard edge.
-  const geometry = useMemo(() => {
-    const geo = new THREE.PlaneGeometry(map.worldWidth * 3, map.worldDepth * 3, preset.waterSegments[0], preset.waterSegments[1])
-    geo.rotateX(-Math.PI / 2)
-    return geo
-  }, [map, preset.waterSegments])
+  const geometry = useMemo(() => waterGeometry(map.worldWidth, map.worldDepth, preset.waterSegments), [map, preset.waterSegments])
+  const waves = useMemo(() => new Float32Array(4 * SURFACE_WAVES), [])
 
   const material = useMemo(() => {
     return new THREE.ShaderMaterial({
@@ -237,20 +220,21 @@ export function Water({ map }: { map: MapData }) {
         uSunIntensity: { value: environment.sunIntensity },
         uPixelAngle: { value: 0.001 },
         uNormalMap: { value: map.textures.waterNormal },
-        uRippleStrength: { value: 0.28 },
-        uWindDir: { value: new THREE.Vector2(0, 1) },
-        uWindGain: { value: 1.2 },
+        uRippleOffset: { value: new THREE.Vector2() },
+        uRippleStrength: { value: RIPPLE_STRENGTH },
+        uWaves: { value: waves },
       },
     })
-  }, [map])
+  }, [map, waves])
 
   useFrame((state) => {
-    material.uniforms.uTime.value = state.clock.elapsedTime
+    const time = state.clock.elapsedTime
+    material.uniforms.uTime.value = time
+    material.uniforms.uRippleOffset.value.set(0.24 * Math.sin(time * 1.3), 0.2 * Math.cos(time * 1.7))
     const wind = getWind()
-    const dir = material.uniforms.uWindDir.value as THREE.Vector2
-    dir.set(Math.sin(wind.blowYaw), Math.cos(wind.blowYaw))
-    const span = FULL_CHOP_SPEED - WIND_SPEED_MIN
-    material.uniforms.uWindGain.value = 0.95 + 0.8 * ((wind.speed - WIND_SPEED_MIN) / span)
+    writeSurfaceWaves(waves, wind, time)
+    // Fine ripples stay visible even as the larger chop subsides.
+    material.uniforms.uRippleStrength.value = RIPPLE_STRENGTH * Math.sqrt(wind.waveScale)
     const cam = state.camera as THREE.PerspectiveCamera
     const heightPx = state.size.height * state.viewport.dpr
     material.uniforms.uPixelAngle.value = (cam.fov * Math.PI) / 180 / heightPx

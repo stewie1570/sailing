@@ -23,7 +23,7 @@ function GearIcon() {
 export function HelmDock() {
   const vessel = useVessel()
   if (vessel === 'ferry') return <FerryHelm />
-  return <SailHelm />
+  return <WheelHelm single={vessel === 'motor'} />
 }
 
 function FerryHelm() {
@@ -35,12 +35,13 @@ function FerryHelm() {
   )
 }
 
-function SailHelm() {
-  const { helmMode } = useController()
+function WheelHelm({ single }: { single: boolean }) {
+  const controller = useController()
+  const helmMode = single ? 'engine' : controller.helmMode
   const helm = useHelm()
   const enginesOn = enginesRunning(helm.port, helm.starboard)
   const [controllers, setControllers] = useState(false)
-  useHelmKeyboard(helmMode)
+  useHelmKeyboard(helmMode, single)
   useControllerLoop()
 
   useEffect(() => {
@@ -51,33 +52,35 @@ function SailHelm() {
   }, [helmMode])
 
   return (
-    <div className={`hud throttles mode-${helmMode}`}>
+    <div className={`hud throttles mode-${helmMode}${single ? ' single' : ''}`}>
       <div className="helm-tabs">
-        <div className="helm-tablist" role="tablist" aria-label="Boat controls">
-          <button
-            type="button"
-            role="tab"
-            id="tab-engine"
-            aria-selected={helmMode === 'engine'}
-            aria-controls="panel-engine"
-            className={[helmMode === 'engine' ? 'active' : '', enginesOn ? 'engines-on' : ''].filter(Boolean).join(' ')}
-            title={enginesOn ? 'Engines running' : undefined}
-            onClick={() => setHelmMode('engine')}
-          >
-            Engine
-          </button>
-          <button
-            type="button"
-            role="tab"
-            id="tab-sailing"
-            aria-selected={helmMode === 'sailing'}
-            aria-controls="panel-sailing"
-            className={helmMode === 'sailing' ? 'active' : ''}
-            onClick={() => setHelmMode('sailing')}
-          >
-            Sailing
-          </button>
-        </div>
+        {single ? <span className="throttle-title">Outboard</span> : (
+          <div className="helm-tablist" role="tablist" aria-label="Boat controls">
+            <button
+              type="button"
+              role="tab"
+              id="tab-engine"
+              aria-selected={helmMode === 'engine'}
+              aria-controls="panel-engine"
+              className={[helmMode === 'engine' ? 'active' : '', enginesOn ? 'engines-on' : ''].filter(Boolean).join(' ')}
+              title={enginesOn ? 'Engines running' : undefined}
+              onClick={() => setHelmMode('engine')}
+            >
+              Engine
+            </button>
+            <button
+              type="button"
+              role="tab"
+              id="tab-sailing"
+              aria-selected={helmMode === 'sailing'}
+              aria-controls="panel-sailing"
+              className={helmMode === 'sailing' ? 'active' : ''}
+              onClick={() => setHelmMode('sailing')}
+            >
+              Sailing
+            </button>
+          </div>
+        )}
         <button
           type="button"
           className={`helm-gear${controllers ? ' open' : ''}`}
@@ -89,7 +92,7 @@ function SailHelm() {
           <GearIcon />
         </button>
       </div>
-      {helmMode === 'engine' ? <Throttles /> : <SailingControls />}
+      {helmMode === 'engine' ? <Throttles single={single} /> : <SailingControls />}
       {controllers && createPortal(<ControllerSetup onClose={() => setControllers(false)} />, document.body)}
     </div>
   )

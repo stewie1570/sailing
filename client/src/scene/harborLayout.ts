@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import type { MapData } from '../map/mapData'
-import { FERRY_BEAM, FERRY_LOA, SAIL_BEAM, SAIL_LOA, type VesselKind } from './boat/vessel'
+import { FERRY_BEAM, FERRY_LOA, MOTOR_BEAM, MOTOR_LOA, SAIL_BEAM, SAIL_LOA, type VesselKind } from './boat/vessel'
 
 const WALK = 14
 const FINGER = 8.5
@@ -415,6 +415,7 @@ export function berths(metersPerPixel = CHART_MPP): Slip[] {
 }
 
 export function berthsFor(kind: VesselKind, metersPerPixel = CHART_MPP): Slip[] {
+  if (kind === 'motor') return berthsFor('sail', metersPerPixel).map(berth => ({ ...berth, kind }))
   return berths(metersPerPixel).filter((berth) => berth.kind === kind)
 }
 
@@ -430,6 +431,7 @@ export function randomBerth(kind: VesselKind, random: () => number = Math.random
 
 /** The slip is big enough for that hull, with water left on every side. */
 export function berthFits(berth: Slip) {
+  if (berth.kind === 'motor') return berth.length >= MOTOR_LOA + 4 && berth.width >= MOTOR_BEAM + 4
   if (berth.kind === 'ferry') return berth.length >= FERRY_LOA + 4 && berth.width >= FERRY_BEAM + 4
   return berth.length >= SAIL_LOA + 4 && berth.width >= SAIL_BEAM + 4
 }

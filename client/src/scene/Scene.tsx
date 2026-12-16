@@ -4,6 +4,7 @@ import { Suspense, use, useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { loadMapData, type MapData } from '../map/mapData'
 import { useMySlot } from '../net/session'
+import { Motorboat } from './boat/Motorboat'
 import { Boat } from './boat/Boat'
 import { Ferry } from './boat/Ferry'
 import { RemoteFleet } from './boat/RemoteFerry'
@@ -134,8 +135,11 @@ function World({ mapPromise }: { mapPromise: Promise<MapData> }) {
   const map = use(mapPromise)
   const docks = useMemo(() => dockBoxes(map), [map])
   const posts = useMemo(() => dockPiles(docks), [docks])
-  const slot = useMySlot()
+  // Keep the initial berth for the camera and the hull even if the roster changes.
+  const assignedSlot = useMySlot()
+  const [slot] = useState(assignedSlot)
   const vessel = useVessel()
+  const PlayerBoat = vessel === 'motor' ? Motorboat : vessel === 'ferry' ? Ferry : Boat
   const view = vesselView(vessel)
   const phone = usePhoneHelm()
   // The phone aim is the wheel, so the deck's 4.5 m floor would stop the lens
@@ -146,7 +150,7 @@ function World({ mapPromise }: { mapPromise: Promise<MapData> }) {
 
   // Start just astern of the boat, close enough to read the hull. The boat keeps this
   // offset, and the view yaws with the helm about a second behind.
-  const spawn = useMemo(() => spawnPose(map), [map])
+  const spawn = useMemo(() => spawnPose(map, slot), [map, slot])
   const target = useMemo(() => new THREE.Vector3(spawn.x, view.look, spawn.z), [spawn, view.look])
 
   const camera = useThree((s) => s.camera)
@@ -184,13 +188,13 @@ function World({ mapPromise }: { mapPromise: Promise<MapData> }) {
       <Sky cloudMap={map.textures.detail} />
       <Lighting />
       <Terrain map={map} />
+      <WindClock />
       <Water map={map} />
       <Trees map={map} />
       <Buoys map={map} />
-      <WindClock />
       <NightLights posts={posts}>
         <Harbors map={map} docks={docks} posts={posts} />
-        {vessel === 'ferry' ? <Ferry map={map} slot={slot} /> : <Boat map={map} slot={slot} />}
+        <PlayerBoat map={map} slot={slot} />
         <RemoteFleet map={map} />
       </NightLights>
       <ChallengeMarkers />

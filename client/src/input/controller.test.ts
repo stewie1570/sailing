@@ -194,6 +194,21 @@ async function rig() {
 }
 
 describe('default layout on the water', () => {
+  it('steers the single outboard with the left stick and throttles with the right, even after sailing', async () => {
+    const { api, helmApi, play } = await rig()
+    const vessel = await import('../scene/boat/vessel')
+    api.setHelmMode('sailing')
+    vessel.setVessel('motor')
+    play([1, -1, 0, -1], { 9: 1 })
+    expect(helmApi.getHelm()).toMatchObject({ port: 0, starboard: 1, rudder: 0.88, halyard: 0 })
+    expect(api.getController().helmMode).toBe('sailing')
+    play([0, 0, 0, 1])
+    expect(helmApi.getHelm().starboard).toBe(-1)
+    play()
+    expect(helmApi.getHelm().starboard).toBe(0)
+    vessel.setVessel('sail')
+  })
+
   it('points the engine sticks and the shared rudder the standard way, and leaves the sails alone', async () => {
     const { api, helmApi, play } = await rig()
     const { getHelm, resetHelm } = helmApi

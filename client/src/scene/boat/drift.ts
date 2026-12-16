@@ -7,13 +7,36 @@ export interface DriftConditions {
   time?: number
 }
 
-interface DriftHull {
+/** Same effective span for the slope that pushes the hull and the waves it rides. */
+export const WATERLINE = {
+  sail: { waterlineLength: 12, waterlineBeam: 4 },
+  motor: { waterlineLength: 6.8, waterlineBeam: 2.3 },
+  ferry: { waterlineLength: 40, waterlineBeam: 11 },
+}
+
+interface Waterline {
+  waterlineLength: number
+  waterlineBeam: number
+}
+
+interface DriftHull extends Waterline {
   mass: number
   endArea: number
   sideArea: number
   windArm: number
-  waterlineLength: number
-  waterlineBeam: number
+}
+
+/** Rise per metre toward the bow and port, averaged over the waterline. */
+export function swellSlope(pose: Pick<Pose, 'x' | 'z' | 'yaw'>, time: number, hull: Waterline) {
+  const { x, z, yaw } = pose
+  const s = Math.sin(yaw), c = Math.cos(yaw)
+  const halfLength = hull.waterlineLength / 2
+  const halfBeam = hull.waterlineBeam / 2
+  const bow = swell(x + halfLength * s, z + halfLength * c, time)
+  const stern = swell(x - halfLength * s, z - halfLength * c, time)
+  const port = swell(x + halfBeam * c, z - halfBeam * s, time)
+  const starboard = swell(x - halfBeam * c, z + halfBeam * s, time)
+  return { forward: (bow - stern) / hull.waterlineLength, across: (port - starboard) / hull.waterlineBeam }
 }
 
 /** Apparent wind on the exposed hull and gravity down the local water slope. */
@@ -24,20 +47,11 @@ export function driftForces(pose: Pose, { wind, time }: DriftConditions, hull: D
   let sway = airFactor * hull.sideArea * airPort * Math.abs(airPort)
   const moment = hull.windArm * sway
 
-  // Average the slope over the waterline so the push reverses with the waves.
   if (time != null) {
-    const { x, z, yaw } = pose
-    const s = Math.sin(yaw)
-    const c = Math.cos(yaw)
+    const slope = swellSlope(pose, time, hull)
     const weight = hull.mass * 9.81 * exposure
-    const halfLength = hull.waterlineLength / 2
-    const halfBeam = hull.waterlineBeam / 2
-    const bow = swell(x + halfLength * s, z + halfLength * c, time)
-    const stern = swell(x - halfLength * s, z - halfLength * c, time)
-    const port = swell(x + halfBeam * c, z - halfBeam * s, time)
-    const starboard = swell(x - halfBeam * c, z + halfBeam * s, time)
-    surge += weight * (stern - bow) / hull.waterlineLength
-    sway += weight * (starboard - port) / hull.waterlineBeam
+    surge -= weight * slope.forward
+    sway -= weight * slope.across
   }
   return { surge, sway, yaw: moment }
 }

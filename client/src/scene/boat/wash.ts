@@ -141,8 +141,8 @@ export interface EngineWash {
   hingeAlong: number
 }
 
-/** Ribbon for one screw. `side` is +1 port, −1 starboard. */
-export function createEngineWash(side: 1 | -1): EngineWash {
+/** Ribbon for one screw. `side` is +1 port, −1 starboard, 0 centreline. */
+export function createEngineWash(side: 1 | -1 | 0, screwZ = SCREW.z): EngineWash {
   const stations = APPROACH + TAIL_SEGS
   const hingeAlong = APPROACH / stations
   const center: { x: number; y: number; z: number; along: number; width: number }[] = []
@@ -222,7 +222,8 @@ export function createEngineWash(side: 1 | -1): EngineWash {
   })
 
   const mesh = new THREE.Mesh(geometry, material)
-  mesh.name = side > 0 ? 'port-wash' : 'starboard-wash'
+  mesh.position.z = screwZ - SCREW.z
+  mesh.name = side === 0 ? 'outboard-wash' : side > 0 ? 'port-wash' : 'starboard-wash'
   mesh.frustumCulled = false
   mesh.renderOrder = 3
   mesh.visible = false
@@ -400,7 +401,7 @@ export interface HullWake {
 }
 
 /** One sheet for the trail astern. Parent it to the hull. */
-export function createHullWake(): HullWake {
+export function createHullWake(stern = WAKE_STERN, halfWidth = WAKE_HALF): HullWake {
   const positions: number[] = []
   const along: number[] = []
   const side: number[] = []
@@ -409,10 +410,10 @@ export function createHullWake(): HullWake {
   for (let i = 0; i <= WAKE_ALONG; i++) {
     const a = i / WAKE_ALONG
     const dist = a * WAKE_TAIL
-    const halfW = WAKE_HALF + dist * WAKE_SPREAD
+    const halfW = halfWidth + dist * WAKE_SPREAD
     for (let j = 0; j <= WAKE_ACROSS; j++) {
       const s = (j / WAKE_ACROSS) * 2 - 1
-      positions.push(s * halfW, WAKE_Y, WAKE_STERN - dist)
+      positions.push(s * halfW, WAKE_Y, stern - dist)
       along.push(a)
       side.push(s)
     }
@@ -447,9 +448,9 @@ export function createHullWake(): HullWake {
       uBend: { value: 0 },
       uReach: { value: 0 },
       uTail: { value: WAKE_TAIL },
-      uHalf: { value: WAKE_HALF },
+      uHalf: { value: halfWidth },
       uSpread: { value: WAKE_SPREAD },
-      uStern: { value: WAKE_STERN },
+      uStern: { value: stern },
       uLift: { value: WAKE_Y },
     },
   })
