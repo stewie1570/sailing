@@ -22,26 +22,19 @@ export function Menu({ onLearn, hidden = false }: { onLearn: () => void; hidden?
         <p className="menu-lead">Sail on your own, or share the lake with a four-character code.</p>
 
         <div className="menu-vessel" role="radiogroup" aria-label="Boat">
-          <button
-            type="button"
-            role="radio"
-            aria-checked={vessel === 'sail'}
-            className={vessel === 'sail' ? 'on' : ''}
-            disabled={connecting}
-            onClick={() => setVessel('sail')}
-          >
-            Sailboat
-          </button>
-          <button
-            type="button"
-            role="radio"
-            aria-checked={vessel === 'ferry'}
-            className={vessel === 'ferry' ? 'on' : ''}
-            disabled={connecting}
-            onClick={() => setVessel('ferry')}
-          >
-            Vehicle ferry
-          </button>
+          {([['sail', 'Sailboat'], ['motor', 'Motorboat'], ['ferry', 'Vehicle ferry']] as const).map(([kind, label]) => (
+            <button
+              key={kind}
+              type="button"
+              role="radio"
+              aria-checked={vessel === kind}
+              className={vessel === kind ? 'on' : ''}
+              disabled={connecting}
+              onClick={() => setVessel(kind)}
+            >
+              {label}
+            </button>
+          ))}
         </div>
 
         <label className="menu-field">

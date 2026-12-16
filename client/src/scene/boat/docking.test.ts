@@ -3,7 +3,8 @@ import { Matrix4, Vector3, type InstancedMesh } from 'three'
 import type { MapData } from '../../map/mapData'
 import { alongsidePose, besidePackage, dockPoint } from '../challenge'
 import { berthsFor, CHART_MPP, chartToWorld, dockBoxes, dockPiles, fingerBerths, linkspanBerths } from '../harborLayout'
-import { createDockingTimer, createFerryDockingTimer } from './docking'
+import { createDockingTimer, createFerryDockingTimer, createMotorDockingTimer } from './docking'
+import { stepMotor } from './motorDynamics'
 import { stepMotion } from './dynamics'
 import { stepFerry } from './ferryDynamics'
 import { createMooringLines } from './mooringLines'
@@ -20,6 +21,18 @@ const stopped = { speed: 0, sway: 0, yawRate: 0 }
 const alongside = { ...alongsidePose(finger), ...stopped }
 
 describe('automatic mooring', () => {
+  it('ties the motorboat at a parcel finger and releases on a single burst astern', () => {
+    const tick = createMotorDockingTimer()
+    const boat = { ...alongside, speed: 0.1 }
+    expect(tick(0, docks, boat, 0)?.state).toBe('countdown')
+    const status = tick(3.5, docks, boat, 0)
+    expect(status?.state).toBe('moored')
+    stepMotor(boat, 0, 1, 0.05, { wind, time: 3.5 }, status?.state === 'moored')
+    expect(boat).toMatchObject(stopped)
+    expect(besidePackage(finger, { ...boat, engines: false, sails: false, moored: true }, 'motor')).toBe(true)
+    expect(tick(4, docks, boat, -0.25)?.state).toBe('near')
+  })
+
   it('shows dockable in range and counts down to the exact frame the lines go on', () => {
     const tick = createDockingTimer()
     const boat = { ...alongside, speed: 0.2 }

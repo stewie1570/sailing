@@ -1,18 +1,15 @@
 import { useFrame, useThree } from '@react-three/fiber'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useRunningLights } from '../navigationLights'
 import type { MapData } from '../../map/mapData'
 import { createFerryDockingTimer } from './docking'
 import { useMooringLines } from './mooringLines'
-import { MAX_SAILORS } from '../../net/protocol'
-import { eachFreshShip, myPlayerId, noteLocalShip } from '../../net/session'
+import { noteLocalShip } from '../../net/session'
 import { applyNudge, consumeCameraNudge } from '../cameraDrive'
 import { clearChaseBody, publishChaseBody } from '../cameraClip'
-import { QUALITY_PRESETS, useQuality } from '../quality'
-import { blocked, colliderWorld, hullClearance, hullOverlap, hullPenetration } from './collision'
 import { stepFerry } from './ferryDynamics'
-import { FERRY_LIGHTS, POD_Y, POD_Z, BRIDGE_EYE, FERRY_CARGO, buildFerry, buildPod, buildPodScrew, buildWheelhouse, ferryShape } from './ferryGeometry'
+import { FERRY_LIGHTS, POD_Y, POD_Z, BRIDGE_EYE, FERRY_CARGO, buildFerry, buildPod, buildPodScrew, buildWheelhouse } from './ferryGeometry'
 import { bridgeExitLocal, bridgeLookDir, overFerryDeck, shipToWorld, worldToShip } from './ferryBridge'
 import { useChallenge } from '../challenge'
 import { Cars } from '../ChallengeView'
@@ -20,29 +17,11 @@ import { getPods, stepPods, updatePods } from './pods'
 import {
   chaseYaw,
   CHASE_YAW_LAG,
-  integrate,
   rotateYaw,
-  spawnPose,
   swell,
-  type Pose,
 } from './physics'
-import {
-  activeClaim,
-  beginSink,
-  clearWreck,
-  decideRam,
-  freshWreck,
-  holdStill,
-  noteClaim,
-  RAM_TOUCH,
-  RESPAWN_SAFE_MS,
-  resumeBerth,
-  sinkPitch,
-  stepWreck,
-  type RamContact,
-} from './ram'
-import { hullShape } from './shapes'
-import { publishTelemetry } from './telemetry'
+import { activeClaim, freshWreck, sinkPitch } from './ram'
+import { useLocalHull } from './useLocalHull'
 import { vesselView } from './vessel'
 import { getWind } from './wind'
 
@@ -76,31 +55,8 @@ export function Ferry({ map, slot = 0 }: { map: MapData; slot?: number }) {
   const sternPod = useMemo(() => buildPod(), [])
   const bowScrew = useMemo(() => buildPodScrew(), [])
   const sternScrew = useMemo(() => buildPodScrew(), [])
-  const shape = useMemo(() => ferryShape(), [])
   const view = vesselView('ferry')
-  const quality = useQuality()
-  const preset = QUALITY_PRESETS[quality]
-  const world = useMemo(
-    () => colliderWorld(map, preset.terrainSegments, preset.treeFraction, shape),
-    [map, preset.terrainSegments, preset.treeFraction, shape],
-  )
-  const [berth] = useState(slot)
-  const origin = useMemo(() => spawnPose(map, berth), [map, berth])
-  const pose = useMemo<Pose>(() => ({ ...origin }), [origin])
-  const wreckRef = useRef(freshWreck())
-  const fleetRef = useRef<{
-    id: string
-    x: number
-    z: number
-    yaw: number
-    speed: number
-    heave: number
-    sink: number
-    ram: string
-    kind: string
-    sunk: number
-    pushed: boolean
-  }[] | null>(null)
+  const { pose, world, wreckRef, stepHull } = useLocalHull(map, slot, 'ferry')
   const group = useRef<THREE.Group>(null)
   const bowRef = useRef<THREE.Group>(null)
   const sternRef = useRef<THREE.Group>(null)
@@ -145,8 +101,7 @@ export function Ferry({ map, slot = 0 }: { map: MapData; slot?: number }) {
         pose.speed = 0
         pose.sway = 0
         pose.yawRate = 0
-        clearWreck(wreckRef.current)
-        wreckRef.current.safeUntil = 0
+        Object.assign(wreckRef.current, freshWreck())
         camera.position.x += dx
         camera.position.z += dz
         follow.current.x = pose.x
@@ -159,7 +114,7 @@ export function Ferry({ map, slot = 0 }: { map: MapData; slot?: number }) {
     return () => {
       if (w.__sailing) delete w.__sailing.boat
     }
-  }, [pose, camera, controls, view.look])
+  }, [pose, wreckRef, camera, controls, view.look])
 
   useEffect(() => {
     const el = gl.domElement
@@ -233,117 +188,11 @@ export function Ferry({ map, slot = 0 }: { map: MapData; slot?: number }) {
     const time = state.clock.elapsedTime
     const wreck = wreckRef.current
     const air = { wind: getWind(), time }
-    let docking = stepDocking(time, wreck.phase === 'sail' ? lines.docks : [], pose, getPods())
-    if (wreck.phase !== 'sail') {
-      if (stepWreck(wreck, delta)) {
-        resumeBerth(pose, origin)
-        clearWreck(wreck)
-        wreck.safeUntil = performance.now() + RESPAWN_SAFE_MS
-        follow.current.yaw = origin.yaw
-      }
-    } else {
-      const fleet = fleetRef.current ??= Array.from({ length: MAX_SAILORS }, () => ({
-        id: '', x: 0, z: 0, yaw: 0, speed: 0, heave: 0, sink: 0, ram: '', kind: 'sail', sunk: 0, pushed: false,
-      }))
-      let fleetCount = 0
-      eachFreshShip((ship) => {
-        if (fleetCount >= fleet.length) return
-        const other = fleet[fleetCount++]
-        other.id = ship.playerId
-        other.x = ship.x
-        other.z = ship.z
-        other.yaw = ship.yaw
-        other.speed = ship.speed || 0
-        other.sink = ship.sink || 0
-        other.ram = ship.ram || ''
-        other.kind = ship.kind === 'ferry' ? 'ferry' : 'sail'
-        other.heave = swell(ship.x, ship.z, time) - other.sink
-        other.pushed = false
-      })
-      const started = swell(pose.x, pose.z, time)
-      for (let i = 0; i < fleetCount; i++) {
-        const other = fleet[i]
-        other.sunk = hullPenetration(
-          shape, pose.x, pose.z, pose.yaw, started,
-          other.x, other.z, other.yaw, other.heave,
-          Infinity,
-          hullShape(other.kind),
-        )
-      }
-      let boatHit = false
-      let ramSpeed = pose.speed
-      integrate(pose, delta, (x, z, yaw, probe) => {
-        const heave = swell(x, z, time)
-        if (blocked(world, x, z, yaw, heave, shape)) return true
-        for (let i = 0; i < fleetCount; i++) {
-          const other = fleet[i]
-          const pen = hullPenetration(
-            shape, x, z, yaw, heave,
-            other.x, other.z, other.yaw, other.heave,
-            Math.max(other.sunk, 1e-4),
-            hullShape(other.kind),
-          )
-          if (pen > 0 && pen > other.sunk - 0.001) {
-            if (!probe) {
-              if (!boatHit) ramSpeed = pose.speed
-              boatHit = true
-              other.pushed = true
-            }
-            return true
-          }
-        }
-        return false
-      }, (body, step) => {
-        stepPods(step)
-        stepFerry(body, getPods(), step, air, docking?.state === 'moored')
-      }, (x, z, yaw) => hullOverlap(world, x, z, yaw, swell(x, z, time), shape))
-      if (fleetCount > 0) {
-        const here = swell(pose.x, pose.z, time)
-        const contacts: RamContact[] = []
-        for (let i = 0; i < fleetCount; i++) {
-          const other = fleet[i]
-          const theirs = hullShape(other.kind)
-          const reach = shape.radius + theirs.radius + RAM_TOUCH + 1.5
-          let gap = Infinity
-          if (!other.pushed) {
-            const dx = other.x - pose.x
-            const dz = other.z - pose.z
-            if (dx * dx + dz * dz <= reach * reach) {
-              gap = hullClearance(
-                shape, pose.x, pose.z, pose.yaw, here,
-                other.x, other.z, other.yaw, other.heave,
-                theirs,
-              )
-            }
-          }
-          contacts.push({
-            id: other.id,
-            x: other.x,
-            z: other.z,
-            yaw: other.yaw,
-            speed: other.speed,
-            gap: other.pushed ? 0 : gap,
-            pushed: other.pushed,
-            ram: other.ram,
-            sinking: other.sink > 0.35,
-          })
-        }
-        const decision = decideRam(
-          myPlayerId(),
-          { x: pose.x, z: pose.z, yaw: pose.yaw, speed: boatHit ? ramSpeed : pose.speed },
-          contacts,
-          performance.now() < wreck.safeUntil,
-        )
-        if (decision.sink) {
-          beginSink(wreck, map.heightAt(pose.x, pose.z))
-          holdStill(pose)
-        } else if (decision.claim) {
-          noteClaim(wreck, decision.claim, performance.now())
-        }
-      }
-    }
-    if (wreck.phase !== 'sail') docking = null
-    publishTelemetry(pose, docking)
+    const status = stepDocking(time, wreck.phase === 'sail' ? lines.docks : [], pose, getPods())
+    const docking = stepHull(time, delta, follow.current, status, (body, step) => {
+      stepPods(step)
+      stepFerry(body, getPods(), step, air, status?.state === 'moored')
+    })
     const command = getPods()
     const bowAim = command.bowAim ?? command.bowAz
     const sternAim = command.sternAim ?? command.sternAz
@@ -465,7 +314,7 @@ export function Ferry({ map, slot = 0 }: { map: MapData; slot?: number }) {
       prev.y = y
       prev.z = pose.z
     }
-    publishChaseBody({ x: pose.x, z: pose.z, yaw: pose.yaw, y, kind: 'ferry', shape, world })
+    publishChaseBody({ x: pose.x, z: pose.z, yaw: pose.yaw, y, kind: 'ferry', shape: world.shape, world })
     // The cabin is only the outside shell. From the chair it is left off,
     // so the view is the deck and the lake.
     house.visible = !bridge.current

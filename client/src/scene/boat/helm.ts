@@ -233,7 +233,7 @@ function isTypingTarget(event: KeyboardEvent) {
  * keys ease and harden the sheet instead. Left and right always steer.
  * Q/A and E/D still move one screw, so a keyboard can split the engines.
  */
-export function useHelmKeyboard(mode: HelmMode) {
+export function useHelmKeyboard(mode: HelmMode, single = false) {
   useEffect(() => {
     const held = new Set<string>()
     const pause = { port: 0, starboard: 0, rudder: 0 }
@@ -276,7 +276,7 @@ export function useHelmKeyboard(mode: HelmMode) {
       const stbdDelta = both + (held.has('KeyE') ? 1 : 0) - (held.has('KeyD') ? 1 : 0)
       const rudderDelta = (held.has('ArrowRight') ? 1 : 0) - (held.has('ArrowLeft') ? 1 : 0)
       const sheetDelta = arrowsDriveEngines ? 0 : (held.has('ArrowUp') ? 1 : 0) - (held.has('ArrowDown') ? 1 : 0)
-      if (!drag.port && portDelta !== 0) {
+      if (!single && !drag.port && portDelta !== 0) {
         const step = nudge(port, portDelta * THROTTLE_RATE * dt, pause.port, now)
         port = step.value
         pause.port = step.heldUntil
@@ -303,6 +303,7 @@ export function useHelmKeyboard(mode: HelmMode) {
     const down = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return
       if (isTypingTarget(e)) return
+      if (single && !e.code.startsWith('Arrow')) return
       if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyQ', 'KeyA', 'KeyE', 'KeyD'].includes(e.code)) return
       e.preventDefault()
       held.add(e.code)
@@ -329,5 +330,5 @@ export function useHelmKeyboard(mode: HelmMode) {
       window.removeEventListener('keyup', up, true)
       window.removeEventListener('blur', blur)
     }
-  }, [mode])
+  }, [mode, single])
 }

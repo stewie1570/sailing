@@ -236,7 +236,7 @@ public sealed class GameHub(ILogger<GameHub> logger) : Hub<IGameClient>
 
     /// <summary>Missing means the sloop, which is what older helms still send.</summary>
     private static bool KnownHull(string? kind)
-        => kind is null or "" or "sail" or "ferry";
+        => kind is null or "" or "sail" or "motor" or "ferry";
 
     internal static string? NormalizeCode(string? raw)
     {

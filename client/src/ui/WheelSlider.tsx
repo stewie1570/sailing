@@ -89,7 +89,8 @@ function trackMid(el: HTMLElement) {
  * the rudder lies parallel with the hull. Dragging left is port helm.
  */
 export function WheelSlider() {
-  const ferry = useVessel() === 'ferry'
+  const vessel = useVessel()
+  const ferry = vessel === 'ferry'
   const helm = useHelm()
   const rootRef = useRef<HTMLDivElement>(null)
   const notch = useRef(false)
@@ -256,7 +257,7 @@ export function WheelSlider() {
       ref={rootRef}
       className={`wheel-slider${dragging ? ' dragging' : ''}`}
       role="slider"
-      aria-label="Rudder"
+      aria-label={vessel === 'motor' ? 'Outboard steering' : 'Rudder'}
       aria-valuemin={-1}
       aria-valuemax={1}
       aria-valuenow={Number(helm.rudder.toFixed(2))}

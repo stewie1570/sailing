@@ -131,7 +131,7 @@ export function ChallengeDirector() {
     const ferry = getVessel() === 'ferry'
     const helm = getHelm()
     const pods = getPods()
-    const sails = !ferry && sailsSet(getHoist(), getJibHoist(), getSpinHoist())
+    const sails = getVessel() === 'sail' && sailsSet(getHoist(), getJibHoist(), getSpinHoist())
     const engines = ferry
       ? enginesRunning(pods.bowThrust, pods.sternThrust)
       : enginesRunning(helm.port, helm.starboard)

@@ -39,14 +39,15 @@ function valueFromY(el: HTMLElement, clientY: number) {
   return 1 - 2 * clamp01(t)
 }
 
-function engineOrder(value: number) {
+function engineOrder(value: number, single = false) {
+  if (single) return Math.abs(value) <= 0.02 ? 'Neutral' : `${Math.round(Math.abs(value) * 100)}% ${value > 0 ? 'ahead' : 'astern'}`
   if (Math.abs(value) < 0.125) return 'STOP'
   const mag = Math.abs(value)
   const step = mag >= 0.875 ? 'FULL' : mag >= 0.625 ? 'HALF' : mag >= 0.375 ? 'SLOW' : 'D.SLOW'
   return `${step} ${value > 0 ? 'AHEAD' : 'ASTERN'}`
 }
 
-function Slot({ side, value }: { side: 'port' | 'starboard'; value: number }) {
+function Slot({ side, value, single }: { side: 'port' | 'starboard'; value: number; single?: boolean }) {
   const slotRef = useRef<HTMLDivElement>(null)
   const notch = useRef(false)
   const [dragging, setDragging] = useState(false)
@@ -79,7 +80,7 @@ function Slot({ side, value }: { side: 'port' | 'starboard'; value: number }) {
     setControlDrag(side, false)
   }
 
-  const label = side === 'port' ? 'Port engine' : 'Starboard engine'
+  const label = single ? 'Outboard throttle' : side === 'port' ? 'Port engine' : 'Starboard engine'
 
   return (
     <div
@@ -90,7 +91,7 @@ function Slot({ side, value }: { side: 'port' | 'starboard'; value: number }) {
       aria-valuemin={-1}
       aria-valuemax={1}
       aria-valuenow={Number(value.toFixed(2))}
-      aria-valuetext={engineOrder(value)}
+      aria-valuetext={engineOrder(value, single)}
       tabIndex={-1}
       onContextMenu={(e) => e.preventDefault()}
       onPointerDown={onDown}
@@ -104,35 +105,35 @@ function Slot({ side, value }: { side: 'port' | 'starboard'; value: number }) {
       }}
     >
       <div className="throttle-gate" />
-      <div className={`throttle-knob ${side}`} style={{ top: travelTop(value) }} />
+      <div className={`throttle-knob ${single ? 'outboard' : side}`} style={{ top: travelTop(value) }} />
     </div>
   )
 }
 
-export function Throttles() {
+export function Throttles({ single }: { single: boolean }) {
   const helm = useHelm()
   const { activeThrottles, pads } = useController()
   const sticksDrive = activeThrottles && pads.length > 0
 
   return (
-    <div id="panel-engine" role="tabpanel" aria-label="Engine" aria-labelledby="tab-engine">
-      {sticksDrive && <div className="throttle-mode">Sticks are the levers</div>}
+    <div id="panel-engine" role={single ? 'group' : 'tabpanel'} aria-label="Engine" aria-labelledby={single ? undefined : 'tab-engine'}>
+      {sticksDrive && <div className="throttle-mode">{single ? 'Stick sets throttle' : 'Sticks are the levers'}</div>}
       <div className="throttle-dir">Ahead</div>
       <div className="throttle-body">
-        <Slot side="port" value={helm.port} />
+        {!single && <Slot side="port" value={helm.port} />}
         <div className="throttle-scale" aria-hidden="true">
           {MARKS.map((m) => (
             <div key={`${m.kind}-${m.value}`} className={`tick tick-${m.kind}`} style={{ top: travelTop(m.value) }}>
-              <span>{m.label}</span>
+              <span>{single && !m.value ? 'NEUTRAL' : m.label}</span>
             </div>
           ))}
         </div>
-        <Slot side="starboard" value={helm.starboard} />
+        <Slot side="starboard" value={helm.starboard} single={single} />
       </div>
       <div className="throttle-dir">Astern</div>
       <div className="throttle-foot">
-        <div className="throttle-name">Port</div>
-        <div className="throttle-name">Stbd</div>
+        {!single && <div className="throttle-name">Port</div>}
+        <div className="throttle-name">{single ? engineOrder(helm.starboard, true) : 'Stbd'}</div>
       </div>
     </div>
   )

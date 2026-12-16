@@ -78,20 +78,22 @@ function layoutHelp(layout: LayoutChoice, detected: LayoutId | null, active: boo
 }
 
 export function ControllerSetup({ onClose }: { onClose: () => void }) {
-  const { activeThrottles, bindings, helmMode, layout, listening, pads } = useController()
+  const { activeThrottles, bindings, helmMode: savedMode, layout, listening, pads } = useController()
   const vessel = useVessel()
+  const single = vessel === 'motor'
+  const helmMode = single ? 'engine' : savedMode
   const dialogRef = useRef<HTMLDivElement>(null)
   const selectedRef = useRef<HTMLButtonElement>(null)
-  const actions = actionsFor(helmMode)
+  const actions = actionsFor(helmMode, single)
 
   useEffect(() => {
     const saved = getController()
-    const list = actionsFor(saved.helmMode)
+    const list = actionsFor(single ? 'engine' : saved.helmMode, single)
     const first = list.find((action) => !saved.bindings[scopeOf(action.id)][action.id]) ?? list[0]
     setListening(first.id)
     dialogRef.current?.focus()
     return () => setListening(null)
-  }, [])
+  }, [single])
 
   useEffect(() => {
     selectedRef.current?.scrollIntoView({ block: 'nearest' })
@@ -132,7 +134,9 @@ export function ControllerSetup({ onClose }: { onClose: () => void }) {
         <p className="controller-status">
           {pads.length === 0
             ? 'No controller yet. Press a button on it, then pick a function.'
-            : `${names.join(', ')} connected. A control can do one thing in Engine and another in Sailing. The switch picks which one runs.`}
+            : single
+              ? 'On standard pads, steer with the left stick and use the right stick for throttle. These bindings are shared with the sailboat’s wheel and starboard engine.'
+              : `${names.join(', ')} connected. A control can do one thing in Engine and another in Sailing. The switch picks which one runs.`}
         </p>
 
         <p className="controller-kicker">Default layout</p>
@@ -167,7 +171,7 @@ export function ControllerSetup({ onClose }: { onClose: () => void }) {
           </button>
         )}
 
-        <div className="controller-modes" role="group" aria-label="Programming mode">
+        {!single && <div className="controller-modes" role="group" aria-label="Programming mode">
           <button
             type="button"
             className={helmMode === 'engine' ? 'active' : ''}
@@ -184,7 +188,7 @@ export function ControllerSetup({ onClose }: { onClose: () => void }) {
           >
             Sailing
           </button>
-        </div>
+        </div>}
 
         {pads.length > 0 && (helmMode === 'engine' || vessel === 'ferry') && (
           <label className="controller-active">
@@ -227,12 +231,12 @@ export function ControllerSetup({ onClose }: { onClose: () => void }) {
                     onClick={() => setListening(action.id)}
                   >
                     <span>
-                      {action.label}
+                      {single ? action.label.replace('Starboard throttle', 'Throttle').replace('Rudder', 'Steer') : action.label}
                       {modeNote ? ` · ${modeNote}` : ''}
                       {action.id === 'toggleActive' ? (activeThrottles ? ' · on' : ' · off') : ''}
                     </span>
                     <span className="controller-bind">
-                      {boundText(binding, selected, pads.length, otherModeUse(action.id, binding, helmMode), buttons)}
+                      {boundText(binding, selected, pads.length, single ? null : otherModeUse(action.id, binding, helmMode), buttons)}
                     </span>
                   </button>
                   {binding && (

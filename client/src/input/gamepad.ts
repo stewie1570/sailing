@@ -63,8 +63,9 @@ export function scopeOf(id: ActionId): BindingScope {
 }
 
 /** Functions to program for one mode. Shared rows are in both lists. */
-export function actionsFor(mode: HelmMode) {
+export function actionsFor(mode: HelmMode, single = false) {
   return ACTIONS.filter((action) => {
+    if (single && (action.id === 'toggleHelm' || action.id === 'portAhead' || action.id === 'portAstern')) return false
     const scope = scopeOf(action.id)
     return scope === 'shared' || scope === mode
   })

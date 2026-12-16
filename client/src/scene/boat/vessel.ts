@@ -1,7 +1,10 @@
 import { useSyncExternalStore } from 'react'
 
 /** Which hull this helm is driving. Each sailor picks their own. */
-export type VesselKind = 'sail' | 'ferry'
+export type VesselKind = 'sail' | 'motor' | 'ferry'
+
+export const MOTOR_LOA = 7.54
+export const MOTOR_BEAM = 2.59
 
 const KEY = 'sailing.vessel'
 
@@ -27,14 +30,16 @@ export interface VesselView {
 }
 
 const SAIL_VIEW: VesselView = { back: 12, height: 5.2, look: 1.15, minDistance: 4.5 }
+const MOTOR_VIEW: VesselView = { back: 9.7, height: 4.6, look: 1.15, minDistance: 2.5 }
 const FERRY_VIEW: VesselView = { back: 38, height: 16, look: 3.6, minDistance: 1.5 }
 
 export function vesselView(kind: VesselKind): VesselView {
+  if (kind === 'motor') return MOTOR_VIEW
   return kind === 'ferry' ? FERRY_VIEW : SAIL_VIEW
 }
 
 export function vesselKind(raw: unknown): VesselKind {
-  return raw === 'ferry' ? 'ferry' : 'sail'
+  return raw === 'ferry' || raw === 'motor' ? raw : 'sail'
 }
 
 function loadKind(): VesselKind {

@@ -5,9 +5,7 @@ import { useRunningLights } from '../navigationLights'
 import type { MapData } from '../../map/mapData'
 import { applyCameraNudge, chaseAim, DECK_LOOK, helmLookLocal, PHONE_HELM, stepChaseCamera, type ChaseLook } from '../cameraDrive'
 import { clearChaseBody, publishChaseBody } from '../cameraClip'
-import { QUALITY_PRESETS, useQuality } from '../quality'
 import { inHarbor } from '../harborLayout'
-import { blocked, colliderWorld, hullClearance, hullOverlap, hullPenetration } from './collision'
 import {
   SLOOP_LIGHTS,
   buildBoom,
@@ -36,11 +34,8 @@ import { getHelm, updateHelm } from './helm'
 import {
   chaseYaw,
   CHASE_YAW_LAG,
-  integrate,
   MOTION,
-  spawnPose,
   swell,
-  type Pose,
 } from './physics'
 import { createDockingTimer } from './docking'
 import { useMooringLines } from './mooringLines'
@@ -48,25 +43,10 @@ import { stepMotion, WHEEL_LOCK, RUDDER_LOCK } from './dynamics'
 import { heelTarget, stepHeel } from './heel'
 import { getBoom, getClew, getHoist, getJibHoist, getSpinHalf, getSpinHoist, luffAmount, readRig, stepHoist, stepJibHoist, stepSpinHoist } from './sail'
 import { getWind, getWindDebug } from './wind'
-import { hullShape } from './shapes'
-import { MAX_SAILORS } from '../../net/protocol'
-import { eachFreshShip, myPlayerId, noteLocalShip } from '../../net/session'
-import {
-  activeClaim,
-  beginSink,
-  clearWreck,
-  decideRam,
-  freshWreck,
-  holdStill,
-  noteClaim,
-  RAM_TOUCH,
-  RESPAWN_SAFE_MS,
-  resumeBerth,
-  sinkPitch,
-  stepWreck,
-  type RamContact,
-} from './ram'
-import { enginesRunning, publishTelemetry, publishWheel, publishWheelWorld } from './telemetry'
+import { noteLocalShip } from '../../net/session'
+import { activeClaim, freshWreck, sinkPitch } from './ram'
+import { useLocalHull } from './useLocalHull'
+import { enginesRunning, publishWheel, publishWheelWorld } from './telemetry'
 import { createEngineWash, createHullWake, disposeEngineWash, disposeHullWake, poseEngineWash, poseHullWake } from './wash'
 
 type OrbitLike = { target: THREE.Vector3; update: () => void }
@@ -124,30 +104,7 @@ export function Boat({ map, slot = 0 }: { map: MapData; slot?: number }) {
   const stbdWash = useMemo(() => createEngineWash(-1), [])
   const hullWake = useMemo(() => createHullWake(), [])
   const hardware = useMemo(() => helmHardware(), [])
-  const quality = useQuality()
-  const preset = QUALITY_PRESETS[quality]
-  const world = useMemo(
-    () => colliderWorld(map, preset.terrainSegments, preset.treeFraction),
-    [map, preset.terrainSegments, preset.treeFraction],
-  )
-  // The slot is the berth assigned when we entered. Later roster edits must not move the hull.
-  const [berth] = useState(slot)
-  const origin = useMemo(() => spawnPose(map, berth), [map, berth])
-  const pose = useMemo<Pose>(() => ({ ...origin }), [origin])
-  const wreckRef = useRef(freshWreck())
-  const fleetRef = useRef<{
-    id: string
-    x: number
-    z: number
-    yaw: number
-    speed: number
-    heave: number
-    sink: number
-    ram: string
-    kind: string
-    sunk: number
-    pushed: boolean
-  }[] | null>(null)
+  const { pose, world, wreckRef, stepHull } = useLocalHull(map, slot, 'sail')
   const group = useRef<THREE.Group>(null)
   const attitude = useRef<THREE.Group>(null)
   const heel = useRef(0)
@@ -233,10 +190,7 @@ export function Boat({ map, slot = 0 }: { map: MapData; slot?: number }) {
         pose.speed = 0
         pose.sway = 0
         pose.yawRate = 0
-        clearWreck(wreckRef.current)
-        wreckRef.current.safeUntil = 0
-        wreckRef.current.claimId = ''
-        wreckRef.current.claimUntil = 0
+        Object.assign(wreckRef.current, freshWreck())
         camera.position.x += dx
         camera.position.z += dz
         follow.current.x = pose.x
@@ -262,7 +216,7 @@ export function Boat({ map, slot = 0 }: { map: MapData; slot?: number }) {
       delete w.__sailing.boat
       delete w.__sailing.wind
     }
-  }, [pose, camera, controls])
+  }, [pose, wreckRef, camera, controls])
 
   useFrame((state, delta) => {
     const drive = getHelm()
@@ -281,121 +235,10 @@ export function Boat({ map, slot = 0 }: { map: MapData; slot?: number }) {
       spinHoist: getSpinHoist(),
     }
     const wreck = wreckRef.current
-    let docking = stepDocking(time, wreck.phase === 'sail' ? lines.docks : [], pose, drive, sail)
-    if (wreck.phase !== 'sail') {
-      if (stepWreck(wreck, delta)) {
-        resumeBerth(pose, origin)
-        clearWreck(wreck)
-        wreck.safeUntil = performance.now() + RESPAWN_SAFE_MS
-        follow.current.yaw = origin.yaw
-      }
-    } else {
-      // Other sailors are the authority for their own boats. This hull stops against
-      // the pose they published, the way it stops against a dock. If a late packet
-      // left us inside them, a move that climbs back out is still allowed. A bow
-      // that drives into them names them; the named hull sinks and respawns.
-      const fleet = fleetRef.current ??= Array.from({ length: MAX_SAILORS }, () => ({
-        id: '', x: 0, z: 0, yaw: 0, speed: 0, heave: 0, sink: 0, ram: '', kind: 'sail', sunk: 0, pushed: false,
-      }))
-      let fleetCount = 0
-      eachFreshShip((ship) => {
-        if (fleetCount >= fleet.length) return
-        const other = fleet[fleetCount++]
-        other.id = ship.playerId
-        other.x = ship.x
-        other.z = ship.z
-        other.yaw = ship.yaw
-        other.speed = ship.speed || 0
-        other.sink = ship.sink || 0
-        other.ram = ship.ram || ''
-        other.kind = ship.kind === 'ferry' ? 'ferry' : 'sail'
-        other.heave = swell(ship.x, ship.z, time) - other.sink
-        other.pushed = false
-      })
-      const started = swell(pose.x, pose.z, time)
-      for (let i = 0; i < fleetCount; i++) {
-        const other = fleet[i]
-        other.sunk = hullPenetration(
-          world.shape, pose.x, pose.z, pose.yaw, started,
-          other.x, other.z, other.yaw, other.heave,
-          Infinity,
-          hullShape(other.kind),
-        )
-      }
-      let boatHit = false
-      let ramSpeed = pose.speed
-      integrate(pose, delta, (x, z, yaw, probe) => {
-        const heave = swell(x, z, time)
-        if (blocked(world, x, z, yaw, heave)) return true
-        for (let i = 0; i < fleetCount; i++) {
-          const other = fleet[i]
-          const pen = hullPenetration(
-            world.shape, x, z, yaw, heave,
-            other.x, other.z, other.yaw, other.heave,
-            Math.max(other.sunk, 1e-4),
-            hullShape(other.kind),
-          )
-          if (pen > 0 && pen > other.sunk - 0.001) {
-            // Clearance samples must not count as driving into someone.
-            if (!probe) {
-              if (!boatHit) ramSpeed = pose.speed
-              boatHit = true
-              other.pushed = true
-            }
-            return true
-          }
-        }
-        return false
-      }, (body, step) => {
-        stepMotion(body, drive, step, { time, wind, sail }, docking?.state === 'moored')
-      }, (x, z, yaw) => hullOverlap(world, x, z, yaw, swell(x, z, time)))
-      if (fleetCount > 0) {
-        const here = swell(pose.x, pose.z, time)
-        const contacts: RamContact[] = []
-        for (let i = 0; i < fleetCount; i++) {
-          const other = fleet[i]
-          const theirs = hullShape(other.kind)
-          const reach = world.shape.radius + theirs.radius + RAM_TOUCH + 1.5
-          let gap = Infinity
-          if (!other.pushed) {
-            const dx = other.x - pose.x
-            const dz = other.z - pose.z
-            if (dx * dx + dz * dz <= reach * reach) {
-              gap = hullClearance(
-                world.shape, pose.x, pose.z, pose.yaw, here,
-                other.x, other.z, other.yaw, other.heave,
-                theirs,
-              )
-            }
-          }
-          contacts.push({
-            id: other.id,
-            x: other.x,
-            z: other.z,
-            yaw: other.yaw,
-            speed: other.speed,
-            gap: other.pushed ? 0 : gap,
-            pushed: other.pushed,
-            ram: other.ram,
-            sinking: other.sink > 0.35,
-          })
-        }
-        const decision = decideRam(
-          myPlayerId(),
-          { x: pose.x, z: pose.z, yaw: pose.yaw, speed: boatHit ? ramSpeed : pose.speed },
-          contacts,
-          performance.now() < wreck.safeUntil,
-        )
-        if (decision.sink) {
-          beginSink(wreck, map.heightAt(pose.x, pose.z))
-          holdStill(pose)
-        } else if (decision.claim) {
-          noteClaim(wreck, decision.claim, performance.now())
-        }
-      }
-    }
-    if (wreck.phase !== 'sail') docking = null
-    publishTelemetry(pose, docking)
+    const status = stepDocking(time, wreck.phase === 'sail' ? lines.docks : [], pose, drive, sail)
+    const docking = stepHull(time, delta, follow.current, status, (body, step) => {
+      stepMotion(body, drive, step, { time, wind, sail }, status?.state === 'moored')
+    })
 
     const spin = Math.min(Math.max(delta, 0), 0.1)
     if (wheelRef.current) wheelRef.current.rotation.z = drive.rudder * WHEEL_LOCK

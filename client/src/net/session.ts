@@ -3,7 +3,7 @@ import { useSyncExternalStore } from 'react'
 import { resetHelm } from '../scene/boat/helm'
 import { resetPods } from '../scene/boat/pods'
 import { resetSail } from '../scene/boat/sail'
-import { getVessel, vesselKind } from '../scene/boat/vessel'
+import { getVessel, vesselKind, type VesselKind } from '../scene/boat/vessel'
 import { followWind, getWind, releaseWind, resetWind } from '../scene/boat/wind'
 import { gameMinutes, startDay } from '../scene/dayClock'
 import { exitFullscreen } from '../ui/fullscreen'
@@ -94,7 +94,7 @@ let shipOrder: readonly string[] = []
 const shipListeners = new Set<() => void>()
 
 /** '' until the first packet. After that, the hull they are actually driving. */
-export function useShipKind(playerId: string): '' | 'sail' | 'ferry' {
+export function useShipKind(playerId: string): '' | VesselKind {
   return useSyncExternalStore(
     (cb) => {
       shipListeners.add(cb)
@@ -103,7 +103,7 @@ export function useShipKind(playerId: string): '' | 'sail' | 'ferry' {
     () => {
       const ship = ships.get(playerId)
       if (!ship) return ''
-      return ship.kind === 'ferry' ? 'ferry' : 'sail'
+      return vesselKind(ship.kind)
     },
   )
 }
@@ -453,7 +453,7 @@ async function sendShip() {
     sway: round(localShip.sway, 2),
     sink: round(localShip.sink, 2),
     ram: localShip.ram,
-    kind: localShip.kind === 'ferry' ? 'ferry' : 'sail',
+    kind: vesselKind(localShip.kind),
     bowAz: round(localShip.bowAz ?? 0, 4),
     sternAz: round(localShip.sternAz ?? 0, 4),
     bowThrust: round(localShip.bowThrust ?? 0, 3),

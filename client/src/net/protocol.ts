@@ -1,3 +1,5 @@
+import type { VesselKind } from '../scene/boat/vessel'
+
 /** Room codes skip letters that look like digits, so a code read across the cockpit is unambiguous. */
 export const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 export const ROOM_CODE_LENGTH = 4
@@ -35,10 +37,11 @@ export interface RoomMessage {
  */
 export interface ShipVisual {
   /** Missing on an older packet. Treat that as the sloop. */
-  kind?: 'sail' | 'ferry'
+  kind?: VesselKind
   x: number
   z: number
   yaw: number
+  /** Motorboats use rudder for steering and starboard for their one throttle. */
   rudder: number
   port: number
   starboard: number

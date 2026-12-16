@@ -2,7 +2,7 @@ import type { Berth, DockBox } from '../harborLayout'
 import type { Pose } from './physics'
 import type { Pods } from './pods'
 import { enginesRunning } from './telemetry'
-import { FERRY_BEAM, FERRY_LOA, SAIL_LOA, type VesselKind } from './vessel'
+import { FERRY_BEAM, FERRY_LOA, MOTOR_BEAM, MOTOR_LOA, SAIL_LOA, type VesselKind } from './vessel'
 import { MS_TO_KN } from './wind'
 
 export interface BoatSample extends Pose {
@@ -12,7 +12,7 @@ export interface BoatSample extends Pose {
 }
 
 /** Maximum combined surge and sway in m/s. */
-const STOP_SPEED = { sail: 1.2 / MS_TO_KN, ferry: 0.22 }
+const STOP_SPEED = { sail: 1.2 / MS_TO_KN, motor: 1.2 / MS_TO_KN, ferry: 0.22 }
 const DOCK_DELAY = 3.5
 const STOP_YAW = 0.12
 /** Outboard of the dock face and still "right next to" it. */
@@ -22,11 +22,16 @@ const FACE_IN = 1.4
 
 const SAIL_STATIONS = [-6.2, -3, 0, 3, 6.2]
 const SAIL_BEAMS = [-1.8, 0, 1.8]
+const MOTOR_SAMPLES = {
+  stations: [-MOTOR_LOA / 2, -1.8, 0, 1.8, 3.2],
+  beams: [-MOTOR_BEAM / 2, 0, MOTOR_BEAM / 2],
+}
 const FERRY_BOW = FERRY_LOA / 2 - 1.2
 const FERRY_STATIONS = [-FERRY_BOW, -FERRY_BOW * 0.45, 0, FERRY_BOW * 0.45, FERRY_BOW]
 const FERRY_BEAMS = [-(FERRY_BEAM / 2 - 0.8), 0, FERRY_BEAM / 2 - 0.8]
 
 function hullSamples(kind: VesselKind) {
+  if (kind === 'motor') return MOTOR_SAMPLES
   return kind === 'ferry'
     ? { stations: FERRY_STATIONS, beams: FERRY_BEAMS }
     : { stations: SAIL_STATIONS, beams: SAIL_BEAMS }
@@ -50,6 +55,12 @@ export function createDockingTimer() {
   const tick = dockingTimer('sail')
   return (now: number, docks: readonly DockBox[], pose: Pose, drive: Engines, sail: Sails) =>
     tick(now, docks, pose, enginesRunning(drive.port, drive.starboard), sailsSet(sail.hoist, sail.jibHoist, sail.spinHoist))
+}
+
+export function createMotorDockingTimer() {
+  const tick = dockingTimer('motor')
+  return (now: number, docks: readonly DockBox[], pose: Pose, throttle: number) =>
+    tick(now, docks, pose, enginesRunning(throttle, 0), false)
 }
 
 export function createFerryDockingTimer() {
@@ -116,9 +127,9 @@ export function dockGap(dock: Dock, pose: Pose, kind: VesselKind, parcel?: { alo
   return gap
 }
 
-/** Sloops can use any wooden dock. Ferries can only tie up at the terminals. */
+/** Sloops and motorboats can use any wooden dock. Ferries can only tie up at the terminals. */
 function nearestDock(docks: readonly DockBox[], pose: Pose, kind: VesselKind) {
-  const length = kind === 'ferry' ? FERRY_LOA : SAIL_LOA
+  const length = kind === 'ferry' ? FERRY_LOA : kind === 'motor' ? MOTOR_LOA : SAIL_LOA
   let nearest: DockBox | null = null
   let best = Infinity
   for (const dock of docks) {
