@@ -7,11 +7,17 @@ import { steadyWaveScale } from './wind'
 // Spread wind energy across fixed directions. When the breeze veers we change
 // amplitudes, so the phases stay continuous even kilometres from the origin.
 const wavelengths = [18, 14, 22, 16, 24, 13, 19, 15, 23, 17, 21, 12]
-const waves = wavelengths.map((length, i) => {
+export const windWaves = wavelengths.map((length, i) => {
   const angle = i * 2 * Math.PI / wavelengths.length
   const k = 2 * Math.PI / length
   return { x: Math.sin(angle), z: Math.cos(angle), k, omega: Math.sqrt(9.81 * k), phase: i * 2.4 }
 })
+
+/** Deep-water amplitude in metres. Only waves travelling downwind contribute. */
+export function waveAmplitude(wave: typeof windWaves[number], wx: number, wz: number, scale: number) {
+  const alignment = wave.x * wx + wave.z * wz
+  return alignment > 0 ? 0.1 * scale * alignment ** 6 : 0
+}
 
 function sinc(x: number) {
   return Math.abs(x) < 1e-6 ? 1 : Math.sin(x) / x
@@ -30,10 +36,9 @@ export function waveMotion(kind: VesselKind, pose: WavePose, time: number, wind:
   let roll = swell.across
   let heave = 0
 
-  // Short wind waves are below the water mesh resolution. Reduce their
-  // height in the shallows as the water shader does for its surface chop.
+  // Same shelter in shallow water as the surface shader.
   const shelter = 0.35 + 0.65 * Math.min(1, Math.max(0, depth / 6))
-  const height = 0.1 * (wind.waveScale ?? steadyWaveScale(wind.speed)) * shelter
+  const scale = wind.waveScale ?? steadyWaveScale(wind.speed)
   const wx = Math.sin(wind.blowYaw), wz = Math.cos(wind.blowYaw)
   // Estimate the effective draft including added water mass at 5% of length.
   const natural = Math.sqrt(9.81 / (0.05 * length))
@@ -45,9 +50,9 @@ export function waveMotion(kind: VesselKind, pose: WavePose, time: number, wind:
   // The sloop's keel resists the sideways sweep of a rolling hull even
   // under engine. The drawing rig adds a separate aerodynamic contribution.
   const rollDamping = hullDamping + (kind === 'sail' ? 0.5 * flow + sailDamping : 0)
-  for (const wave of waves) {
-    const alignment = wave.x * wx + wave.z * wz
-    if (alignment <= 0) continue
+  for (const wave of windWaves) {
+    const height = waveAmplitude(wave, wx, wz, scale)
+    if (height === 0) continue
     const forward = wave.k * (wave.x * s + wave.z * c)
     const across = wave.k * (wave.x * c - wave.z * s)
     // Average a sinusoid over the waterplane. A long hull spans several
@@ -59,7 +64,7 @@ export function waveMotion(kind: VesselKind, pose: WavePose, time: number, wind:
     const stiffness = 1 - r * r
     const damping = 2 * hullDamping * r
     const rollDrag = 2 * rollDamping * r
-    const amplitude = height * alignment ** 6 * footprint
+    const amplitude = height * shelter * footprint
     const phase = wave.k * (wave.x * x + wave.z * z) - wave.omega * time + wave.phase
     const rise = amplitude * Math.sin(phase), slope = amplitude * Math.cos(phase)
     // Resolve the sine and cosine terms separately so roll has its own

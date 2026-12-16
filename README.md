@@ -60,7 +60,7 @@ Unity-WebGL because:
 | Element | Technique | Cost |
 | --- | --- | --- |
 | Terrain | One static mesh displaced on the CPU from a 16-bit heightmap; Lambert + hemisphere lighting; painted colour texture + tiling detail noise; slope-based rock tint | 1 draw, 100k–400k tris by quality |
-| Water | One plane with gentle vertex swell. Fragment: 3 scrolling normal-map taps + 2 directional sine waves, Schlick Fresnel, analytic sky reflection (no render target), sun glitter with distance-dependent roughness, depth-driven colour/transparency and shoreline foam from an 8-bit depth texture | 1 draw |
+| Water | One grid with a dense centre. Vertices follow the swell and nearby wind waves. Two normal-map samples add ripples to the sky reflection, sun glitter and occasional whitecaps. An 8-bit depth texture controls colour, transparency, wave shelter and shoreline foam. | 1 draw, 8,192 triangles on low |
 | Sky | Analytic gradient dome shared with the water reflection + a 2-tap cloud layer | 1 draw |
 | Trees | Two instanced meshes, ~7k instances along shorelines. Full palm (58 tris) within 650 m, simple palm (22 tris) beyond it | 2 draws |
 | Buoys / harbours | Instanced primitives; buoys bob with the swell | 5 draws |
@@ -128,7 +128,9 @@ The [wave model](client/src/scene/boat/waves.ts) samples the lake's long swell a
 
 As speed builds, flow along the hull damps short-wave motion. The model scales speed by waterline length using the Froude number. The sloop gets extra roll damping from its keel, even under engine. Sails that are drawing also steady the roll around the boat's usual heel. This effect fades as the sails luff or furl. Speed and wave direction still matter, so a faster ride can feel rougher on some headings.
 
-The short waves animate the hull and its fittings locally for every player. They leave the collision waterline, steering forces and coarse water mesh unchanged. The longer swell still drives drift. Mooring lines follow the moving cleats while their other ends stay fixed to the piles.
+The [water surface](client/src/scene/Water.tsx) uses the same wave directions, phases and amplitudes as the hulls. Its grid follows the camera in whole 2 m steps so the waves stay anchored in world space. The shader calculates height and slope at nearby vertices. Short waves fade between 38 and 54 m from the camera as grid spacing increases. The long swell, reflections and fine ripples continue beyond that range.
+
+Each player's device animates the surface, hulls and fittings locally. Hull size, speed and sail trim affect how the boat rides those waves. The collision waterline and steering forces stay unchanged. The longer swell still drives drift. Mooring lines follow the moving cleats while their other ends stay fixed to the piles.
 
 ### Motorboat physics
 
