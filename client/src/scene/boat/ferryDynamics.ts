@@ -1,4 +1,4 @@
-import { driftForces, type DriftConditions } from './drift'
+import { driftForces, type DriftConditions, WATERLINE } from './drift'
 import type { Pose } from './physics'
 import type { Pods } from './pods'
 import { holdStill } from './ram'
@@ -41,8 +41,7 @@ const HULL = {
   endArea: 36,
   sideArea: 124,
   windArm: 0.5,
-  waterlineLength: 40,
-  waterlineBeam: 11,
+  ...WATERLINE.ferry,
 }
 
 function clamp(v: number, lo: number, hi: number) {

@@ -6,7 +6,7 @@ import type { MapData } from '../../map/mapData'
 import { remoteShip, shipIsFresh } from '../../net/session'
 import { inHarbor } from '../harborLayout'
 import { createDockingTimer } from './docking'
-import { useMooringLines } from './mooringLines'
+import { useHullMotion } from './useHullMotion'
 import { RUDDER_LOCK, WHEEL_LOCK } from './dynamics'
 import {
   SLOOP_LIGHTS,
@@ -30,8 +30,6 @@ import {
 } from './geometry'
 import { heelTarget, stepHeel } from './heel'
 import { useRemotePose } from './useRemotePose'
-import { swell } from './physics'
-import { sinkPitch } from './ram'
 import { apparentWind, spinHalfFromCenter } from './sail'
 import { enginesRunning } from './telemetry'
 import { getWind } from './wind'
@@ -46,7 +44,7 @@ import { createEngineWash, createHullWake, disposeEngineWash, disposeHullWake, p
 export function RemoteBoat({ playerId, map }: { playerId: string; map: MapData }) {
   const hull = useMemo(() => buildSailboat(), [])
   const showLights = useRunningLights(hull, SLOOP_LIGHTS)
-  const lines = useMooringLines(map)
+  const { group, attitude, lines, rideWaves, setVisible } = useHullMotion(map, 'sail')
   const stepDocking = useMemo(() => createDockingTimer(), [])
   const fenders = useMemo(() => buildFenders(), [])
   const [fendersHung, setFendersHung] = useState(false)
@@ -69,8 +67,6 @@ export function RemoteBoat({ playerId, map }: { playerId: string; map: MapData }
   const hullWake = useMemo(() => createHullWake(), [])
   const hardware = useMemo(() => helmHardware(), [])
   const nameTag = useMemo(() => makeNameSprite('Sailor'), [])
-  const group = useRef<THREE.Group>(null)
-  const attitude = useRef<THREE.Group>(null)
   const heel = useRef(0)
   const wheelRef = useRef<THREE.Group>(null)
   const boomRef = useRef<THREE.Group>(null)
@@ -102,12 +98,9 @@ export function RemoteBoat({ playerId, map }: { playerId: string; map: MapData }
   useFrame((state, delta) => {
     showLights('off')
     const ship = remoteShip(playerId)
-    const g = group.current
-    if (!ship || !g) return
-    const fresh = shipIsFresh(playerId)
-    g.visible = fresh
+    const fresh = !!ship && shipIsFresh(playerId)
+    setVisible(fresh)
     if (!fresh) return
-
     if (ship.name !== titled.current) {
       titled.current = ship.name
       retitle(nameTag, ship.name)
@@ -117,11 +110,8 @@ export function RemoteBoat({ playerId, map }: { playerId: string; map: MapData }
     const pose = interpolate(ship, step)
     const sink = ship.sink || 0
     const time = state.clock.elapsedTime
-    g.position.set(pose.x, swell(pose.x, pose.z, time) - pose.sink, pose.z)
     const hung = inHarbor(map, pose.x, pose.z)
     if (hung !== fendersHung) setFendersHung(hung)
-    g.rotation.x = sinkPitch(pose.sink)
-    g.rotation.y = pose.yaw
     const aw = apparentWind(
       { yaw: pose.yaw, speed: ship.speed || 0, sway: ship.sway || 0 },
       getWind(),
@@ -135,14 +125,13 @@ export function RemoteBoat({ playerId, map }: { playerId: string; map: MapData }
       (ship.spinHoist || 0) * (1 - (ship.spinLuff || 0)),
     )
     heel.current = stepHeel(heel.current, target, step)
-    if (attitude.current) attitude.current.rotation.z = heel.current
 
     // A made-fast owner publishes zero way. Use the packet for detection
     // and the interpolated hull for the leads, without simulating a second boat.
     const docking = stepDocking(time, sink ? [] : lines.docks, { ...ship, yawRate: 0 }, ship, ship)
     const dock = docking?.state === 'moored' && !ship.speed && !ship.sway ? docking.dock : null
     showLights(dock || sink ? 'off' : enginesRunning(ship.port, ship.starboard) ? 'power' : 'sail')
-    lines.update(dock, pose, g.position.y, heel.current)
+    rideWaves(pose, time, pose.sink, dock, heel.current)
 
     const spin = Math.min(step, 0.1)
     if (wheelRef.current) wheelRef.current.rotation.z = ship.rudder * WHEEL_LOCK
@@ -183,10 +172,10 @@ export function RemoteBoat({ playerId, map }: { playerId: string; map: MapData }
 
   return (
     <group ref={group}>
+      <primitive object={nameTag} />
       <group ref={attitude}>
         <primitive object={hull} />
         <primitive object={fenders} visible={fendersHung} />
-        <primitive object={nameTag} />
         <group ref={boomRef} position={[rig.boomX, rig.boomY, rig.boomZ]}>
           <primitive object={boomMesh} />
           <group ref={sailRef} visible={false}>

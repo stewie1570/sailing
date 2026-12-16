@@ -8,6 +8,7 @@ import { createOutboard, stepMotor } from './motorDynamics'
 import { stepMotion } from './dynamics'
 import { stepFerry } from './ferryDynamics'
 import { createMooringLines } from './mooringLines'
+import { MOTOR_LEADS } from './motorGeometry'
 import { formatDocking } from './telemetry'
 import { MOTOR_BEAM } from './vessel'
 import { MS_TO_KN, WIND_SPEED_MAX } from './wind'
@@ -137,10 +138,16 @@ describe('automatic mooring', () => {
         const across = side * (dock.thickness / 2 + MOTOR_BEAM / 2 + gap)
         const boat = { ...dockPoint(dock, 0, across), yaw: dock.rotationY + Math.PI / 2 }
         for (const heave of [-0.12, 0.12]) {
-          lines.update(dock, boat, heave, 0)
+          const deck = new Matrix4().makeRotationX(heave / 3)
+            .multiply(new Matrix4().makeRotationZ(-side * 0.06)).setPosition(0, heave / 2, 0)
+          lines.update(dock, boat, heave, deck)
           expect(lines.mesh.count).toBeGreaterThan(0)
           for (let i = 0; i < lines.mesh.count; i++) {
             lines.mesh.getMatrixAt(i, matrix)
+            if (i % (lines.mesh.count / 2) === 0) {
+              point.set(0, -0.5, 0).applyMatrix4(matrix)
+              expect(MOTOR_LEADS.some(lead => lead.clone().applyMatrix4(deck).distanceTo(point) < 0.005)).toBe(true)
+            }
             for (let j = 0; j <= 20; j++) {
               point.set(0, j / 20 - 0.5, 0).applyMatrix4(matrix)
               // With the boat parallel to the dock, local +x points across it.
@@ -156,7 +163,7 @@ describe('automatic mooring', () => {
             }
           }
         }
-        lines.update(null, boat, 0, 0)
+        lines.update(null, boat, 0)
       }
     }
     lines.dispose()
@@ -169,10 +176,10 @@ describe('automatic mooring', () => {
       const tick = createDockingTimer()
       tick(0, lines.docks, boat, drive, sail)
       const status = tick(3.5, lines.docks, boat, drive, sail)
-      lines.update(status?.state === 'moored' ? status.dock : null, boat, 0.1, 0.02)
+      lines.update(status?.state === 'moored' ? status.dock : null, boat, 0.1, new Matrix4().makeRotationZ(0.02))
       expect(lines.mesh.visible).toBe(true)
       expect(lines.mesh.instanceMatrix.array.every(Number.isFinite)).toBe(true)
-      lines.update(null, boat, 0, 0)
+      lines.update(null, boat, 0)
       expect(lines.mesh.visible).toBe(false)
     }
     lines.dispose()
@@ -236,12 +243,12 @@ describe('ferry mooring', () => {
         expect(boat.sway).toBeGreaterThan(0)
         const status = tick(3.5, lines.docks, boat, pods)
         expect(status?.state, slip.id).toBe('moored')
-        lines.update(status?.state === 'moored' ? status.dock : null, boat, 0.1, 0)
+        lines.update(status?.state === 'moored' ? status.dock : null, boat, 0.1)
         expect(lines.mesh.visible, slip.id).toBe(true)
         expect(lines.mesh.instanceMatrix.array.every(Number.isFinite)).toBe(true)
         checkSideLines(lines.mesh, boat, slip.id)
         expect(besidePackage(targets[i], { ...boat, moored: true, sails: false, engines: false }, 'ferry')).toBe(true)
-        lines.update(null, boat, 0, 0)
+        lines.update(null, boat, 0)
         expect(lines.mesh.visible).toBe(false)
       }
     }

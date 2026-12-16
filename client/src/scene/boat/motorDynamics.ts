@@ -1,4 +1,4 @@
-import { driftForces, type DriftConditions } from './drift'
+import { driftForces, type DriftConditions, WATERLINE } from './drift'
 import { RUDDER_LOCK } from './dynamics'
 import type { Pose } from './physics'
 import { holdStill } from './ram'
@@ -14,8 +14,7 @@ const HULL = {
   endArea: 2.1,
   sideArea: 7.5,
   windArm: 0.38,
-  waterlineLength: 6.8,
-  waterlineBeam: 2.3,
+  ...WATERLINE.motor,
 }
 export const MOTOR_Z = -MOTOR_LOA / 2 - 0.22
 const WATER_DENSITY = 1000

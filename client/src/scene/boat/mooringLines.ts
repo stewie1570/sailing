@@ -11,7 +11,7 @@ import type { VesselKind } from './vessel'
 type Location = Pick<Pose, 'x' | 'z' | 'yaw'>
 
 // First point where the horizontal run from a low cleat to its pile
-// reaches timber. Check crossing walkways too. Only computed when tying up.
+// reaches timber. The cleat shifts as the boat pitches and rolls.
 function plankEdge(x: number, z: number, pile: DockPile, docks: DockBox[], radius: number) {
   let first = 1
   for (const dock of docks) {
@@ -40,7 +40,7 @@ function plankEdge(x: number, z: number, pile: DockPile, docks: DockBox[], radiu
 
 /** The two rail posts nearest the dock face. Bow-in and stern-in get a
  * pair across the end instead of a line running the length of the deck. */
-function tiePoints(dock: DockBox, piles: DockPile[], pose: Location, kind: VesselKind, docks: DockBox[], radius: number) {
+function tiePoints(dock: DockBox, piles: DockPile[], pose: Location, kind: VesselKind, docks: DockBox[]) {
   const c = Math.cos(pose.yaw)
   const s = Math.sin(pose.yaw)
   const dc = Math.cos(dock.rotationY)
@@ -78,14 +78,18 @@ function tiePoints(dock: DockBox, piles: DockPile[], pose: Location, kind: Vesse
       }
     }
     if (!pile) return []
-    const edge = kind === 'motor' ? plankEdge(x, z, pile, docks, radius) : null
-    return [{ lead, pile, edge }]
+    // Keep just the decks within a rope length of the pile, allowing a
+    // metre of movement at the cleat. Include crossing walkways.
+    const anchor = pile
+    const nearby = kind === 'motor' ? docks.filter(d =>
+      Math.hypot(d.x - anchor.x, d.z - anchor.z) <= Math.hypot(d.length, d.thickness) / 2 + Math.sqrt(best) + 1,
+    ) : null
+    return [{ lead, pile, nearby }]
   })
 }
 
 const SEGMENTS = 6
 const UP = new THREE.Vector3(0, 1, 0)
-const ROLL = new THREE.Vector3(0, 0, 1)
 
 /** One draw for both ropes. The parent follows the hull's yaw and heave. */
 export function createMooringLines(map: MapData, kind: VesselKind = 'sail') {
@@ -108,17 +112,20 @@ export function createMooringLines(map: MapData, kind: VesselKind = 'sail') {
   let tied: DockBox | null = null
   let points: ReturnType<typeof tiePoints> = []
 
-  function update(dock: DockBox | null, pose: Location, heave: number, heel: number) {
+  function update(dock: DockBox | null, pose: Location, heave: number, deckMatrix?: THREE.Matrix4) {
     if (dock !== tied) {
       tied = dock
-      points = dock ? tiePoints(dock, piles, pose, kind, docks, radius) : []
+      points = dock ? tiePoints(dock, piles, pose, kind, docks) : []
       mesh.count = points.length * SEGMENTS
     }
     mesh.visible = points.length > 0
     if (!mesh.visible) return
     let index = 0
-    for (const { lead, pile, edge } of points) {
-      start.copy(lead).applyAxisAngle(ROLL, heel)
+    for (const { lead, pile, nearby } of points) {
+      start.copy(lead)
+      if (deckMatrix) start.applyMatrix4(deckMatrix)
+      const world = next.copy(start).applyAxisAngle(UP, pose.yaw)
+      const edge = nearby ? plankEdge(pose.x + world.x, pose.z + world.z, pile, nearby, radius) : null
       const tieHeight = pile.height * (kind === 'motor' ? 0.85 : 0.55)
       end.set(pile.x - pose.x, pile.y + tieHeight - heave, pile.z - pose.z)
         .applyAxisAngle(UP, -pose.yaw)

@@ -4,7 +4,7 @@ import * as THREE from 'three'
 import { useRunningLights } from '../navigationLights'
 import type { MapData } from '../../map/mapData'
 import { createFerryDockingTimer } from './docking'
-import { useMooringLines } from './mooringLines'
+import { useHullMotion } from './useHullMotion'
 import { noteLocalShip } from '../../net/session'
 import { applyNudge, consumeCameraNudge } from '../cameraDrive'
 import { clearChaseBody, publishChaseBody } from '../cameraClip'
@@ -18,9 +18,8 @@ import {
   chaseYaw,
   CHASE_YAW_LAG,
   rotateYaw,
-  swell,
 } from './physics'
-import { activeClaim, freshWreck, sinkPitch } from './ram'
+import { activeClaim, freshWreck } from './ram'
 import { useLocalHull } from './useLocalHull'
 import { vesselView } from './vessel'
 import { getWind } from './wind'
@@ -46,7 +45,7 @@ function disposeMesh(mesh: THREE.Mesh) {
  */
 export function Ferry({ map, slot = 0 }: { map: MapData; slot?: number }) {
   const cargoOnDeck = useChallenge().cargo === 'deck'
-  const lines = useMooringLines(map, 'ferry')
+  const { group, attitude, lines, rideWaves } = useHullMotion(map, 'ferry')
   const stepDocking = useMemo(() => createFerryDockingTimer(), [])
   const hull = useMemo(() => buildFerry(), [])
   const showLights = useRunningLights(hull, FERRY_LIGHTS)
@@ -57,7 +56,6 @@ export function Ferry({ map, slot = 0 }: { map: MapData; slot?: number }) {
   const sternScrew = useMemo(() => buildPodScrew(), [])
   const view = vesselView('ferry')
   const { pose, world, wreckRef, stepHull } = useLocalHull(map, slot, 'ferry')
-  const group = useRef<THREE.Group>(null)
   const bowRef = useRef<THREE.Group>(null)
   const sternRef = useRef<THREE.Group>(null)
   const bowSpinRef = useRef<THREE.Group>(null)
@@ -230,15 +228,9 @@ export function Ferry({ map, slot = 0 }: { map: MapData; slot?: number }) {
     if (bowSpinRef.current) bowSpinRef.current.rotation.z += command.bowThrust * 14 * spin
     if (sternSpinRef.current) sternSpinRef.current.rotation.z += command.sternThrust * 14 * spin
 
-    const y = swell(pose.x, pose.z, time) - wreck.depth
     showLights(docking?.state === 'moored' || wreck.phase !== 'sail' ? 'off' : 'power')
-    lines.update(docking?.state === 'moored' ? docking.dock : null, pose, y, 0)
-    const g = group.current
-    if (g) {
-      g.position.set(pose.x, y, pose.z)
-      g.rotation.x = sinkPitch(wreck.depth)
-      g.rotation.y = pose.yaw
-    }
+    const dock = docking?.state === 'moored' ? docking.dock : null
+    const y = rideWaves(pose, time, wreck.depth, dock)
     const orbit = controls as OrbitLike | null
     if (orbit?.target) {
       const nudged = consumeCameraNudge()
@@ -322,24 +314,26 @@ export function Ferry({ map, slot = 0 }: { map: MapData; slot?: number }) {
 
   return (
     <group ref={group} position={[pose.x, 0, pose.z]} rotation={[0, pose.yaw, 0]}>
-      <primitive object={hull} />
       <primitive object={lines.mesh} />
-      <primitive object={house} />
-      {cargoOnDeck && (
-        <group position={[FERRY_CARGO.x, FERRY_CARGO.y, FERRY_CARGO.z]}>
-          <Cars file />
+      <group ref={attitude}>
+        <primitive object={hull} />
+        <primitive object={house} />
+        {cargoOnDeck && (
+          <group position={[FERRY_CARGO.x, FERRY_CARGO.y, FERRY_CARGO.z]}>
+            <Cars file />
+          </group>
+        )}
+        <group ref={bowRef} position={[0, POD_Y, POD_Z]}>
+          <primitive object={bowPod} />
+          <group ref={bowSpinRef} position={[0, 0, 1.05]}>
+            <primitive object={bowScrew} />
+          </group>
         </group>
-      )}
-      <group ref={bowRef} position={[0, POD_Y, POD_Z]}>
-        <primitive object={bowPod} />
-        <group ref={bowSpinRef} position={[0, 0, 1.05]}>
-          <primitive object={bowScrew} />
-        </group>
-      </group>
-      <group ref={sternRef} position={[0, POD_Y, -POD_Z]}>
-        <primitive object={sternPod} />
-        <group ref={sternSpinRef} position={[0, 0, 1.05]}>
-          <primitive object={sternScrew} />
+        <group ref={sternRef} position={[0, POD_Y, -POD_Z]}>
+          <primitive object={sternPod} />
+          <group ref={sternSpinRef} position={[0, 0, 1.05]}>
+            <primitive object={sternScrew} />
+          </group>
         </group>
       </group>
     </group>

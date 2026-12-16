@@ -21,7 +21,7 @@
  * part of that limit.
  */
 
-import { driftForces, type DriftConditions } from './drift'
+import { driftForces, type DriftConditions, WATERLINE } from './drift'
 import type { Pose } from './physics'
 import { holdStill } from './ram'
 import { rigForce, type SailCommand } from './sail'
@@ -63,8 +63,7 @@ const HULL = {
   sideArea: 17,
   /** Centre of windage slightly forward of the keel (m). */
   windArm: 0.3,
-  waterlineLength: 12,
-  waterlineBeam: 4,
+  ...WATERLINE.sail,
   /** Effective distance from the pivot to each end's lateral resistance (m). */
   yawArm: 3,
   swayLin: 2200,

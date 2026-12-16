@@ -4,11 +4,9 @@ import * as THREE from 'three'
 import { useRunningLights } from '../navigationLights'
 import type { MapData } from '../../map/mapData'
 import { createFerryDockingTimer } from './docking'
-import { useMooringLines } from './mooringLines'
+import { useHullMotion } from './useHullMotion'
 import { remoteShip, shipIsFresh, useRemoteShipIds, useShipKind } from '../../net/session'
 import { FERRY_LIGHTS, POD_Y, POD_Z, buildFerry, buildPod, buildPodScrew, buildWheelhouse } from './ferryGeometry'
-import { swell } from './physics'
-import { sinkPitch } from './ram'
 import { RemoteMotorboat } from './Motorboat'
 import { useRemotePose } from './useRemotePose'
 import { RemoteBoat, makeNameSprite, retitle } from './RemoteBoat'
@@ -26,7 +24,7 @@ function disposeMesh(mesh: THREE.Mesh) {
  * step their dynamics.
  */
 export function RemoteFerry({ playerId, map }: { playerId: string; map: MapData }) {
-  const lines = useMooringLines(map, 'ferry')
+  const { group, attitude, lines, rideWaves, setVisible } = useHullMotion(map, 'ferry')
   const stepDocking = useMemo(() => createFerryDockingTimer(), [])
   const hull = useMemo(() => buildFerry(), [])
   const showLights = useRunningLights(hull, FERRY_LIGHTS)
@@ -36,7 +34,6 @@ export function RemoteFerry({ playerId, map }: { playerId: string; map: MapData 
   const bowScrew = useMemo(() => buildPodScrew(), [])
   const sternScrew = useMemo(() => buildPodScrew(), [])
   const nameTag = useMemo(() => makeNameSprite('Sailor', 8.4, 11), [])
-  const group = useRef<THREE.Group>(null)
   const bowRef = useRef<THREE.Group>(null)
   const sternRef = useRef<THREE.Group>(null)
   const bowSpinRef = useRef<THREE.Group>(null)
@@ -56,10 +53,8 @@ export function RemoteFerry({ playerId, map }: { playerId: string; map: MapData 
   useFrame((state, delta) => {
     showLights('off')
     const ship = remoteShip(playerId)
-    const g = group.current
-    if (!ship || !g) return
-    const fresh = shipIsFresh(playerId)
-    g.visible = fresh
+    const fresh = !!ship && shipIsFresh(playerId)
+    setVisible(fresh)
     if (!fresh) return
     if (ship.name !== titled.current) {
       titled.current = ship.name
@@ -69,9 +64,6 @@ export function RemoteFerry({ playerId, map }: { playerId: string; map: MapData 
     const pose = interpolate(ship, step)
     const sink = ship.sink || 0
     const time = state.clock.elapsedTime
-    g.position.set(pose.x, swell(pose.x, pose.z, time) - pose.sink, pose.z)
-    g.rotation.x = sinkPitch(pose.sink)
-    g.rotation.y = pose.yaw
     // Like the sloop, use the published motion for docking and the interpolated hull for the ropes.
     const docking = stepDocking(time, sink ? [] : lines.docks, { ...ship, yawRate: 0 }, {
       bowThrust: ship.bowThrust ?? 0,
@@ -79,7 +71,7 @@ export function RemoteFerry({ playerId, map }: { playerId: string; map: MapData 
     })
     const dock = docking?.state === 'moored' && !ship.speed && !ship.sway ? docking.dock : null
     showLights(dock || sink ? 'off' : 'power')
-    lines.update(dock, pose, g.position.y, 0)
+    rideWaves(pose, time, pose.sink, dock)
     const bowAz = ship.bowAz || 0
     const sternAz = ship.sternAz || 0
     if (bowRef.current) bowRef.current.rotation.y = bowAz + Math.PI
@@ -90,20 +82,22 @@ export function RemoteFerry({ playerId, map }: { playerId: string; map: MapData 
 
   return (
     <group ref={group}>
-      <primitive object={hull} />
       <primitive object={lines.mesh} />
-      <primitive object={house} />
       <primitive object={nameTag} />
-      <group ref={bowRef} position={[0, POD_Y, POD_Z]}>
-        <primitive object={bowPod} />
-        <group ref={bowSpinRef} position={[0, 0, 1.05]}>
-          <primitive object={bowScrew} />
+      <group ref={attitude}>
+        <primitive object={hull} />
+        <primitive object={house} />
+        <group ref={bowRef} position={[0, POD_Y, POD_Z]}>
+          <primitive object={bowPod} />
+          <group ref={bowSpinRef} position={[0, 0, 1.05]}>
+            <primitive object={bowScrew} />
+          </group>
         </group>
-      </group>
-      <group ref={sternRef} position={[0, POD_Y, -POD_Z]}>
-        <primitive object={sternPod} />
-        <group ref={sternSpinRef} position={[0, 0, 1.05]}>
-          <primitive object={sternScrew} />
+        <group ref={sternRef} position={[0, POD_Y, -POD_Z]}>
+          <primitive object={sternPod} />
+          <group ref={sternSpinRef} position={[0, 0, 1.05]}>
+            <primitive object={sternScrew} />
+          </group>
         </group>
       </group>
     </group>

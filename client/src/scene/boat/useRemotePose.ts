@@ -3,9 +3,11 @@ import type { ShipVisual } from '../../net/protocol'
 
 /** Ease between network packets but snap to the berth on a respawn. */
 export function useRemotePose(snapDistance = 12) {
-  const view = useRef({ x: 0, z: 0, yaw: 0, sink: 0, ready: false })
+  const view = useRef({ x: 0, z: 0, yaw: 0, speed: 0, sway: 0, sink: 0, ready: false })
   return (ship: ShipVisual, step: number) => {
     const pose = view.current
+    pose.speed = ship.speed || 0
+    pose.sway = ship.sway || 0
     const sink = ship.sink || 0
     const jump = Math.hypot(ship.x - pose.x, ship.z - pose.z)
     if (!pose.ready || jump > snapDistance) {

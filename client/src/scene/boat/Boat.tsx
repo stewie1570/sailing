@@ -35,16 +35,15 @@ import {
   chaseYaw,
   CHASE_YAW_LAG,
   MOTION,
-  swell,
 } from './physics'
 import { createDockingTimer } from './docking'
-import { useMooringLines } from './mooringLines'
+import { useHullMotion } from './useHullMotion'
 import { stepMotion, WHEEL_LOCK, RUDDER_LOCK } from './dynamics'
 import { heelTarget, stepHeel } from './heel'
 import { getBoom, getClew, getHoist, getJibHoist, getSpinHalf, getSpinHoist, luffAmount, readRig, stepHoist, stepJibHoist, stepSpinHoist } from './sail'
 import { getWind, getWindDebug } from './wind'
 import { noteLocalShip } from '../../net/session'
-import { activeClaim, freshWreck, sinkPitch } from './ram'
+import { activeClaim, freshWreck } from './ram'
 import { useLocalHull } from './useLocalHull'
 import { enginesRunning, publishWheel, publishWheelWorld } from './telemetry'
 import { createEngineWash, createHullWake, disposeEngineWash, disposeHullWake, poseEngineWash, poseHullWake } from './wash'
@@ -82,7 +81,7 @@ export function Boat({ map, slot = 0 }: { map: MapData; slot?: number }) {
   const cargoOnDeck = useChallenge().cargo === 'deck'
   const hull = useMemo(() => buildSailboat(), [])
   const showLights = useRunningLights(hull, SLOOP_LIGHTS)
-  const lines = useMooringLines(map)
+  const { group, attitude, lines, rideWaves } = useHullMotion(map, 'sail')
   const stepDocking = useMemo(() => createDockingTimer(), [])
   const fenders = useMemo(() => buildFenders(), [])
   const [fendersHung, setFendersHung] = useState(false)
@@ -105,8 +104,6 @@ export function Boat({ map, slot = 0 }: { map: MapData; slot?: number }) {
   const hullWake = useMemo(() => createHullWake(), [])
   const hardware = useMemo(() => helmHardware(), [])
   const { pose, world, wreckRef, stepHull } = useLocalHull(map, slot, 'sail')
-  const group = useRef<THREE.Group>(null)
-  const attitude = useRef<THREE.Group>(null)
   const heel = useRef(0)
   const wheelRef = useRef<THREE.Group>(null)
   const boomRef = useRef<THREE.Group>(null)
@@ -298,7 +295,6 @@ export function Boat({ map, slot = 0 }: { map: MapData; slot?: number }) {
     poseEngineWash(stbdWash, drive.starboard, drive.rudder, time)
     poseHullWake(hullWake, pose.speed, drive.rudder, time)
 
-    const y = swell(pose.x, pose.z, time) - wreck.depth
     const g = group.current
     // Sinking takes the keel's righting moment with it, so the lean eases out.
     const afloat = wreck.depth > 0 ? Math.max(0, 1 - wreck.depth / 3) : 1
@@ -311,20 +307,8 @@ export function Boat({ map, slot = 0 }: { map: MapData; slot?: number }) {
     )
     heel.current = stepHeel(heel.current, target, frame)
     showLights(docking?.state === 'moored' || wreck.phase !== 'sail' ? 'off' : enginesRunning(drive.port, drive.starboard) ? 'power' : 'sail')
-    lines.update(docking?.state === 'moored' ? docking.dock : null, pose, y, heel.current)
-    if (g) {
-      g.position.set(pose.x, y, pose.z)
-      g.rotation.x = sinkPitch(wreck.depth)
-      g.rotation.y = pose.yaw
-      const lean = attitude.current
-      if (lean) {
-        // Positive roll puts the starboard rail down.
-        lean.rotation.z = heel.current
-        lean.updateWorldMatrix(true, false)
-      } else {
-        g.updateWorldMatrix(true, false)
-      }
-    }
+    const dock = docking?.state === 'moored' ? docking.dock : null
+    const y = rideWaves(pose, time, wreck.depth, dock, heel.current)
     // Hung only inside a basin. The mesh is not part of the collider, so this is only a draw flag.
     const hung = inHarbor(map, pose.x, pose.z)
     if (hung !== fendersHung) setFendersHung(hung)

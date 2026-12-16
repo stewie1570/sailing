@@ -100,7 +100,11 @@ The small clock beside the speed shows lake time. Each new solo outing or hosted
 
 At dusk, warm lamps mark the dock walkways and the ends of the fingers. Underway, boats carry red on the port rail (left) and green on the starboard rail (right). Both lights stay on as you move the camera, though the boat can block your view of either lamp. A white light faces astern. The motorboat, the ferry and a sloop using its engines also show a forward-facing white mast light. Running lights switch off when moored.
 
-The breeze starts at 18 knots and varies between 6 and 25 knots. All three boats coast and drift with the breeze and swell. When a suitable dock is within reach, **dockable** appears in orange below the speed.
+The steering slider appears when you look forward from within 45° of directly astern on either side. Turn the camera farther and it disappears, leaving the helm setting unchanged. Keyboard and gamepad steering still work. The ferry's two pod controls stay available in every view.
+
+The breeze starts at 18 knots and varies between 6 and 25 knots. All three boats coast and drift with the breeze and swell. Waves lift the bow and stern in a head sea and roll the hull when they come from the side. The motorboat rides over individual crests, while the ferry spans several and moves less. The chase camera keeps the horizon level.
+
+When a suitable dock is within reach, **dockable** appears in orange below the speed.
 
 - **Sloop** — Approach any wooden dock. Centre both throttles, furl the main, jib and spinnaker, and slow to 1.2 knots or less.
 - **Motorboat** — Approach a wooden dock in neutral and slow to 1.2 knots or less.
@@ -113,6 +117,12 @@ Keep the boat in range with little turn for the **3.5-second countdown**. The li
 - **Join** uses the code. Each guest is the source of truth for their own boat and publishes it into the room. Up to 8 sailors.
 
 Leaving the menu from the HUD closes a hosted room. If the host's connection drops, guests keep the last roster for a few seconds in case it reconnects, then return to the menu.
+
+### Wave motion
+
+The [wave model](client/src/scene/boat/waves.ts) samples the lake's long swell at the bow, stern and both rails. For shorter waves it combines wind-driven components with wavelengths of 12–24 m. Each component uses the deep-water dispersion relation `ω² = gk`. The model averages the height and slope over the hull's waterline and accounts for the rate at which the boat encounters crests. Wave heights, hull response times and damping are estimates.
+
+The short waves animate the hull and its fittings locally for every player. They leave the collision waterline, steering forces and coarse water mesh unchanged. The longer swell still drives drift. Mooring lines follow the moving cleats while their other ends stay fixed to the piles.
 
 ### Motorboat physics
 
