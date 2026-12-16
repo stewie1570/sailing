@@ -110,7 +110,8 @@ export function buildMotorboat() {
     [FLOOR, 0.55, 0.57, DECK], [1.08, 0.52, 0.55, WHITE],
     [1.49, 0.47, 0.38, WHITE], [1.54, 0.45, 0.35, GELCOAT],
   ])
-  addBox(g, 0, 1.76, 0.48, 0.9, 0.45, 0.04, GLASS)
+  // Open windshield inside the two uprights and trim rails.
+  addBox(g, 0, 1.54, 0.48, 0.93, 0.03, 0.05, TRIM)
   addBox(g, 0, 1.98, 0.48, 0.93, 0.03, 0.05, TRIM)
   addBox(g, 0, 1.37, -0.25, 0.76, 0.26, 0.09, TRIM)
   addBox(g, -0.16, 1.39, -0.301, 0.31, 0.17, 0.02, GLASS)

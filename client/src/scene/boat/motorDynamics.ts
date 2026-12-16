@@ -9,10 +9,11 @@ import { MOTOR_BEAM, MOTOR_LOA } from './vessel'
 const MASS = 2020
 const HULL = {
   mass: MASS,
-  inertia: MASS * (MOTOR_LOA ** 2 + MOTOR_BEAM ** 2) / 12,
-  endArea: 2.7,
-  sideArea: 6,
-  windArm: 0.15,
+  // Include the water accelerated sideways by the bow and stern in a turn.
+  inertia: 1.6 * MASS * (MOTOR_LOA ** 2 + MOTOR_BEAM ** 2) / 12,
+  endArea: 2.1,
+  sideArea: 7.5,
+  windArm: 0.38,
   waterlineLength: 6.8,
   waterlineBeam: 2.3,
 }
@@ -48,29 +49,50 @@ export function outboardForces(pose: Pose, throttle: number, steering: number) {
   return { surge: thrust * c - normal * s, sway, yaw: MOTOR_Z * sway }
 }
 
+const STILL_AIR = { wind: { speed: 0, blowYaw: 0 } }
+
+/** Propeller speed and leg position, both normalised to [-1, 1]. */
+export function createOutboard() {
+  return { rpm: 0, steering: 0 }
+}
+
+type Outboard = ReturnType<typeof createOutboard>
+
+function stepOutboard(motor: Outboard, throttle: number, steering: number, dt: number) {
+  // Limit hydraulic travel even if the wheel jumps instantly on a touchscreen.
+  const travel = 1.15 * dt
+  motor.steering += Math.max(-travel, Math.min(travel, steering - motor.steering))
+  // Neutral disengages the prop. A new gear builds thrust from zero.
+  if (motor.rpm * throttle <= 0) motor.rpm = 0
+  const tau = Math.abs(throttle) > Math.abs(motor.rpm) ? 0.35 + 0.45 * Math.abs(throttle) : 0.32
+  motor.rpm += (throttle - motor.rpm) * (1 - Math.exp(-dt / tau))
+}
+
 /** One planar step, called at the collision integrator's cadence (≤50 ms). */
 export function stepMotor(
-  pose: Pose, throttle: number, steering: number, dt: number, air?: DriftConditions, moored = false,
+  pose: Pose, motor: Outboard, throttle: number, steering: number,
+  dt: number, air: DriftConditions = STILL_AIR, moored = false,
 ) {
+  stepOutboard(motor, moored ? 0 : throttle, steering, dt)
   if (moored) {
     holdStill(pose)
     return
   }
   const { speed: u, sway: v, yawRate: r } = pose
   const speed = Math.abs(u)
-  const force = outboardForces(pose, throttle, steering)
-  if (air) {
-    const drift = driftForces(pose, air, HULL, 1 / (1 + (speed / 3) ** 2))
-    force.surge += drift.surge
-    force.sway += drift.sway
-    force.yaw += drift.yaw
-  }
+  const force = outboardForces(pose, motor.rpm, motor.steering)
+  // Apparent wind already accounts for boat motion. Keep it and the
+  // swell active at speed, including air resistance on a calm day.
+  const drift = driftForces(pose, air, HULL, 1)
+  force.surge += drift.surge
+  force.sway += drift.sway
+  force.yaw += drift.yaw
 
   // Displacement drag eases onto the plane ahead. A square transom
   // backing into the water keeps its higher resistance.
-  const drag = 85 + speed * (2.5 + 126 / (1 + (Math.max(0, u) / 5) ** 4))
-  const lateral = 950 + 1550 * speed + 2400 * Math.abs(v)
-  const damping = 3800 + 3300 * speed + 16000 * Math.abs(r)
+  const drag = 55 + speed * (2.4 + 80 / (1 + (Math.max(0, u) / 5) ** 4))
+  const lateral = 700 + 1250 * speed + 2250 * Math.abs(v)
+  const damping = 3200 + 4600 * speed + 21500 * Math.abs(r)
   // Implicit damping keeps the stiff lateral resistance stable at speed.
   const surge = (u + dt * (force.surge / HULL.mass + v * r)) / (1 + dt * drag / HULL.mass)
   const sway = (v + dt * (force.sway / HULL.mass - u * r)) / (1 + dt * lateral / HULL.mass)

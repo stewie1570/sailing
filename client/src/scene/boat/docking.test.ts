@@ -4,11 +4,12 @@ import type { MapData } from '../../map/mapData'
 import { alongsidePose, besidePackage, dockPoint } from '../challenge'
 import { berthsFor, CHART_MPP, chartToWorld, dockBoxes, dockPiles, fingerBerths, linkspanBerths } from '../harborLayout'
 import { createDockingTimer, createFerryDockingTimer, createMotorDockingTimer } from './docking'
-import { stepMotor } from './motorDynamics'
+import { createOutboard, stepMotor } from './motorDynamics'
 import { stepMotion } from './dynamics'
 import { stepFerry } from './ferryDynamics'
 import { createMooringLines } from './mooringLines'
 import { formatDocking } from './telemetry'
+import { MOTOR_BEAM } from './vessel'
 import { MS_TO_KN, WIND_SPEED_MAX } from './wind'
 
 const chart = { metersPerPixel: CHART_MPP, width: 1024, height: 768 } as MapData
@@ -27,7 +28,7 @@ describe('automatic mooring', () => {
     expect(tick(0, docks, boat, 0)?.state).toBe('countdown')
     const status = tick(3.5, docks, boat, 0)
     expect(status?.state).toBe('moored')
-    stepMotor(boat, 0, 1, 0.05, { wind, time: 3.5 }, status?.state === 'moored')
+    stepMotor(boat, createOutboard(), 0, 1, 0.05, { wind, time: 3.5 }, status?.state === 'moored')
     expect(boat).toMatchObject(stopped)
     expect(besidePackage(finger, { ...boat, engines: false, sails: false, moored: true }, 'motor')).toBe(true)
     expect(tick(4, docks, boat, -0.25)?.state).toBe('near')
@@ -121,6 +122,44 @@ describe('automatic mooring', () => {
     const tick = createDockingTimer()
     const status = tick(0, docks, alongside, { ...drive, port: 0.02 }, { ...sail, hoist: 0.04 })
     expect(status?.state).toBe('countdown')
+  })
+
+  it('keeps both low motorboat lines above the planks at either rail and through the swell', () => {
+    const lines = createMooringLines(chart, 'motor')
+    const dock = lines.docks.find(d => d.kind === 'finger' && d.length > 24)!
+    const piles = dockPiles(lines.docks).filter(p => p.dock === dock)
+    const matrix = new Matrix4()
+    const point = new Vector3()
+    const up = new Vector3(0, 1, 0)
+    const radius = lines.mesh.geometry.parameters.radiusTop
+    for (const side of [-1, 1]) {
+      for (const gap of [0.02, 0.8]) {
+        const across = side * (dock.thickness / 2 + MOTOR_BEAM / 2 + gap)
+        const boat = { ...dockPoint(dock, 0, across), yaw: dock.rotationY + Math.PI / 2 }
+        for (const heave of [-0.12, 0.12]) {
+          lines.update(dock, boat, heave, 0)
+          expect(lines.mesh.count).toBeGreaterThan(0)
+          for (let i = 0; i < lines.mesh.count; i++) {
+            lines.mesh.getMatrixAt(i, matrix)
+            for (let j = 0; j <= 20; j++) {
+              point.set(0, j / 20 - 0.5, 0).applyMatrix4(matrix)
+              // With the boat parallel to the dock, local +x points across it.
+              if (Math.abs(across - point.x) <= dock.thickness / 2) {
+                expect(point.y + heave - radius).toBeGreaterThanOrEqual(dock.y + dock.height)
+              }
+            }
+            if ((i + 1) % (lines.mesh.count / 2) === 0) {
+              point.applyAxisAngle(up, boat.yaw)
+              const pile = piles.find(p => Math.hypot(point.x + boat.x - p.x, point.z + boat.z - p.z) < 0.01)!
+              expect(point.y + heave).toBeGreaterThan(pile.y + 0.75 * pile.height)
+              expect(point.y + heave).toBeLessThan(pile.y + pile.height)
+            }
+          }
+        }
+        lines.update(null, boat, 0, 0)
+      }
+    }
+    lines.dispose()
   })
 
   it('draws lines at every finger and hides them on departure', () => {

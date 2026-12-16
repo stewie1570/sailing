@@ -123,7 +123,9 @@ The [planar motion model](https://www.fossen.biz/html/marineCraftModel.html) tra
 - [Vectored thrust](https://github.com/cybergalactic/MSS/blob/master/LIBRARY/modeling/thrConfig.m) contributes `T cos δ` forward and `T sin δ` sideways. The sideways force times the signed distance aft gives the turning moment. Reverse thrust changes its sign.
 - The submerged leg and skeg resist water crossing them. Their normal force scales with [dynamic pressure](https://www1.grc.nasa.gov/beginners-guide-to-aeronautics/lift-equation/) as `½ ρ A V² Cn`. The local velocity includes the stern swinging during a turn. At a fixed flow angle, halving the speed cuts the force to a quarter. This also produces drag when coasting with the motor turned.
 
-The effective submerged area (0.055 m²), normal coefficient (1.25 times the sine of incidence), ±35° lock, reverse thrust fraction and hull damping are estimates. The drag curve approximates the transition onto plane. The model omits trim, propeller ventilation and detailed flow separation.
+The outboard takes about 0.9 seconds to swing from centre to full lock. Propeller speed builds gradually when you engage a gear. Neutral cuts thrust immediately, but the hull keeps moving and turning as water resistance slows it. Apparent wind acts on the exposed hull and console, and the slope of the swell pushes the boat even when underway.
+
+The model adds 60% to the hull's yaw inertia for the water moved in a turn. This allowance, windage, engine response, effective submerged area (0.055 m²), normal coefficient (1.25 times the sine of incidence), ±35° lock, reverse thrust fraction and hull damping are estimates. The drag curve approximates the transition onto plane. The model omits trim, propeller ventilation and detailed flow separation.
 
 ## Server
 

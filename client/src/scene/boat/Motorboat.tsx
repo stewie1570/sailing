@@ -13,7 +13,7 @@ import { RUDDER_LOCK, WHEEL_LOCK } from './dynamics'
 import { buildPropeller, buildWheel, WHEEL_RADIUS } from './geometry'
 import { getHelm, updateHelm } from './helm'
 import { useMooringLines } from './mooringLines'
-import { MOTOR_Z, stepMotor } from './motorDynamics'
+import { createOutboard, MOTOR_Z, stepMotor } from './motorDynamics'
 import { buildMotorboat, buildOutboard, MOTOR_CARGO, MOTOR_LIGHTS, MOTOR_WHEEL } from './motorGeometry'
 import { chaseYaw, swell } from './physics'
 import { activeClaim, freshWreck, sinkPitch } from './ram'
@@ -79,6 +79,7 @@ export function Motorboat({ map, slot = 0 }: { map: MapData; slot?: number }) {
   const { pose, world, wreckRef, stepHull } = useLocalHull(map, slot, 'motor')
   const group = useRef<THREE.Group>(null)
   const { animate, model, lights, lines, stepDocking } = useMotorModel(map)
+  const motor = useRef(createOutboard())
   const cargo = useChallenge().cargo === 'deck'
   const follow = useRef({ x: pose.x, y: 0, z: pose.z, yaw: pose.yaw })
   const camera = useThree(s => s.camera)
@@ -112,6 +113,7 @@ export function Motorboat({ map, slot = 0 }: { map: MapData; slot?: number }) {
         controls?.target.set(x, follow.current.y + DECK_LOOK.y, z)
         Object.assign(follow.current, { x, z, yaw })
         Object.assign(wreckRef.current, freshWreck())
+        Object.assign(motor.current, createOutboard())
         Object.assign(pose, { x, z, yaw, speed: 0, sway: 0, yawRate: 0 })
       },
     }
@@ -122,21 +124,23 @@ export function Motorboat({ map, slot = 0 }: { map: MapData; slot?: number }) {
     const time = state.clock.elapsedTime
     const { starboard: throttle, rudder } = getHelm()
     const wreck = wreckRef.current
+    const drive = motor.current
+    if (wreck.phase !== 'sail') drive.rpm = 0
     const air = { time, wind: getWind() }
     const status = stepDocking(time, wreck.phase === 'sail' ? lines.docks : [], pose, throttle)
     const docking = stepHull(time, delta, follow.current, status, (body, step) => {
-      stepMotor(body, throttle, rudder, step, air, status?.state === 'moored')
+      stepMotor(body, drive, throttle, rudder, step, air, status?.state === 'moored')
     })
     noteLocalShip({
       kind: 'motor', x: pose.x, z: pose.z, yaw: pose.yaw, speed: pose.speed, sway: pose.sway,
-      rudder, port: 0, starboard: throttle, sink: wreck.depth, ram: activeClaim(wreck, performance.now()),
+      rudder: drive.steering, port: 0, starboard: drive.rpm, sink: wreck.depth, ram: activeClaim(wreck, performance.now()),
       hoist: 0, boom: 0, jibHoist: 0, clew: 0, vane: 0, luff: 0, jibLuff: 0, spinHoist: 0, spinLuff: 0,
     })
     const y = swell(pose.x, pose.z, time) - wreck.depth
     const dock = docking?.state === 'moored' ? docking.dock : null
     lines.update(dock, pose, y, 0)
     lights(dock || wreck.phase !== 'sail' ? 'off' : 'power')
-    animate(time, Math.min(delta, 0.1), throttle, rudder, pose.speed)
+    animate(time, Math.min(delta, 0.1), drive.rpm, drive.steering, pose.speed)
     const g = group.current
     if (!g) return
     g.position.set(pose.x, y, pose.z)
