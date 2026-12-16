@@ -138,14 +138,14 @@ The [Pathfinder 2500 single F350 sea trial](https://cdn.maverickboatgroup.com/wp
 
 The [planar motion model](https://www.fossen.biz/html/marineCraftModel.html) tracks forward speed, sideways speed and yaw rate. Two forces act at the transom in [motorDynamics.ts](client/src/scene/boat/motorDynamics.ts).
 
-- [Vectored thrust](https://github.com/cybergalactic/MSS/blob/master/LIBRARY/modeling/thrConfig.m) contributes `T cos δ` forward and `T sin δ` sideways. The sideways force times the signed distance aft gives the turning moment. Reverse thrust changes its sign.
+- [Vectored thrust](https://github.com/cybergalactic/MSS/blob/master/LIBRARY/modeling/thrConfig.m) contributes `T cos δ` forward and `T sin δ` sideways. The sideways force times the signed distance aft gives the turning moment. Reverse thrust changes its sign. At docking speed, steering assistance directs more of the same thrust sideways in either gear. The assist fades out by 1.5 m/s (about three knots), where the thrust angle matches the leg angle.
 - The submerged leg and skeg resist water crossing them. Their normal force scales with [dynamic pressure](https://www1.grc.nasa.gov/beginners-guide-to-aeronautics/lift-equation/) as `½ ρ A V² Cn`. The local velocity includes the stern swinging during a turn. At a fixed flow angle, halving the speed cuts the force to a quarter. This also produces drag when coasting with the motor turned.
 
 The outboard takes about 0.9 seconds to swing from centre to full lock. Propeller speed builds gradually when you engage a gear. Neutral cuts thrust immediately. The hull keeps moving and turning as water resistance slows it. Apparent wind acts on the exposed hull and console, and the slope of the swell pushes the boat even when underway.
 
 In a calm-water simulation, four seconds at half throttle and full lock brings the boat to about two knots. Three seconds after shifting to neutral and centring the wheel, it still turns at about a quarter of its initial rate.
 
-At low speed in reverse, extra lateral resistance at the forward end of the waterline reduces bow swing as the stern comes alongside. This estimate depends on local sideways speed and reverse propeller speed, and fades as the boat gathers way.
+In reverse, extra lateral resistance at the bow reduces bow swing as the stern comes alongside. It depends on local sideways speed and reverse propeller speed. It falls to half strength at about one knot and fades rapidly beyond that so the boat can keep turning.
 
 The model doubles the hull's estimated yaw inertia to account for water moved in a turn. This allowance, windage, engine response, effective submerged area (0.055 m²), normal coefficient (1.25 times the sine of incidence), ±35° lock, reverse thrust fraction and hull damping are estimates. The drag curve approximates the transition onto plane. The model omits trim, propeller ventilation and detailed flow separation.
 

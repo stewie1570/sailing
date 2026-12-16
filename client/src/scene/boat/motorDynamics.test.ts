@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { RUDDER_LOCK } from './dynamics'
 import { createOutboard, MOTOR_Z, outboardForces, stepMotor } from './motorDynamics'
 import type { Pose } from './physics'
 import { MOTOR_LOA } from './vessel'
@@ -99,6 +100,34 @@ describe('single outboard', () => {
     const slow = run(0.51, 0, 1)
     expect(slow.yaw).toBeLessThan(0)
     expect(Math.abs(slow.yaw)).toBeLessThan(0.005)
+  })
+
+  it('responds to half helm at a knot and keeps turning under sustained reverse', () => {
+    const degree = Math.PI / 180
+    for (const hz of [20, 60]) {
+      for (const side of [-1, 1]) {
+        const ahead = run(0.51, 0.25, side * 0.5, 3, hz)
+        const astern = run(-0.51, -0.25, side * 0.5, 3, hz)
+        expect(-side * ahead.yaw).toBeGreaterThan(2.2 * degree)
+        expect(side * astern.yaw).toBeGreaterThan(0.85 * degree)
+        expect(side * run(0, -0.5, side, 8, hz).yaw).toBeGreaterThan(26 * degree)
+      }
+    }
+  })
+
+  it('redirects thrust at docking speed and returns to the leg angle at speed', () => {
+    for (const throttle of [-0.5, 0.5]) {
+      for (const speed of [0, 0.75, 1.5, 5]) {
+        const pose = { ...still, speed }
+        const idle = outboardForces(pose, 0, 1)
+        const drive = outboardForces(pose, throttle, 1)
+        const surge = drive.surge - idle.surge
+        const sway = drive.sway - idle.sway
+        expect(Math.hypot(surge, sway)).toBeCloseTo(Math.abs(outboardForces(pose, throttle, 0).surge))
+        if (speed < 1.5) expect(sway / surge).toBeGreaterThan(Math.tan(RUDDER_LOCK))
+        else expect(sway / surge).toBeCloseTo(Math.tan(RUDDER_LOCK))
+      }
+    }
   })
 
   it('vectors thrust at the transom even before gathering way', () => {

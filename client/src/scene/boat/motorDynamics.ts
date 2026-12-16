@@ -25,8 +25,8 @@ const LEG_AREA = 0.055
 const NORMAL_SLOPE = 1.25
 
 /**
- * Surge forward, sway and yaw positive to port. The lower unit turns with
- * the thrust axis. Its local velocity includes the stern swinging about CG.
+ * Surge forward, sway and yaw positive to port. The lower unit's local
+ * velocity includes the stern swinging about CG.
  * Resolve a force normal to the leg, opposing crossflow: ½ρAV² Cn, with
  * Cn ≈ slope × sin(incidence). This form needs no division at zero speed,
  * reverses with sternway and can only remove energy in neutral.
@@ -44,8 +44,13 @@ export function outboardForces(pose: Pose, throttle: number, steering: number) {
   const advance = Math.max(0, Math.sign(throttle) * (u * c + v * s))
   const thrust = throttle * Math.abs(throttle) * (throttle < 0 ? 0.4 : 1)
     * Math.min(STATIC_THRUST, USEFUL_POWER / Math.max(1, advance))
-  const sway = thrust * s + normal * c
-  return { surge: thrust * c - normal * s, sway, yaw: MOTOR_Z * sway }
+  // At docking speed direct more of the same thrust sideways. Fade the
+  // assist out by 1.5 m/s and leave passive flow over the leg unchanged.
+  const assist = Math.max(0, 1 - (u / 1.5) ** 2) ** 2
+  const side = s * (1 + 0.4 * assist)
+  const scale = thrust / Math.hypot(c, side)
+  const sway = scale * side + normal * c
+  return { surge: scale * c - normal * s, sway, yaw: MOTOR_Z * sway }
 }
 
 const STILL_AIR = { wind: { speed: 0, blowYaw: 0 } }
@@ -87,11 +92,10 @@ export function stepMotor(
   force.sway += drift.sway
   force.yaw += drift.yaw
 
-  // At docking speed the forefoot resists swinging sideways as the
-  // outboard pulls the stern across. Oppose local crossflow there so
-  // this force damps rotation and carries the hull sideways together.
-  const bow = HULL.waterlineLength / 2
-  const reverse = Math.max(0, -motor.rpm) / (1 + speed ** 2)
+  // Resist sideways motion at the bow during a short reverse burst.
+  // Ease that resistance around one knot so a sustained turn can develop.
+  const bow = MOTOR_LOA / 2
+  const reverse = Math.max(0, -motor.rpm) / (1 + (speed / 0.5) ** 4)
   const reaction = -7000 * reverse * (v + bow * r)
   force.sway += reaction
   force.yaw += bow * reaction
