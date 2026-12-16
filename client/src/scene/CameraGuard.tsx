@@ -3,12 +3,14 @@ import { useEffect, useRef } from 'react'
 import * as THREE from 'three'
 import { cameraGround, solidsNear } from './boat/collision'
 import { overFerryDeck, worldToShip } from './boat/ferryBridge'
+import { rotateYaw } from './boat/physics'
 import { publishWheel, wheelScreen, wheelWorld } from './boat/telemetry'
 import { facingForward } from './cameraDrive'
 import {
   cameraNear,
   cargoBoxes,
   chaseBody,
+  motorHelmView,
   resolveChaseCamera,
 } from './cameraClip'
 import { getChallenge } from './challenge'
@@ -42,6 +44,7 @@ export function CameraGuard() {
   const camera = useThree((s) => s.camera)
   const controls = useThree((s) => s.controls)
   const aim = useRef(new THREE.Vector3())
+  const target = useRef(new THREE.Vector3())
   const shown = useRef(new THREE.Vector3())
   const tracking = useRef(false)
 
@@ -87,12 +90,18 @@ export function CameraGuard() {
     })
     const boxes = cargo.length === 0 ? around.boxes : around.boxes.concat(cargo)
     const local = worldToShip(body, body.y, camera.position.x, camera.position.y, camera.position.z)
-    // Over the ferry deck the next frame sits the sailor in the chair.
-    // Pushing the lens back outside would stop that zoom on the hull.
-    const allowInsideHull = body.kind === 'ferry' && overFerryDeck(local.x, local.y, local.z)
+    const helm = body.kind === 'motor' && wheelWorld.on && motorHelmView(local, wheelWorld.hy - body.y)
+    target.current.copy(orbit.target)
+    if (helm) {
+      const { x: dx, z: dz } = rotateYaw(helm.x, 0, body.yaw)
+      camera.position.set(camera.position.x + dx, body.y + helm.eye, camera.position.z + dz)
+      target.current.set(body.x + dx, body.y + helm.look, body.z + dz)
+    }
+    // Allow the open space over the motorboat seat and the approach to the ferry chair.
+    const allowInsideHull = !!helm || (body.kind === 'ferry' && overFerryDeck(local.x, local.y, local.z))
     const resolved = resolveChaseCamera({
       camera: camera.position,
-      target: orbit.target,
+      target: target.current,
       hull: body,
       allowInsideHull,
       boxes,
@@ -100,7 +109,7 @@ export function CameraGuard() {
       groundAt: (x, z) => cameraGround(body.world, x, z),
     })
     camera.position.set(resolved.x, resolved.y, resolved.z)
-    camera.lookAt(orbit.target)
+    camera.lookAt(target.current)
     shown.current.copy(camera.position)
     tracking.current = true
 

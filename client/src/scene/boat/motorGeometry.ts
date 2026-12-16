@@ -42,7 +42,8 @@ function addHull(g: Geo) {
     const sections = stations.map(([z, w, keel, rail]) => {
       const floor = z >= 1.5 ? MOTOR_CARGO.y : FLOOR
       const chine = keel + (rail - keel) * 0.28
-      const inner = w - Math.min(0.15, w * 0.5)
+      // Let the inside edges meet at the stem, closing the recess above the deck.
+      const inner = Math.max(0, w - 0.15)
       return [
         [0, keel], [w * 0.84, chine], [w * 0.9, chine + 0.035],
         [w * 0.94, rail - 0.18], [w, rail - 0.08], [w, rail - 0.045],
@@ -55,8 +56,11 @@ function addHull(g: Geo) {
       colors.forEach((color, j) => {
         const point = (p: THREE.Vector3) => vert(g, p.x, p.y, p.z, color)
         const face = [a[j], a[j + 1], b[j + 1], b[j]]
+        // The last half-deck narrows to a triangle at the centreline.
+        if (face[2].equals(face[3])) face.pop()
         if (side < 0) face.reverse()
-        quad(g, point(face[0]), point(face[1]), point(face[2]), point(face[3]))
+        if (face.length === 3) g.idx.push(point(face[0]), point(face[1]), point(face[2]))
+        else quad(g, point(face[0]), point(face[1]), point(face[2]), point(face[3]))
       })
     }
     for (const section of [sections[0], sections[sections.length - 1]]) {
@@ -115,9 +119,10 @@ export function buildMotorboat() {
   addBox(g, 0, 1.98, 0.48, 0.93, 0.03, 0.05, TRIM)
   addBox(g, 0, 1.37, -0.25, 0.76, 0.26, 0.09, TRIM)
   addBox(g, -0.16, 1.39, -0.301, 0.31, 0.17, 0.02, GLASS)
-  addCylinderBetween(g, 0.16, 1.28, -0.46, 0.16, 1.28, -0.26, 0.045, CHROME)
+  const { x, y, z } = MOTOR_WHEEL
+  addCylinderBetween(g, x, y, z + 0.01, x, y, -0.26, 0.045, CHROME, { sides: 16 })
   addBox(g, -0.35, 1.24, -0.35, 0.1, 0.085, 0.12, CHROME)
-  addCylinderBetween(g, -0.35, 1.24, -0.4, -0.35, 1.38, -0.43, 0.025, TRIM)
+  addCylinderBetween(g, -0.35, 1.24, -0.4, -0.35, 1.38, -0.43, 0.025, TRIM, { capped: true })
   moulding(g, 0, -1.19, [[FLOOR, 0.48, 0.27, GELCOAT], [0.92, 0.48, 0.27, WHITE]])
   addBox(g, 0, 0.64, -1.461, 0.71, 0.36, 0.016, CHROME)
   addBox(g, 0, 0.64, -1.47, 0.68, 0.33, 0.017, WHITE)

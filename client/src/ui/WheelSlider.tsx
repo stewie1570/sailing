@@ -174,7 +174,9 @@ export function WheelSlider() {
       }
       const half = diameter / 2
       x = Math.min(vw - half - 10, Math.max(half + 10, x))
-      y = Math.min(vh - 28, Math.max(28, y))
+      // At the motorboat helm the hub can drop behind the desktop control hint.
+      const bottom = vessel === 'motor' && vw > 980 ? 78 : 28
+      y = Math.min(vh - bottom, Math.max(28, y))
       if (compact) {
         if (force || now - lastObstacleCheck >= 250) {
           lastObstacleCheck = now
@@ -237,7 +239,7 @@ export function WheelSlider() {
       media.removeEventListener('change', onLayout)
       window.removeEventListener('resize', onLayout)
     }
-  }, [ferry])
+  }, [ferry, vessel])
 
   const apply = (raw: number, release: boolean) => {
     const d = detent(raw, notch.current, RUDDER_GRAB, RUDDER_RELEASE)

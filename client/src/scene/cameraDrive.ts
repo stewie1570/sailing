@@ -43,7 +43,7 @@ export function consumeCameraNudge(): Nudge {
 }
 
 /** Move the chase camera by a nudge that has already been taken off the queue. */
-export function applyNudge(camera: Movable, target: { x: number; y: number; z: number }, next: Nudge) {
+export function applyNudge(camera: Movable, target: { x: number; y: number; z: number }, next: Nudge, minDistance = 4.5) {
   if (next.yaw === 0 && next.height === 0 && next.distance === 1) return
 
   if (next.yaw !== 0) {
@@ -57,7 +57,7 @@ export function applyNudge(camera: Movable, target: { x: number; y: number; z: n
   let dz = camera.position.z - target.z
   if (next.distance !== 1) {
     const dist = Math.hypot(dx, dy, dz) || 1
-    const scaled = clamp(dist * next.distance, 4.5, 9000)
+    const scaled = clamp(dist * next.distance, minDistance, 9000)
     const gain = scaled / dist
     dx *= gain
     dy *= gain
@@ -68,8 +68,8 @@ export function applyNudge(camera: Movable, target: { x: number; y: number; z: n
 }
 
 /** Apply and clear the pending nudge. Orbit controls read the camera afterwards and keep their limits. */
-export function applyCameraNudge(camera: Movable, target: { x: number; y: number; z: number }) {
-  applyNudge(camera, target, consumeCameraNudge())
+export function applyCameraNudge(camera: Movable, target: { x: number; y: number; z: number }, minDistance?: number) {
+  applyNudge(camera, target, consumeCameraNudge(), minDistance)
 }
 
 /** Where the chase picture is centred, in ship-local metres. */

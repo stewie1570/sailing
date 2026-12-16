@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { environment } from '../environment'
+import { addCylinderBetween } from './meshParts'
 
 /**
  * A 14 m cruising sloop, sized to the marina: beam about half a finger-pontoon
@@ -374,32 +375,6 @@ function addMast(g: Geo, x: number, y0: number, z: number, height: number, r0: n
   for (let i = 0; i < sides; i++) tri(g, tip, top[i], top[(i + 1) % sides])
 }
 
-function addCylinderBetween(g: Geo, ax: number, ay: number, az: number, bx: number, by: number, bz: number, radius: number, color: RGB) {
-  const dx = bx - ax, dy = by - ay, dz = bz - az
-  const len = Math.hypot(dx, dy, dz) || 1
-  const dir = new THREE.Vector3(dx / len, dy / len, dz / len)
-  const up = Math.abs(dir.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0)
-  const side = new THREE.Vector3().crossVectors(dir, up).normalize()
-  const bin = new THREE.Vector3().crossVectors(dir, side).normalize()
-  const sides = 6
-  const ring = (ox: number, oy: number, oz: number) => {
-    const ids: number[] = []
-    for (let i = 0; i < sides; i++) {
-      const a = (i / sides) * Math.PI * 2
-      const c = Math.cos(a) * radius
-      const s = Math.sin(a) * radius
-      ids.push(vert(g, ox + side.x * c + bin.x * s, oy + side.y * c + bin.y * s, oz + side.z * c + bin.z * s, color))
-    }
-    return ids
-  }
-  const a = ring(ax, ay, az)
-  const b = ring(bx, by, bz)
-  for (let i = 0; i < sides; i++) {
-    const j = (i + 1) % sides
-    quad(g, a[i], b[i], b[j], a[j])
-  }
-}
-
 function addCabin(g: Geo) {
   const deckY = hullPoint(0.62, 1).y
   const y0 = deckY + 0.02
@@ -657,7 +632,7 @@ export function helmHardware(): HelmHardware {
 }
 
 /** Wheel in the XY plane, hub at the origin, king spoke toward +y when amidships. */
-export function buildWheel(): THREE.Mesh {
+export function buildWheel(hubRadius = 0.04): THREE.Mesh {
   const g: Geo = { pos: [], col: [], idx: [] }
   const n = 20
   const inner = 0.28
@@ -678,12 +653,12 @@ export function buildWheel(): THREE.Mesh {
   const innerBack = ring(inner, z0)
   for (let i = 0; i < n; i++) {
     const j = (i + 1) % n
-    quad(g, outerFront[i], outerFront[j], outerBack[j], outerBack[i])
-    quad(g, innerFront[j], innerFront[i], innerBack[i], innerBack[j])
-    quad(g, innerFront[i], innerFront[j], outerFront[j], outerFront[i])
-    quad(g, outerBack[i], outerBack[j], innerBack[j], innerBack[i])
+    quad(g, outerBack[i], outerBack[j], outerFront[j], outerFront[i])
+    quad(g, innerBack[j], innerBack[i], innerFront[i], innerFront[j])
+    quad(g, outerFront[i], outerFront[j], innerFront[j], innerFront[i])
+    quad(g, innerBack[i], innerBack[j], outerBack[j], outerBack[i])
   }
-  addCylinderBetween(g, 0, 0, z0 - 0.01, 0, 0, z1 + 0.02, 0.04, METAL_DARK)
+  addCylinderBetween(g, 0, 0, z0 - 0.01, 0, 0, z1 + 0.02, hubRadius, METAL_DARK, { sides: 16, capped: true })
   // King spoke up the page. The other two complete a three-spoke yacht wheel.
   const spokes: readonly (readonly [number, RGB])[] = [
     [Math.PI / 2, WOOD],
@@ -691,9 +666,12 @@ export function buildWheel(): THREE.Mesh {
     [Math.PI / 2 + (4 * Math.PI) / 3, METAL],
   ]
   for (const [a, color] of spokes) {
-    addCylinderBetween(g, 0, 0, 0, Math.cos(a) * (inner - 0.01), Math.sin(a) * (inner - 0.01), 0, 0.015, color)
+    // Bury both ends just inside the hub and rim.
+    const x = Math.cos(a), y = Math.sin(a)
+    const from = hubRadius - 0.01, to = inner + 0.01
+    addCylinderBetween(g, x * from, y * from, 0, x * to, y * to, 0, 0.015, color)
   }
-  return toMesh(g, 'wheel', true)
+  return toMesh(g, 'wheel')
 }
 
 /** Blade along −z, stock at the origin, so a zero rotation is parallel with the hull. */
