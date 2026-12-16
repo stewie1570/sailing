@@ -63,8 +63,8 @@ describe('single outboard', () => {
         for (let i = 0; i < 3 * hz; i++) stepMotor(boat, motor, 0, 0, 1 / hz)
         expect(motor.rpm).toBe(0)
         expect(motor.steering).toBe(0)
-        expect(boat.yawRate / yawRate).toBeGreaterThan(0.26)
-        expect(boat.yawRate / yawRate).toBeLessThan(0.35)
+        expect(boat.yawRate / yawRate).toBeGreaterThan(0.23)
+        expect(boat.yawRate / yawRate).toBeLessThan(0.27)
         expect(-steering * (boat.yaw - yaw)).toBeGreaterThan(15 * Math.PI / 180)
         for (let i = 0; i < 17 * hz; i++) stepMotor(boat, motor, 0, 0, 1 / hz)
         expect(Math.abs(boat.yawRate)).toBeLessThan(0.001)
@@ -125,7 +125,7 @@ describe('single outboard', () => {
         for (let i = 0; i < 3 * hz; i++) stepMotor(boat, motor, -0.5, steering, 1 / hz)
         expect(across(-MOTOR_LOA / 2)).toBeLessThan(-0.55)
         expect(across(MOTOR_LOA / 2)).toBeGreaterThan(0)
-        expect(across(MOTOR_LOA / 2)).toBeLessThan(0.07)
+        expect(across(MOTOR_LOA / 2)).toBeLessThan(0.06)
         // The bow can keep swinging out after the first few seconds in neutral.
         let peakSwing = 0
         for (let i = 1; i <= 10 * hz; i++) {
@@ -133,7 +133,7 @@ describe('single outboard', () => {
           peakSwing = Math.max(peakSwing, Math.abs(across(MOTOR_LOA / 2)))
           if (i === 3 * hz) expect(across(-MOTOR_LOA / 2)).toBeLessThan(-1.2)
         }
-        expect(peakSwing).toBeLessThan(0.25)
+        expect(peakSwing).toBeLessThan(0.22)
       }
     }
   })
