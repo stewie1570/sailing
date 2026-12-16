@@ -6,11 +6,26 @@ import {
   DECK_LOOK,
   HELM_LOOK_CLEARANCE,
   chaseAim,
+  facingForward,
   helmLookLocal,
   helmMinDistance,
   stepChaseCamera,
 } from './cameraDrive'
 import { vesselView } from './boat/vessel'
+
+describe('steering slider view', () => {
+  it('includes both 45° boundaries and ignores elevation and heading wrap', () => {
+    for (const yaw of [0, 1.3, Math.PI, -6.2, 5 * Math.PI]) {
+      for (const side of [-1, 1]) {
+        for (const horizontal of [1, 0.02]) {
+          const view = (angle: number) => rotateYaw(0, horizontal, yaw + side * angle * Math.PI / 180)
+          for (const angle of [0, 44, 45]) expect(facingForward(view(angle), yaw)).toBe(true)
+          for (const angle of [45.01, 90, 180]) expect(facingForward(view(angle), yaw)).toBe(false)
+        }
+      }
+    }
+  })
+})
 
 describe('helmLookLocal', () => {
   it('sits just above the wheel rim on the centreline', () => {

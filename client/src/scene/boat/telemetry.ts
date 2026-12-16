@@ -83,13 +83,16 @@ export const wheelScreen = {
   y: 0,
   radius: 80,
   visible: false,
+  // A forward view can still need the fallback position if the wheel is off screen.
+  facingForward: false,
 }
 
-export function publishWheel(x: number, y: number, radius: number, visible: boolean) {
+export function publishWheel(x: number, y: number, radius: number, visible: boolean, facingForward = false) {
   wheelScreen.x = x
   wheelScreen.y = y
   wheelScreen.radius = radius
   wheelScreen.visible = visible
+  wheelScreen.facingForward = facingForward
 }
 
 /**

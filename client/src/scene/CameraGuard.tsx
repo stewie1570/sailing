@@ -4,6 +4,7 @@ import * as THREE from 'three'
 import { cameraGround, solidsNear } from './boat/collision'
 import { overFerryDeck, worldToShip } from './boat/ferryBridge'
 import { publishWheel, wheelScreen, wheelWorld } from './boat/telemetry'
+import { facingForward } from './cameraDrive'
 import {
   cameraNear,
   cargoBoxes,
@@ -111,7 +112,7 @@ export function CameraGuard() {
         persp.updateProjectionMatrix()
       }
     }
-    projectWheel(camera, state.size)
+    projectWheel(camera, state.size, body.yaw)
   })
 
   return null
@@ -127,26 +128,21 @@ function readOrbit(controls: unknown): Orbit | null {
 function projectWheel(
   camera: THREE.Camera,
   rect: { left: number; top: number; width: number; height: number },
+  yaw: number,
 ) {
-  if (!wheelWorld.on) {
-    if (wheelScreen.visible) publishWheel(0, 0, 0, false)
+  if (!wheelWorld.on || !facingForward(camera.getWorldDirection(camDir), yaw)) {
+    if (wheelScreen.facingForward) publishWheel(0, 0, 0, false)
     return
   }
   hub.set(wheelWorld.hx, wheelWorld.hy, wheelWorld.hz)
   rim.set(wheelWorld.rx, wheelWorld.ry, wheelWorld.rz)
   toHub.copy(hub).sub(camera.position)
-  const ahead = toHub.dot(camera.getWorldDirection(camDir)) > 0.2
-  const hx = hub.x
-  const hy = hub.y
-  const hz = hub.z
-  const rx = rim.x
-  const ry = rim.y
-  const rz = rim.z
-  hub.set(hx, hy, hz).project(camera)
-  rim.set(rx, ry, rz).project(camera)
+  const ahead = toHub.dot(camDir) > 0.2
+  hub.project(camera)
+  rim.project(camera)
   const sx = rect.left + (hub.x * 0.5 + 0.5) * rect.width
   const sy = rect.top + (-hub.y * 0.5 + 0.5) * rect.height
   const rsx = rect.left + (rim.x * 0.5 + 0.5) * rect.width
   const rsy = rect.top + (-rim.y * 0.5 + 0.5) * rect.height
-  publishWheel(sx, sy, Math.hypot(rsx - sx, rsy - sy), ahead)
+  publishWheel(sx, sy, Math.hypot(rsx - sx, rsy - sy), ahead, true)
 }
