@@ -188,10 +188,10 @@ function World({ mapPromise }: { mapPromise: Promise<MapData> }) {
       <Sky cloudMap={map.textures.detail} />
       <Lighting />
       <Terrain map={map} />
+      <WindClock />
       <Water map={map} />
       <Trees map={map} />
       <Buoys map={map} />
-      <WindClock />
       <NightLights posts={posts}>
         <Harbors map={map} docks={docks} posts={posts} />
         <PlayerBoat map={map} slot={slot} />

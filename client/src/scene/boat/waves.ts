@@ -2,7 +2,7 @@ import { swellSlope, WATERLINE } from './drift'
 import type { Pose } from './physics'
 import type { Air } from './sail'
 import type { VesselKind } from './vessel'
-import { MS_TO_KN } from './wind'
+import { steadyWaveScale } from './wind'
 
 // Spread wind energy across fixed directions. When the breeze veers we change
 // amplitudes, so the phases stay continuous even kilometres from the origin.
@@ -21,7 +21,7 @@ export type WavePose = Omit<Pose, 'yawRate'>
 
 /** Short-wave heave in metres, plus pitch (bow down) and roll (port up)
  * in radians. The parent follows the long swell at the centre of the hull. */
-export function waveMotion(kind: VesselKind, pose: WavePose, time: number, wind: Air, depth: number, sailDamping = 0) {
+export function waveMotion(kind: VesselKind, pose: WavePose, time: number, wind: Air & { waveScale?: number }, depth: number, sailDamping = 0) {
   const { x, z, yaw, speed, sway } = pose
   const { waterlineLength: length, waterlineBeam: beam } = WATERLINE[kind]
   const s = Math.sin(yaw), c = Math.cos(yaw)
@@ -33,7 +33,7 @@ export function waveMotion(kind: VesselKind, pose: WavePose, time: number, wind:
   // Short wind waves are below the water mesh resolution. Reduce their
   // height in the shallows as the water shader does for its surface chop.
   const shelter = 0.35 + 0.65 * Math.min(1, Math.max(0, depth / 6))
-  const height = 0.1 * (wind.speed * MS_TO_KN / 18) ** 1.25 * shelter
+  const height = 0.1 * (wind.waveScale ?? steadyWaveScale(wind.speed)) * shelter
   const wx = Math.sin(wind.blowYaw), wz = Math.cos(wind.blowYaw)
   // Estimate the effective draft including added water mass at 5% of length.
   const natural = Math.sqrt(9.81 / (0.05 * length))

@@ -56,6 +56,16 @@ describe('motion in waves', () => {
     expect(Math.tan(wave.roll)).toBeCloseTo((swell(x, z - 1.15, 3) - swell(x, z + 1.15, 3)) / 2.3, 9)
   })
 
+  it('uses the same lingering chop on every hull when the wind drops', () => {
+    const lull = { ...beamWind, speed: 6 / MS_TO_KN, waveScale: 1 }
+    for (const kind of ['motor', 'sail', 'ferry'] as const) {
+      const initial = waveMotion(kind, boat, 12, beamWind, 10)
+      expect(waveMotion(kind, boat, 12, lull, 10)).toEqual(initial)
+      const settled = waveMotion(kind, boat, 12, { ...lull, waveScale: 0.25 }, 10)
+      expect(settled.heave).toBeCloseTo(initial.heave / 4, 9)
+    }
+  })
+
   it('rocks all three hulls, with progressively less motion as the waterline grows', () => {
     const [motor, sail, ferry] = (['motor', 'sail', 'ferry'] as const).map(kind =>
       ride(kind, { ...beamWind, blowYaw: Math.PI / 4 }))

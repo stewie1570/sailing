@@ -120,6 +120,10 @@ Leaving the menu from the HUD closes a hosted room. If the host's connection dro
 
 ### Wave motion
 
+Wind changes take about eight seconds. The short waves take longer to catch up. Once the breeze steadies, the water covers about 95% of the remaining change in 45 seconds as waves build and 90 seconds as they subside. These timings are tuned for the game's two- to six-minute spells of wind. Sails and wind drift respond to the current breeze throughout.
+
+The lake surface and all three hulls share one wave strength. At steady wind it scales as `(wind in knots / 18)^1.25`. The host sends the current strength with the room roster and live wind updates so guests joining during a lull see the lingering chop too. The long swell continues independently.
+
 The [wave model](client/src/scene/boat/waves.ts) samples the lake's long swell at the bow, stern and both rails. For shorter waves it combines wind-driven components with wavelengths of 12–24 m. Each component uses the deep-water dispersion relation `ω² = gk`. The model averages the height and slope over the hull's waterline and accounts for the rate at which the boat encounters crests. Wave heights, hull response times and damping are estimates.
 
 As speed builds, flow along the hull damps short-wave motion. The model scales speed by waterline length using the Froude number. The sloop gets extra roll damping from its keel, even under engine. Sails that are drawing also steady the roll around the boat's usual heel. This effect fades as the sails luff or furl. Speed and wave direction still matter, so a faster ride can feel rougher on some headings.

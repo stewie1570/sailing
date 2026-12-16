@@ -3,11 +3,12 @@ import { useMemo } from 'react'
 import * as THREE from 'three'
 import type { MapData } from '../map/mapData'
 import { environment, skyGlsl, skyUniforms } from './environment'
-import { MS_TO_KN, WIND_SPEED_MIN, getWind } from './boat/wind'
+import { getWind } from './boat/wind'
 import { QUALITY_PRESETS, useQuality } from './quality'
 
-// Keep the same chop at a given wind speed when the forecast limit changes.
-const FULL_CHOP_SPEED = 30 / MS_TO_KN
+// Preserve the surface at the starting 18-knot breeze.
+const CHOP_GAIN = 1.35
+const RIPPLE_STRENGTH = 0.28
 
 const vertexShader = /* glsl */ `
   uniform float uTime;
@@ -237,9 +238,9 @@ export function Water({ map }: { map: MapData }) {
         uSunIntensity: { value: environment.sunIntensity },
         uPixelAngle: { value: 0.001 },
         uNormalMap: { value: map.textures.waterNormal },
-        uRippleStrength: { value: 0.28 },
+        uRippleStrength: { value: RIPPLE_STRENGTH },
         uWindDir: { value: new THREE.Vector2(0, 1) },
-        uWindGain: { value: 1.2 },
+        uWindGain: { value: CHOP_GAIN },
       },
     })
   }, [map])
@@ -249,8 +250,9 @@ export function Water({ map }: { map: MapData }) {
     const wind = getWind()
     const dir = material.uniforms.uWindDir.value as THREE.Vector2
     dir.set(Math.sin(wind.blowYaw), Math.cos(wind.blowYaw))
-    const span = FULL_CHOP_SPEED - WIND_SPEED_MIN
-    material.uniforms.uWindGain.value = 0.95 + 0.8 * ((wind.speed - WIND_SPEED_MIN) / span)
+    material.uniforms.uWindGain.value = CHOP_GAIN * wind.waveScale
+    // Fine ripples stay visible even as the larger chop subsides.
+    material.uniforms.uRippleStrength.value = RIPPLE_STRENGTH * Math.sqrt(wind.waveScale)
     const cam = state.camera as THREE.PerspectiveCamera
     const heightPx = state.size.height * state.viewport.dpr
     material.uniforms.uPixelAngle.value = (cam.fov * Math.PI) / 180 / heightPx

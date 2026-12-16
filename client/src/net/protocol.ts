@@ -20,6 +20,8 @@ export interface WindSample {
   blowYaw: number
   speed: number
   shifting: boolean
+  /** Older rooms only send wind. New arrivals also need the current chop. */
+  waveScale?: number | null
 }
 
 export interface RoomMessage {

@@ -397,12 +397,11 @@ async function broadcastRoster() {
   const conn = connection
   if (!conn || state.role !== 'host' || state.code == null) return
   if (conn.state !== signalR.HubConnectionState.Connected) return
-  const wind = getWind()
   const message: RoomMessage = {
     code: state.code,
     gameMinutes: gameMinutes(),
     seats: hostSeats.map((seat) => ({ ...seat })),
-    wind: { blowYaw: round(wind.blowYaw, 4), speed: round(wind.speed, 3), shifting: wind.shifting },
+    wind: windSample(),
   }
   try {
     await conn.invoke('Room', message)
@@ -466,17 +465,21 @@ async function sendShip() {
   }
 }
 
-async function sendWind() {
-  const conn = connection
-  if (!conn || state.role !== 'host' || conn.state !== signalR.HubConnectionState.Connected) return
+function windSample(): WindSample {
   const wind = getWind()
-  const message: WindSample = {
+  return {
     blowYaw: round(wind.blowYaw, 4),
     speed: round(wind.speed, 3),
     shifting: wind.shifting,
+    waveScale: round(wind.waveScale, 4),
   }
+}
+
+async function sendWind() {
+  const conn = connection
+  if (!conn || state.role !== 'host' || conn.state !== signalR.HubConnectionState.Connected) return
   try {
-    await conn.invoke('Wind', message)
+    await conn.invoke('Wind', windSample())
   } catch {
     /* next tick */
   }
@@ -529,7 +532,7 @@ function onRoom(room: RoomMessage) {
   const seats = Array.isArray(room.seats) ? room.seats : []
   const wind = room.wind
   if (wind && Number.isFinite(wind.blowYaw) && Number.isFinite(wind.speed)) {
-    followWind(wind.blowYaw, wind.speed, !!wind.shifting, state.phase !== 'sailing')
+    followWind(wind.blowYaw, wind.speed, !!wind.shifting, state.phase !== 'sailing', wind.waveScale)
   }
   const mine = seats.some((seat) => seat.playerId === state.playerId)
   if (!mine) {
@@ -579,7 +582,7 @@ export async function sendHail(toPlayerId: string, text: string): Promise<string
 function onWind(wind: WindSample) {
   if (state.role !== 'guest') return
   if (!Number.isFinite(wind.blowYaw) || !Number.isFinite(wind.speed)) return
-  followWind(wind.blowYaw, wind.speed, !!wind.shifting, false)
+  followWind(wind.blowYaw, wind.speed, !!wind.shifting, false, wind.waveScale)
 }
 
 function onHostReady() {
