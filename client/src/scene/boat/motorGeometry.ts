@@ -119,9 +119,10 @@ export function buildMotorboat() {
   addBox(g, 0, 1.98, 0.48, 0.93, 0.03, 0.05, TRIM)
   addBox(g, 0, 1.37, -0.25, 0.76, 0.26, 0.09, TRIM)
   addBox(g, -0.16, 1.39, -0.301, 0.31, 0.17, 0.02, GLASS)
-  addCylinderBetween(g, 0.16, 1.28, -0.46, 0.16, 1.28, -0.26, 0.045, CHROME)
+  const { x, y, z } = MOTOR_WHEEL
+  addCylinderBetween(g, x, y, z + 0.01, x, y, -0.26, 0.045, CHROME, { sides: 16 })
   addBox(g, -0.35, 1.24, -0.35, 0.1, 0.085, 0.12, CHROME)
-  addCylinderBetween(g, -0.35, 1.24, -0.4, -0.35, 1.38, -0.43, 0.025, TRIM)
+  addCylinderBetween(g, -0.35, 1.24, -0.4, -0.35, 1.38, -0.43, 0.025, TRIM, { capped: true })
   moulding(g, 0, -1.19, [[FLOOR, 0.48, 0.27, GELCOAT], [0.92, 0.48, 0.27, WHITE]])
   addBox(g, 0, 0.64, -1.461, 0.71, 0.36, 0.016, CHROME)
   addBox(g, 0, 0.64, -1.47, 0.68, 0.33, 0.017, WHITE)

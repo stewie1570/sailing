@@ -1,9 +1,9 @@
 import { Raycaster, Vector3 } from 'three'
 import { expect, it } from 'vitest'
-import { buildSailboat } from './geometry'
+import { buildSailboat, buildWheel } from './geometry'
 import { RUDDER_LOCK } from './dynamics'
 import { MOTOR_Z } from './motorDynamics'
-import { buildMotorboat, buildOutboard } from './motorGeometry'
+import { buildMotorboat, buildOutboard, MOTOR_WHEEL } from './motorGeometry'
 import { hullShape } from './shapes'
 
 it('covers the deck up to the hull on both sides', () => {
@@ -31,6 +31,32 @@ it('closes the motorboat bow above the foredeck as seen from the helm', () => {
   }
   boat.geometry.dispose()
   boat.material.dispose()
+})
+
+it('shows the near side of the steering shaft and the uprights at the rail joints', () => {
+  const boat = buildMotorboat()
+  const { x, y, z } = MOTOR_WHEEL
+  const ray = new Raycaster(new Vector3(x, y + 0.12, z + 0.08), new Vector3(0, -1, 0))
+  expect(ray.intersectObject(boat)[0]?.point.y).toBeGreaterThan(y + 0.03)
+  for (const side of [-1, 1]) {
+    ray.set(new Vector3(side * 0.55, 1.47, -0.7), new Vector3(0, 0, 1))
+    expect(ray.intersectObject(boat)[0]?.point.z).toBeLessThan(-0.45)
+  }
+  boat.geometry.dispose()
+  boat.material.dispose()
+})
+
+it('covers the spoke roots with the hub and connects each spoke to the rim', () => {
+  const wheel = buildWheel()
+  const ray = new Raycaster(new Vector3(0, 0, -1), new Vector3(0, 0, 1))
+  expect(ray.intersectObject(wheel)[0]?.point.z).toBeLessThan(-0.016)
+  for (let i = 0; i < 3; i++) {
+    const a = Math.PI / 2 + i * 2 * Math.PI / 3
+    ray.ray.origin.set(Math.cos(a) * 0.275, Math.sin(a) * 0.275, -1)
+    expect(ray.intersectObject(wheel).length).toBeGreaterThan(0)
+  }
+  wheel.geometry.dispose()
+  if (!Array.isArray(wheel.material)) wheel.material.dispose()
 })
 
 it('leaves the windshield open between its trim rails and side posts', () => {

@@ -42,6 +42,7 @@ export function addCylinderBetween(
   bx: number, by: number, bz: number,
   radius: number,
   color: RGB,
+  { sides = 6, capped = false }: { sides?: number; capped?: boolean } = {},
 ) {
   const dx = bx - ax, dy = by - ay, dz = bz - az
   const len = Math.hypot(dx, dy, dz) || 1
@@ -49,7 +50,6 @@ export function addCylinderBetween(
   const up = Math.abs(dir.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0)
   const side = new THREE.Vector3().crossVectors(dir, up).normalize()
   const bin = new THREE.Vector3().crossVectors(dir, side).normalize()
-  const sides = 6
   const ring = (ox: number, oy: number, oz: number) => {
     const ids: number[] = []
     for (let i = 0; i < sides; i++) {
@@ -64,7 +64,16 @@ export function addCylinderBetween(
   const b = ring(bx, by, bz)
   for (let i = 0; i < sides; i++) {
     const j = (i + 1) % sides
-    quad(g, a[i], b[i], b[j], a[j])
+    // The rings advance counterclockwise when viewed from the B end.
+    quad(g, a[i], a[j], b[j], b[i])
+  }
+  if (capped) {
+    // Separate vertices keep the end faces flat and the barrel smooth.
+    const start = ring(ax, ay, az)
+    const end = ring(bx, by, bz)
+    for (let i = 1; i < sides - 1; i++) {
+      g.idx.push(start[0], start[i + 1], start[i], end[0], end[i], end[i + 1])
+    }
   }
 }
 

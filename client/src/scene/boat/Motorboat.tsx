@@ -36,7 +36,8 @@ function useMotorModel(map: MapData) {
   const lights = useRunningLights(hull, MOTOR_LIGHTS)
   const engine = useMemo(() => buildOutboard(), [])
   const prop = useMemo(() => buildPropeller(), [])
-  const wheel = useMemo(() => buildWheel(), [])
+  // The rotating hub covers the end of the 45 mm radius steering shaft.
+  const wheel = useMemo(() => buildWheel(0.05 / WHEEL_SCALE), [])
   const wash = useMemo(() => createEngineWash(0, PROP_Z), [])
   const wake = useMemo(() => createHullWake(-MOTOR_LOA / 2, 1), [])
   const leg = useRef<THREE.Group>(null)
