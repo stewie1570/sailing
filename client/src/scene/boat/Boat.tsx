@@ -39,7 +39,7 @@ import {
 import { createDockingTimer } from './docking'
 import { useHullMotion } from './useHullMotion'
 import { stepMotion, WHEEL_LOCK, RUDDER_LOCK } from './dynamics'
-import { heelTarget, stepHeel } from './heel'
+import { sailResponse, stepHeel } from './heel'
 import { getBoom, getClew, getHoist, getJibHoist, getSpinHalf, getSpinHoist, luffAmount, readRig, stepHoist, stepJibHoist, stepSpinHoist } from './sail'
 import { getWind, getWindDebug } from './wind'
 import { noteLocalShip } from '../../net/session'
@@ -298,17 +298,17 @@ export function Boat({ map, slot = 0 }: { map: MapData; slot?: number }) {
     const g = group.current
     // Sinking takes the keel's righting moment with it, so the lean eases out.
     const afloat = wreck.depth > 0 ? Math.max(0, 1 - wreck.depth / 3) : 1
-    const target = afloat * heelTarget(
+    const response = sailResponse(
       trim.main.awa,
       trim.main.aws,
       hoistNow * (1 - flap),
       getJibHoist() * (1 - trim.jib.luff),
       getSpinHoist() * (1 - trim.spin.luff),
     )
-    heel.current = stepHeel(heel.current, target, frame)
+    heel.current = stepHeel(heel.current, afloat * response.heel, frame)
     showLights(docking?.state === 'moored' || wreck.phase !== 'sail' ? 'off' : enginesRunning(drive.port, drive.starboard) ? 'power' : 'sail')
     const dock = docking?.state === 'moored' ? docking.dock : null
-    const y = rideWaves(pose, time, wreck.depth, dock, heel.current)
+    const y = rideWaves(pose, time, wreck.depth, dock, heel.current, response.rollDamping)
     // Hung only inside a basin. The mesh is not part of the collider, so this is only a draw flag.
     const hung = inHarbor(map, pose.x, pose.z)
     if (hung !== fendersHung) setFendersHung(hung)

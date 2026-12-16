@@ -88,21 +88,29 @@ function hullShare(awaAbs: number): number {
 }
 
 /**
- * Settled heel, radians, before the keel has had time to roll there.
+ * Settled heel in radians and the extra roll damping from drawing sails.
  * `main`, `jib`, and `spin` are drawing cloth, 0 furled or fully luffing
  * and 1 set and quiet.
  */
-export function heelTarget(awa: number, aws: number, main: number, jib: number, spin: number): number {
+export function sailResponse(awa: number, aws: number, main: number, jib: number, spin: number) {
   const abs = Math.abs(awa)
   const cloth = clamp01(main) * MAIN_W + clamp01(jib) * JIB_W + clamp01(spin) * SPIN_W
   const powered = heelingShare(abs) * cloth
   const side = powered > hullShare(abs) * HULL_WINDAGE ? powered : hullShare(abs) * HULL_WINDAGE
   const q = aws > 0 ? aws * aws : 0
-  if (q <= 0 || side <= 0) return 0
+  if (q <= 0 || side <= 0) return { heel: 0, rollDamping: 0 }
   // Heeling moment over righting moment. The righting moment is modeled as
   // tan(π/2 · heel / HEEL_MAX), so the match is an atan that firms up at HEEL_MAX.
   const angle = HEEL_MAX * (2 / Math.PI) * Math.atan((HEEL_COUPLE * q * side) / KEEL)
-  return awa < 0 ? -angle : angle
+  // A rolling mast changes the apparent wind at the sail. The change in
+  // aerodynamic force scales with airspeed, while steady heel uses its square.
+  // Estimate up to 0.5 extra damping ratio for a loaded rig in 10 m/s of air.
+  const rollDamping = 0.5 * clamp01(powered * aws / 10)
+  return { heel: awa < 0 ? -angle : angle, rollDamping }
+}
+
+export function heelTarget(awa: number, aws: number, main: number, jib: number, spin: number): number {
+  return sailResponse(awa, aws, main, jib, spin).heel
 }
 
 /** Ease the present heel toward `target`. `dt` is the frame, in seconds. */

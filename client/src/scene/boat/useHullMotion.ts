@@ -16,13 +16,13 @@ export function useHullMotion(map: MapData, kind: VesselKind) {
   const attitude = useRef<Group>(null)
   const lines = useMooringLines(map, kind)
 
-  function rideWaves(pose: WavePose, time: number, sink: number, dock: DockBox | null, heel = 0) {
+  function rideWaves(pose: WavePose, time: number, sink: number, dock: DockBox | null, heel = 0, sailDamping = 0) {
     const y = swell(pose.x, pose.z, time) - sink
     const root = group.current, deck = attitude.current
     if (!root || !deck) return y
     root.position.set(pose.x, y, pose.z)
     root.rotation.set(sinkPitch(sink), pose.yaw, 0)
-    const wave = waveMotion(kind, pose, time, getWind(), -map.heightAt(pose.x, pose.z))
+    const wave = waveMotion(kind, pose, time, getWind(), -map.heightAt(pose.x, pose.z), sailDamping)
     const afloat = Math.max(0, 1 - sink / 3)
     deck.position.y = wave.heave * afloat
     deck.rotation.set(wave.pitch * afloat, 0, heel + wave.roll * afloat)

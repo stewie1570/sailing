@@ -28,7 +28,7 @@ import {
   rigFrame,
   spinFrame,
 } from './geometry'
-import { heelTarget, stepHeel } from './heel'
+import { sailResponse, stepHeel } from './heel'
 import { useRemotePose } from './useRemotePose'
 import { apparentWind, spinHalfFromCenter } from './sail'
 import { enginesRunning } from './telemetry'
@@ -117,21 +117,21 @@ export function RemoteBoat({ playerId, map }: { playerId: string; map: MapData }
       getWind(),
     )
     const afloat = pose.sink > 0 ? Math.max(0, 1 - pose.sink / 3) : 1
-    const target = afloat * heelTarget(
+    const response = sailResponse(
       aw.awa,
       aw.aws,
       (ship.hoist || 0) * (1 - (ship.luff || 0)),
       (ship.jibHoist || 0) * (1 - (ship.jibLuff || 0)),
       (ship.spinHoist || 0) * (1 - (ship.spinLuff || 0)),
     )
-    heel.current = stepHeel(heel.current, target, step)
+    heel.current = stepHeel(heel.current, afloat * response.heel, step)
 
     // A made-fast owner publishes zero way. Use the packet for detection
     // and the interpolated hull for the leads, without simulating a second boat.
     const docking = stepDocking(time, sink ? [] : lines.docks, { ...ship, yawRate: 0 }, ship, ship)
     const dock = docking?.state === 'moored' && !ship.speed && !ship.sway ? docking.dock : null
     showLights(dock || sink ? 'off' : enginesRunning(ship.port, ship.starboard) ? 'power' : 'sail')
-    rideWaves(pose, time, pose.sink, dock, heel.current)
+    rideWaves(pose, time, pose.sink, dock, heel.current, response.rollDamping)
 
     const spin = Math.min(step, 0.1)
     if (wheelRef.current) wheelRef.current.rotation.z = ship.rudder * WHEEL_LOCK

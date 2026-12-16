@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { sailResponse } from './heel'
 import { swell } from './physics'
+import { apparentWind } from './sail'
 import type { VesselKind } from './vessel'
 import { waveMotion } from './waves'
 import { MS_TO_KN } from './wind'
@@ -7,13 +9,13 @@ import { MS_TO_KN } from './wind'
 const boat = { x: 1032, z: -345, yaw: 0, speed: 0, sway: 0 }
 const beamWind = { speed: 18 / MS_TO_KN, blowYaw: Math.PI / 2 }
 
-function ride(kind: VesselKind, wind = beamWind, speed = 0) {
+function ride(kind: VesselKind, wind = beamWind, speed = 0, sailDamping = 0) {
   let heave = 0, pitch = 0, roll = 0
-  const samples = 600
+  const samples = 2400
   for (let i = 0; i < samples; i++) {
     const time = i / 20
     const pose = { ...boat, speed, z: boat.z + speed * time }
-    const wave = waveMotion(kind, pose, time, wind, 10)
+    const wave = waveMotion(kind, pose, time, wind, 10, sailDamping)
     heave += wave.heave ** 2
     pitch += wave.pitch ** 2
     roll += wave.roll ** 2
@@ -22,6 +24,29 @@ function ride(kind: VesselKind, wind = beamWind, speed = 0) {
 }
 
 describe('motion in waves', () => {
+  it('steadies every hull in beam seas as it gathers speed, especially the keeled sloop', () => {
+    const speed = 6 / MS_TO_KN
+    const ratio = (kind: VesselKind) => ride(kind, beamWind, speed).roll / ride(kind).roll
+    const motor = ratio('motor'), ferry = ratio('ferry'), sloop = ratio('sail')
+    expect(motor).toBeLessThan(0.97)
+    expect(ferry).toBeLessThan(0.97)
+    expect(sloop).toBeLessThan(Math.min(motor, ferry))
+    expect(sloop).toBeGreaterThan(0.5)
+  })
+
+  it('lets a drawing rig damp roll around a steady heel without suppressing pitch or heave', () => {
+    const speed = 6 / MS_TO_KN
+    const { awa, aws } = apparentWind({ ...boat, speed }, beamWind)
+    const bare = ride('sail', beamWind, speed)
+    const response = sailResponse(awa, aws, 1, 1, 0)
+    const drawing = ride('sail', beamWind, speed, response.rollDamping)
+    expect(Math.abs(response.heel)).toBeGreaterThan(10 * Math.PI / 180)
+    expect(drawing.roll).toBeLessThan(0.9 * bare.roll)
+    expect(drawing.roll).toBeGreaterThan(0.5 * bare.roll)
+    expect(drawing.heave).toBe(bare.heave)
+    expect(drawing.pitch).toBe(bare.pitch)
+  })
+
   it('follows the long swell under both ends and rails with no wind chop in calm air', () => {
     const pose = { ...boat, yaw: Math.PI / 2 }
     const wave = waveMotion('motor', pose, 3, { speed: 0, blowYaw: 0 }, 10)

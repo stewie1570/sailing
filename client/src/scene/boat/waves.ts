@@ -21,7 +21,7 @@ export type WavePose = Omit<Pose, 'yawRate'>
 
 /** Short-wave heave in metres, plus pitch (bow down) and roll (port up)
  * in radians. The parent follows the long swell at the centre of the hull. */
-export function waveMotion(kind: VesselKind, pose: WavePose, time: number, wind: Air, depth: number) {
+export function waveMotion(kind: VesselKind, pose: WavePose, time: number, wind: Air, depth: number, sailDamping = 0) {
   const { x, z, yaw, speed, sway } = pose
   const { waterlineLength: length, waterlineBeam: beam } = WATERLINE[kind]
   const s = Math.sin(yaw), c = Math.cos(yaw)
@@ -35,9 +35,16 @@ export function waveMotion(kind: VesselKind, pose: WavePose, time: number, wind:
   const shelter = 0.35 + 0.65 * Math.min(1, Math.max(0, depth / 6))
   const height = 0.1 * (wind.speed * MS_TO_KN / 18) ** 1.25 * shelter
   const wx = Math.sin(wind.blowYaw), wz = Math.cos(wind.blowYaw)
-  // Estimate the effective draft including added water mass at 5% of
-  // length, with a damping ratio of 0.75 for the three modes.
+  // Estimate the effective draft including added water mass at 5% of length.
   const natural = Math.sqrt(9.81 / (0.05 * length))
+  // More flow past the hull resists oscillation. Scale speed by waterline
+  // length (Froude number) and limit the gain as the motorboat planes.
+  const froude = Math.abs(speed) / Math.sqrt(9.81 * length)
+  const flow = froude / Math.hypot(0.35, froude)
+  const hullDamping = 0.75 + 0.4 * flow
+  // The sloop's keel resists the sideways sweep of a rolling hull even
+  // under engine. The drawing rig adds a separate aerodynamic contribution.
+  const rollDamping = hullDamping + (kind === 'sail' ? 0.5 * flow + sailDamping : 0)
   for (const wave of waves) {
     const alignment = wave.x * wx + wave.z * wz
     if (alignment <= 0) continue
@@ -49,14 +56,18 @@ export function waveMotion(kind: VesselKind, pose: WavePose, time: number, wind:
     // Steady response of a damped oscillator at the encounter frequency.
     // Solving per wave avoids a frame-dependent spring at planing speeds.
     const r = (wave.omega - forward * speed - across * sway) / natural
-    const stiffness = 1 - r * r, damping = 1.5 * r
-    const amplitude = height * alignment ** 6 * footprint / Math.hypot(stiffness, damping)
-    const phase = wave.k * (wave.x * x + wave.z * z) - wave.omega * time
-      + wave.phase + Math.atan2(damping, stiffness)
-    heave += amplitude * Math.sin(phase)
-    const slope = amplitude * Math.cos(phase)
-    pitch -= forward * slope
-    roll += across * slope
+    const stiffness = 1 - r * r
+    const damping = 2 * hullDamping * r
+    const rollDrag = 2 * rollDamping * r
+    const amplitude = height * alignment ** 6 * footprint
+    const phase = wave.k * (wave.x * x + wave.z * z) - wave.omega * time + wave.phase
+    const rise = amplitude * Math.sin(phase), slope = amplitude * Math.cos(phase)
+    // Resolve the sine and cosine terms separately so roll has its own
+    // amplitude and phase lag without changing pitch or vertical motion.
+    const divisor = stiffness ** 2 + damping ** 2
+    heave += (stiffness * rise + damping * slope) / divisor
+    pitch -= forward * (stiffness * slope - damping * rise) / divisor
+    roll += across * (stiffness * slope - rollDrag * rise) / (stiffness ** 2 + rollDrag ** 2)
   }
   return { heave, pitch: Math.atan(pitch), roll: Math.atan(roll) }
 }

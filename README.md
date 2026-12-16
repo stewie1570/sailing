@@ -122,6 +122,8 @@ Leaving the menu from the HUD closes a hosted room. If the host's connection dro
 
 The [wave model](client/src/scene/boat/waves.ts) samples the lake's long swell at the bow, stern and both rails. For shorter waves it combines wind-driven components with wavelengths of 12–24 m. Each component uses the deep-water dispersion relation `ω² = gk`. The model averages the height and slope over the hull's waterline and accounts for the rate at which the boat encounters crests. Wave heights, hull response times and damping are estimates.
 
+As speed builds, flow along the hull damps short-wave motion. The model scales speed by waterline length using the Froude number. The sloop gets extra roll damping from its keel, even under engine. Sails that are drawing also steady the roll around the boat's usual heel. This effect fades as the sails luff or furl. Speed and wave direction still matter, so a faster ride can feel rougher on some headings.
+
 The short waves animate the hull and its fittings locally for every player. They leave the collision waterline, steering forces and coarse water mesh unchanged. The longer swell still drives drift. Mooring lines follow the moving cleats while their other ends stay fixed to the piles.
 
 ### Motorboat physics
