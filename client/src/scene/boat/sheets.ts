@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from 'react'
 import * as THREE from 'three'
-import { BOOM_END_INSET, readClews, ROPE, SHEET_RADIUS, SHEETS, TRAVELER, type RigFrame } from './geometry'
+import { BLOCK, BOOM_END_INSET, readClews, ROPE, SHEET_RADIUS, SHEETS, TRAVELER, TRAVELER_LINE_RADIUS, type RigFrame } from './geometry'
 import { JIB_SHEET_MAX, SHEET_MAX, SPIN_SHEET_MAX, type SailCommand } from './sail'
 
 const UP = new THREE.Vector3(0, 1, 0)
@@ -9,8 +9,12 @@ const SEGMENTS = 3
 const CAR = 3 * WINCH_PARTS
 const LOWER_BLOCK = CAR + 1
 const UPPER_BLOCK = CAR + 2
-const TAIL = CAR + 3
-const MAIN = CAR + 4
+const LOWER_PIN = CAR + 3
+const UPPER_PIN = CAR + 4
+const PORT_CONTROL = CAR + 5
+const STARBOARD_CONTROL = CAR + 6
+const TAIL = CAR + 7
+const MAIN = TAIL + 1
 const PORT = MAIN + 2 * SEGMENTS
 const STARBOARD = PORT + SEGMENTS
 type Trim = SailCommand | { jibHoist: number; spinHoist: number; clew: number }
@@ -49,33 +53,36 @@ export function createSheets(rig: RigFrame) {
 
   const rope = new THREE.Color(...ROPE)
   const metal = new THREE.Color(0xdde3e8)
-  const dark = new THREE.Color(0x344355)
-  for (let i = TAIL; i < mesh.count; i++) mesh.setColorAt(i, rope)
+  const block = new THREE.Color(...BLOCK)
+  const grip = new THREE.Color(0x89745a)
+  for (let i = PORT_CONTROL; i < mesh.count; i++) mesh.setColorAt(i, rope)
   mesh.setColorAt(CAR, metal)
-  mesh.setColorAt(LOWER_BLOCK, dark)
-  mesh.setColorAt(UPPER_BLOCK, dark)
+  mesh.setColorAt(LOWER_BLOCK, block)
+  mesh.setColorAt(UPPER_BLOCK, block)
+  mesh.setColorAt(LOWER_PIN, metal)
+  mesh.setColorAt(UPPER_PIN, metal)
 
   function winch(index: number, base: THREE.Vector3) {
     const cap = index * WINCH_PARTS
-    mesh.setColorAt(cap, dark)
+    mesh.setColorAt(cap, block)
     mesh.setColorAt(cap + 1, metal)
-    mesh.setColorAt(cap + 2, dark)
+    mesh.setColorAt(cap + 2, grip)
     let lastHaul = -1
     return (haul: number) => {
       if (haul === lastHaul) return false
       lastHaul = haul
       // Absolute travel makes easing retrace the haul, even across dropped frames.
       const angle = -haul * 4.5 * Math.PI
-      part.position.set(base.x, base.y + 0.19, base.z)
+      part.position.set(base.x, base.y + 0.165, base.z)
       part.quaternion.setFromAxisAngle(UP, angle)
-      place(cap, 0.145, 0.065)
-      start.set(base.x, base.y + 0.24, base.z)
-      end.set(base.x + 0.23 * Math.cos(angle), start.y, base.z - 0.23 * Math.sin(angle))
-      span(cap + 1, 0.027)
+      place(cap, 0.12, 0.052)
+      start.set(base.x, base.y + 0.208, base.z)
+      end.set(base.x + 0.205 * Math.cos(angle), start.y, base.z - 0.205 * Math.sin(angle))
+      span(cap + 1, 0.022)
       part.position.copy(end)
-      part.position.y += 0.055
+      part.position.y += 0.047
       part.quaternion.identity()
-      place(cap + 2, 0.038, 0.15)
+      place(cap + 2, 0.03, 0.125)
       return true
     }
   }
@@ -124,22 +131,33 @@ export function createSheets(rig: RigFrame) {
     const swing = -Math.sin(boom)
     car.x = TRAVELER.limit * swing
     boomEnd.set(rig.boomX + reach * swing, rig.boomY - 0.14, rig.boomZ - reach * Math.cos(boom))
-    start.set(car.x - 0.14, TRAVELER.railY + 0.08, car.z)
-    end.set(car.x + 0.14, start.y, car.z)
-    span(CAR, 0.085)
+    const { controlY, railY, turn: stop, z } = TRAVELER
+    start.set(car.x - 0.105, railY + 0.08, z)
+    end.set(car.x + 0.105, start.y, z)
+    span(CAR, 0.06)
+    // The automatic controls pull opposite ends of the car. The mainsheet
+    // still passes through the lower block and exits above the port control.
+    start.set(car.x + 0.095, controlY, z)
+    end.set(stop.x, controlY, z)
+    span(PORT_CONTROL, TRAVELER_LINE_RADIUS)
+    start.x = car.x - 0.095
+    end.x = -stop.x
+    span(STARBOARD_CONTROL, TRAVELER_LINE_RADIUS)
     part.rotation.set(Math.PI / 2, 0, 0)
     part.position.copy(car)
-    place(LOWER_BLOCK, 0.105, 0.115)
+    place(LOWER_BLOCK, 0.077, 0.076)
+    place(LOWER_PIN, 0.026, 0.085)
     part.position.copy(boomEnd)
-    place(UPPER_BLOCK, 0.105, 0.115)
+    place(UPPER_BLOCK, 0.077, 0.076)
+    place(UPPER_PIN, 0.026, 0.085)
     start.copy(car)
     end.copy(TRAVELER.turn)
     span(TAIL, SHEET_RADIUS)
     // Two parts of the tackle. Only the sheet paid out beyond the actual
     // swing can hang slack, even on a broad reach.
     const slack = Math.max(0, ease - Math.abs(boom) / SHEET_MAX) * 0.12
-    run(MAIN, car, boomEnd, slack, -0.07)
-    run(MAIN + SEGMENTS, car, boomEnd, slack, 0.07)
+    run(MAIN, car, boomEnd, slack, -0.055)
+    run(MAIN + SEGMENTS, car, boomEnd, slack, 0.055)
     return true
   }
 

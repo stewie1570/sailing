@@ -538,7 +538,9 @@ function addRig(g: Geo) {
   }
 }
 
-export const SHEET_RADIUS = 0.024
+export const SHEET_RADIUS = 0.02
+export const TRAVELER_LINE_RADIUS = 0.016
+export const BLOCK: RGB = [0.43, 0.5, 0.54]
 export const ROPE: RGB = [0.88, 0.76, 0.54]
 
 // The traveler bridges the aft deck between the parcel and the backstay.
@@ -547,15 +549,16 @@ const sternDeck = hullPoint(0.1, 1)
 export const TRAVELER = {
   z: sternDeck.z,
   railY: sternDeck.y + 0.42,
+  controlY: sternDeck.y + 0.53,
   limit: 1.16,
-  turn: new THREE.Vector3(1.4, sternDeck.y + 0.64, sternDeck.z),
+  turn: new THREE.Vector3(1.4, sternDeck.y + 0.625, sternDeck.z),
 }
 export const BOOM_END_INSET = 0.1
 const BOOM_LEN = MAST_Z - TRAVELER.z + BOOM_END_INSET
 
 function headsailStation(side: -1 | 1) {
   const x = side * (CABIN_X - 0.06)
-  const lead = new THREE.Vector3(x, ROOF_Y + 0.09, CABIN_SLOPE_Z - 0.06)
+  const lead = new THREE.Vector3(x, ROOF_Y + 0.05, CABIN_SLOPE_Z - 0.06)
   const aft = new THREE.Vector3(x, lead.y, CABIN_Z_BACK)
   const base = new THREE.Vector3(side * 1.05, COAMING_Y, -1.55)
   const guide = new THREE.Vector3(base.x, base.y + 0.1, -0.32)
@@ -575,25 +578,34 @@ export const SHEETS = {
 
 /** Batch the track, fixed blocks, deck runs and turns around each winch into the hull. */
 function addSheetHardware(g: Geo) {
-  const { railY, z, turn } = TRAVELER
-  for (const side of [-1, 1]) {
-    addBox(g, side * turn.x, railY - 0.22, z, 0.16, 0.46, 0.18, METAL_DARK)
-    addBox(g, side * turn.x, railY + 0.09, z, 0.14, 0.2, 0.15, KEEL)
-  }
-  addBox(g, 0, railY, z, turn.x * 2 + 0.16, 0.09, 0.14, METAL)
-  addBox(g, turn.x, turn.y, turn.z, 0.15, 0.16, 0.16, KEEL)
+  const { railY, controlY, z, turn } = TRAVELER
   const line = { sides: 4 }
+  const wheel = { sides: 6, capped: true }
+  addBox(g, 0, railY, z, turn.x * 2 + 0.1, 0.058, 0.095, METAL)
+  for (const side of [-1, 1]) {
+    const x = side * turn.x
+    addCylinderBetween(g, x, sternDeck.y, z, x, railY, z, 0.047, METAL)
+    // The two car controls turn down through the deck outside the supports.
+    const y = controlY - 0.032
+    addCylinderBetween(g, x, y, z - 0.036, x, y, z + 0.036, 0.06, BLOCK, wheel)
+    const drop = x + side * 0.055
+    addCylinderBetween(g, drop, y, z, drop, sternDeck.y, z, TRAVELER_LINE_RADIUS, ROPE, line)
+  }
+  // A separate sheave above the port stop turns the mainsheet toward the winch.
+  addCylinderBetween(g, turn.x, controlY, z, turn.x, turn.y, z, 0.029, METAL)
+  addCylinderBetween(g, turn.x, turn.y - 0.038, z, turn.x, turn.y + 0.038, z, 0.065, BLOCK, wheel)
   for (const { lead, aft } of [SHEETS.port, SHEETS.starboard]) {
-    addBox(g, lead.x, ROOF_Y + 0.055, lead.z, 0.13, 0.13, 0.13, KEEL)
-    addBox(g, aft.x, ROOF_Y + 0.055, aft.z, 0.13, 0.13, 0.13, KEEL)
+    for (const p of [lead, aft]) {
+      addCylinderBetween(g, p.x, ROOF_Y, p.z, p.x, p.y + 0.029, p.z, 0.055, METAL, wheel)
+    }
     addCylinderBetween(g, lead.x, lead.y, lead.z, aft.x, aft.y, aft.z, SHEET_RADIUS, ROPE, line)
   }
   for (const { aft, guide, base, bottom } of Object.values(SHEETS)) {
     const { x, y, z } = base
-    addBox(g, x, y - 0.05, z, 0.32, 0.1, 0.32, WOOD)
-    addCylinderBetween(g, x, y, z, x, y + 0.06, z, 0.15, METAL_DARK, { sides: 8, capped: true })
-    addCylinderBetween(g, x, y + 0.06, z, x, y + 0.16, z, 0.11, ROPE, { sides: 8 })
-    addBox(g, guide.x, (guide.y + 0.04 + bottom) / 2, guide.z, 0.12, guide.y + 0.04 - bottom, 0.12, KEEL)
+    addBox(g, x, y - 0.035, z, 0.27, 0.07, 0.27, TEAK_DARK)
+    addCylinderBetween(g, x, y, z, x, y + 0.06, z, 0.125, METAL_DARK, { sides: 8, capped: true })
+    addCylinderBetween(g, x, y + 0.06, z, x, y + 0.14, z, 0.095, ROPE, { sides: 8 })
+    addCylinderBetween(g, guide.x, bottom, guide.z, guide.x, guide.y + 0.03, guide.z, 0.048, TEAK_DARK, wheel)
     addCylinderBetween(g, aft.x, aft.y, aft.z, guide.x, guide.y, guide.z, SHEET_RADIUS, ROPE, line)
     addCylinderBetween(g, guide.x, guide.y, guide.z, x, guide.y, z, SHEET_RADIUS, ROPE, line)
   }
@@ -789,7 +801,7 @@ export function rigFrame(): RigFrame {
 export function buildBoom(): THREE.Mesh {
   const g: Geo = { pos: [], col: [], idx: [] }
   addCylinderBetween(g, 0, 0, -0.14, 0, 0, -(BOOM_LEN - 0.06), BOOM_R, METAL)
-  addBox(g, 0, -0.04, -(BOOM_LEN - BOOM_END_INSET), 0.13, 0.16, 0.14, METAL_DARK)
+  addBox(g, 0, -0.036, -(BOOM_LEN - BOOM_END_INSET), 0.088, 0.12, 0.09, METAL)
   return toMesh(g, 'boom', true)
 }
 
