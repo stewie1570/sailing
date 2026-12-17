@@ -17,7 +17,6 @@ const MAST_Z = 2.15
 const MAST_H = 16.4
 const MAST_R = 0.13
 const BOOM_DROP = 1.45
-const BOOM_LEN = 5.6
 const BOOM_R = 0.055
 const SPREADERS: readonly (readonly [number, number])[] = [[0.38, 1.15], [0.62, 0.72]]
 const RAIL_H = 0.62
@@ -527,9 +526,9 @@ function addRig(g: Geo) {
   // Standing rigging.
   const tipY = deckY + mastH
   const bow = hullPoint(0.98, 1)
-  const stern = hullPoint(0.04, 1)
+  const stern = hullPoint(0, 1)
   addCylinderBetween(g, 0, tipY - 0.05, mastZ, 0, bow.y + 0.15, bow.z - 0.15, 0.018, METAL_DARK)
-  addCylinderBetween(g, 0, tipY - 0.05, mastZ, 0, stern.y + 0.2, stern.z + 0.2, 0.018, METAL_DARK)
+  addCylinderBetween(g, 0, tipY - 0.05, mastZ, 0, stern.y, stern.z + 0.1, 0.018, METAL_DARK)
   // Cap shrouds to the chainplates, plus one lower.
   for (const s of [1, -1]) {
     const chain = hullPoint(0.68, 1)
@@ -539,41 +538,64 @@ function addRig(g: Geo) {
   }
 }
 
-// The lines turn at the cabin roof, clear of the mast and the companionway.
-// Colours follow the port and starboard sheet controls. +x is port.
 export const SHEET_RADIUS = 0.024
-function sheetStation(side: -1 | 0 | 1, color: RGB) {
+export const ROPE: RGB = [0.88, 0.76, 0.54]
+
+// The traveler bridges the aft deck between the parcel and the backstay.
+// With the boom amidships its end fitting is directly over the track.
+const sternDeck = hullPoint(0.1, 1)
+export const TRAVELER = {
+  z: sternDeck.z,
+  railY: sternDeck.y + 0.42,
+  limit: 1.16,
+  turn: new THREE.Vector3(1.4, sternDeck.y + 0.64, sternDeck.z),
+}
+export const BOOM_END_INSET = 0.1
+const BOOM_LEN = MAST_Z - TRAVELER.z + BOOM_END_INSET
+
+function headsailStation(side: -1 | 1) {
   const x = side * (CABIN_X - 0.06)
-  const lead = new THREE.Vector3(x, ROOF_Y + 0.09, side ? CABIN_SLOPE_Z - 0.06 : CABIN_Z_BACK)
-  const aft = side ? new THREE.Vector3(x, lead.y, CABIN_Z_BACK) : lead
-  const base = new THREE.Vector3(side ? side * 1.05 : 0.55, COAMING_Y, side ? -1.55 : 0.15)
-  // Turn the sheet at coaming height so it feeds under the rotating crank.
-  const guide = new THREE.Vector3(side ? base.x : 0, base.y + 0.1, side ? -0.32 : base.z)
-  return { lead, aft, guide, base, color }
+  const lead = new THREE.Vector3(x, ROOF_Y + 0.09, CABIN_SLOPE_Z - 0.06)
+  const aft = new THREE.Vector3(x, lead.y, CABIN_Z_BACK)
+  const base = new THREE.Vector3(side * 1.05, COAMING_Y, -1.55)
+  const guide = new THREE.Vector3(base.x, base.y + 0.1, -0.32)
+  return { lead, aft, guide, base, bottom: COAMING_Y }
 }
 
 export const SHEETS = {
-  main: sheetStation(0, [0.04, 0.32, 0.85]),
-  port: sheetStation(1, [0.88, 0.055, 0.045]),
-  starboard: sheetStation(-1, [0.025, 0.58, 0.24]),
+  main: {
+    base: new THREE.Vector3(1.05, COAMING_Y, -3.15),
+    guide: new THREE.Vector3(1.05, COAMING_Y + 0.1, -3.6),
+    aft: TRAVELER.turn,
+    bottom: aftDeck.y,
+  },
+  port: headsailStation(1),
+  starboard: headsailStation(-1),
 }
 
-/** Batch the fixed blocks, deck runs and turns around each winch into the hull. */
+/** Batch the track, fixed blocks, deck runs and turns around each winch into the hull. */
 function addSheetHardware(g: Geo) {
+  const { railY, z, turn } = TRAVELER
+  for (const side of [-1, 1]) {
+    addBox(g, side * turn.x, railY - 0.22, z, 0.16, 0.46, 0.18, METAL_DARK)
+    addBox(g, side * turn.x, railY + 0.09, z, 0.14, 0.2, 0.15, KEEL)
+  }
+  addBox(g, 0, railY, z, turn.x * 2 + 0.16, 0.09, 0.14, METAL)
+  addBox(g, turn.x, turn.y, turn.z, 0.15, 0.16, 0.16, KEEL)
   const line = { sides: 4 }
-  for (const { lead, aft, guide, base, color } of Object.values(SHEETS)) {
+  for (const { lead, aft } of [SHEETS.port, SHEETS.starboard]) {
+    addBox(g, lead.x, ROOF_Y + 0.055, lead.z, 0.13, 0.13, 0.13, KEEL)
+    addBox(g, aft.x, ROOF_Y + 0.055, aft.z, 0.13, 0.13, 0.13, KEEL)
+    addCylinderBetween(g, lead.x, lead.y, lead.z, aft.x, aft.y, aft.z, SHEET_RADIUS, ROPE, line)
+  }
+  for (const { aft, guide, base, bottom } of Object.values(SHEETS)) {
     const { x, y, z } = base
     addBox(g, x, y - 0.05, z, 0.32, 0.1, 0.32, WOOD)
     addCylinderBetween(g, x, y, z, x, y + 0.06, z, 0.15, METAL_DARK, { sides: 8, capped: true })
-    addCylinderBetween(g, x, y + 0.06, z, x, y + 0.16, z, 0.11, color, { sides: 8 })
-    addBox(g, lead.x, ROOF_Y + 0.055, lead.z, 0.13, 0.13, 0.13, KEEL)
-    if (lead !== aft) {
-      addBox(g, aft.x, ROOF_Y + 0.055, aft.z, 0.13, 0.13, 0.13, KEEL)
-      addCylinderBetween(g, lead.x, lead.y, lead.z, aft.x, aft.y, aft.z, SHEET_RADIUS, color, line)
-    }
-    addBox(g, guide.x, guide.y - 0.04, guide.z, 0.12, 0.16, 0.12, KEEL)
-    addCylinderBetween(g, aft.x, aft.y, aft.z, guide.x, guide.y, guide.z, SHEET_RADIUS, color, line)
-    addCylinderBetween(g, guide.x, guide.y, guide.z, x, guide.y, z, SHEET_RADIUS, color, line)
+    addCylinderBetween(g, x, y + 0.06, z, x, y + 0.16, z, 0.11, ROPE, { sides: 8 })
+    addBox(g, guide.x, (guide.y + 0.04 + bottom) / 2, guide.z, 0.12, guide.y + 0.04 - bottom, 0.12, KEEL)
+    addCylinderBetween(g, aft.x, aft.y, aft.z, guide.x, guide.y, guide.z, SHEET_RADIUS, ROPE, line)
+    addCylinderBetween(g, guide.x, guide.y, guide.z, x, guide.y, z, SHEET_RADIUS, ROPE, line)
   }
 }
 
@@ -767,7 +789,7 @@ export function rigFrame(): RigFrame {
 export function buildBoom(): THREE.Mesh {
   const g: Geo = { pos: [], col: [], idx: [] }
   addCylinderBetween(g, 0, 0, -0.14, 0, 0, -(BOOM_LEN - 0.06), BOOM_R, METAL)
-  addBox(g, 0, 0, -(BOOM_LEN - 0.1), 0.1, 0.08, 0.14, METAL_DARK)
+  addBox(g, 0, -0.04, -(BOOM_LEN - BOOM_END_INSET), 0.13, 0.16, 0.14, METAL_DARK)
   return toMesh(g, 'boom', true)
 }
 
@@ -788,11 +810,11 @@ export function buildMainsail(): THREE.Mesh {
     for (let j = 0; j <= nv; j++) {
       const row: number[] = []
       const v = j / nv
-      // Keep a short head so the top row is not a pile of identical points.
-      const taper = 0.04 + 0.96 * (1 - v)
+      // Narrow the head and follow the mast taper to clear the backstay.
+      const taper = 1 - 0.985 * v
       for (let i = 0; i <= nu; i++) {
         const u = i / nu
-        const z = -0.2 - foot * u * taper
+        const z = -0.2 + 0.1 * v - foot * u * taper
         const y = luff * v
         const belly = Math.sin(Math.PI * u) * Math.sin(Math.PI * v) * (1 - v * 0.25)
         const x = side * (0.02 + belly * 0.36)

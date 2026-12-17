@@ -1,6 +1,7 @@
-import { Matrix4, Vector3, type InstancedMesh } from 'three'
+import { Color, Matrix4, Vector3, type InstancedMesh } from 'three'
 import { expect, it } from 'vitest'
-import { buildJib, buildSpin, jibFrame, poseJib, poseSpin, rigFrame, spinFrame } from './geometry'
+import { buildJib, buildSpin, jibFrame, poseJib, poseSpin, rigFrame, spinFrame, CARGO_DECK, ROPE, TRAVELER } from './geometry'
+import { SHEET_MAX } from './sail'
 import { createSheets } from './sheets'
 
 function setup() {
@@ -12,7 +13,7 @@ function setup() {
   return { jib, spin, rig, sheets, trim, mesh: sheets.mesh }
 }
 
-// The three winches (cap, arm, grip) precede the main, port and starboard spans.
+// Three winches precede the car, two blocks, tail, tackle and headsail spans.
 function point(mesh: InstancedMesh, index: number, y = 0) {
   const matrix = new Matrix4()
   mesh.getMatrixAt(index, matrix)
@@ -43,21 +44,59 @@ it('turns each crank with its own haul, reverses on ease and skips idle uploads'
   sheets.dispose()
 })
 
-it('tracks the moving boom and both sheets on the fluttering, partly furled jib', () => {
+it('keeps the traveler abaft the cargo and the tackle attached throughout a gybe', () => {
   const { jib, spin, rig, sheets, trim, mesh } = setup()
+  expect(TRAVELER.z).toBeLessThan(CARGO_DECK.z - 0.59 - 0.1)
+  expect(rig.boomZ - rig.boomLen).toBeCloseTo(TRAVELER.z - 0.1)
+  for (const angle of [-SHEET_MAX, -0.5, 0, 0.5, SHEET_MAX]) {
+    sheets.update(angle, jib, spin, trim)
+    const car = point(mesh, 9)
+    const lower = point(mesh, 10)
+    const upper = point(mesh, 11)
+    expect(car.z).toBeCloseTo(TRAVELER.z)
+    expect(Math.abs(car.x)).toBeLessThanOrEqual(TRAVELER.limit)
+    expect(car.x).toBeCloseTo(lower.x)
+    if (angle !== 0) expect(car.x * angle).toBeLessThan(0)
+    if (angle === 0) {
+      expect(car.x).toBeCloseTo(0)
+      expect(upper.z).toBeCloseTo(TRAVELER.z)
+    }
+    expect(upper.x).toBeCloseTo(-Math.sin(angle) * (rig.boomZ - TRAVELER.z))
+    expect(upper.z).toBeCloseTo(rig.boomZ - Math.cos(angle) * (rig.boomZ - TRAVELER.z))
+    expect(upper.y).toBeCloseTo(rig.boomY - 0.14)
+    expect(point(mesh, 12, -0.5).distanceTo(lower)).toBeLessThan(0.003)
+    expect(point(mesh, 12, 0.5).distanceTo(TRAVELER.turn)).toBeLessThan(0.003)
+    for (const i of [13, 16]) {
+      expect(point(mesh, i, -0.5).distanceTo(lower)).toBeLessThan(0.1)
+      expect(point(mesh, i + 2, 0.5).distanceTo(upper)).toBeLessThan(0.1)
+    }
+  }
+  sheets.dispose()
+})
+
+it('uses the same natural rope on the tackle and both headsail sheets', () => {
+  const { sheets, mesh } = setup()
+  const rope = new Color(...ROPE)
+  const color = new Color()
+  for (let i = 12; i < mesh.count; i++) {
+    mesh.getColorAt(i, color)
+    expect(color.getHex()).toBe(rope.getHex())
+  }
+  sheets.dispose()
+})
+
+it('tracks both sheets on the fluttering, partly furled jib', () => {
+  const { jib, spin, sheets, trim, mesh } = setup()
   trim.jibHoist = 0.6
   for (const angle of [-1, 1]) {
     poseJib(jib, jibFrame(), angle, trim.jibHoist, 0.8, 2)
     sheets.update(angle, jib, spin, trim)
-    const end = point(mesh, 11, 0.5)
-    expect(end.y).toBeCloseTo(rig.boomY, 2)
-    expect(end.x).toBeCloseTo(-Math.sin(angle) * rig.boomLen * 0.6, 2)
     const clew = new Vector3().fromBufferAttribute(jib.geometry.attributes.position, 5)
-    for (const i of [14, 17]) expect(point(mesh, i, 0.5).distanceTo(clew)).toBeLessThan(0.003)
+    for (const i of [21, 24]) expect(point(mesh, i, 0.5).distanceTo(clew)).toBeLessThan(0.003)
   }
   trim.jibHoist = 0
   sheets.update(0, jib, spin, trim)
-  expect(mesh.count).toBe(12)
+  expect(mesh.count).toBe(19)
   sheets.dispose()
 })
 
@@ -66,10 +105,10 @@ it('leads the spinnaker to separate corners and accepts remote angles without co
   const ship = { clew: 0.4, jibHoist: 0, spinHoist: 0.8 }
   poseSpin(spin, spinFrame(), ship.clew, 0.7, ship.spinHoist, 0.5, 3)
   sheets.update(-0.5, jib, spin, ship)
-  expect(mesh.count).toBe(18)
+  expect(mesh.count).toBe(25)
   const foot = spin.geometry.attributes.position
-  expect(point(mesh, 14, 0.5).distanceTo(new Vector3().fromBufferAttribute(foot, 0))).toBeLessThan(0.003)
-  expect(point(mesh, 17, 0.5).distanceTo(new Vector3().fromBufferAttribute(foot, 5))).toBeLessThan(0.003)
+  expect(point(mesh, 21, 0.5).distanceTo(new Vector3().fromBufferAttribute(foot, 0))).toBeLessThan(0.003)
+  expect(point(mesh, 24, 0.5).distanceTo(new Vector3().fromBufferAttribute(foot, 5))).toBeLessThan(0.003)
   expect(mesh.instanceMatrix.array.every(Number.isFinite)).toBe(true)
   sheets.dispose()
 })
