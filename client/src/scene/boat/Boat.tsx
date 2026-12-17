@@ -14,7 +14,6 @@ import {
   buildMainsail,
   buildSpin,
   buildPropeller,
-  buildPropStrut,
   buildRudder,
   buildSailboat,
   buildVane,
@@ -37,6 +36,7 @@ import {
   MOTION,
 } from './physics'
 import { createDockingTimer } from './docking'
+import { useSheets } from './sheets'
 import { useHullMotion } from './useHullMotion'
 import { stepMotion, WHEEL_LOCK, RUDDER_LOCK } from './dynamics'
 import { sailResponse, stepHeel } from './heel'
@@ -92,13 +92,12 @@ export function Boat({ map, slot = 0 }: { map: MapData; slot?: number }) {
   const spinMesh = useMemo(() => buildSpin(), [])
   const vaneMesh = useMemo(() => buildVane(), [])
   const rig = useMemo(() => rigFrame(), [])
+  const sheets = useSheets(rig)
   const jibRig = useMemo(() => jibFrame(), [])
   const spinRig = useMemo(() => spinFrame(), [])
   const rudderMesh = useMemo(() => buildRudder(), [])
   const portProp = useMemo(() => buildPropeller(), [])
   const stbdProp = useMemo(() => buildPropeller(), [])
-  const portStrut = useMemo(() => buildPropStrut(), [])
-  const stbdStrut = useMemo(() => buildPropStrut(), [])
   const portWash = useMemo(() => createEngineWash(1), [])
   const stbdWash = useMemo(() => createEngineWash(-1), [])
   const hullWake = useMemo(() => createHullWake(), [])
@@ -133,12 +132,12 @@ export function Boat({ map, slot = 0 }: { map: MapData; slot?: number }) {
 
   useEffect(() => {
     return () => {
-      for (const mesh of [hull, fenders, wheel, boomMesh, sailMesh, jibMesh, spinMesh, vaneMesh, rudderMesh, portProp, stbdProp, portStrut, stbdStrut]) disposeMesh(mesh)
+      for (const mesh of [hull, fenders, wheel, boomMesh, sailMesh, jibMesh, spinMesh, vaneMesh, rudderMesh, portProp, stbdProp]) disposeMesh(mesh)
       disposeEngineWash(portWash)
       disposeEngineWash(stbdWash)
       disposeHullWake(hullWake)
     }
-  }, [hull, fenders, wheel, boomMesh, sailMesh, jibMesh, spinMesh, vaneMesh, rudderMesh, portProp, stbdProp, portStrut, stbdStrut, portWash, stbdWash, hullWake])
+  }, [hull, fenders, wheel, boomMesh, sailMesh, jibMesh, spinMesh, vaneMesh, rudderMesh, portProp, stbdProp, portWash, stbdWash, hullWake])
 
   useEffect(() => {
     if (!import.meta.env.DEV) return
@@ -288,6 +287,7 @@ export function Boat({ map, slot = 0 }: { map: MapData; slot?: number }) {
       poseSpin(spinMesh, spinRig, getClew(), getSpinHalf(), getSpinHoist(), trim.spin.luff, time)
       spinSailRef.current.visible = getSpinHoist() > 0.02
     }
+    sheets.update(boomAngle, jibMesh, spinMesh, sail)
     if (vaneRef.current) vaneRef.current.rotation.y = trim.main.awa
     if (portSpinRef.current) portSpinRef.current.rotation.z += drive.port * 16 * spin
     if (stbdSpinRef.current) stbdSpinRef.current.rotation.z -= drive.starboard * 16 * spin
@@ -359,6 +359,7 @@ export function Boat({ map, slot = 0 }: { map: MapData; slot?: number }) {
     <group ref={group} position={[pose.x, 0, pose.z]} rotation={[0, pose.yaw, 0]}>
       <group ref={attitude}>
         <primitive object={hull} />
+        <primitive object={sheets.mesh} />
         {cargoOnDeck && (
           <group position={[CARGO_DECK.x, CARGO_DECK.y + 0.04, CARGO_DECK.z]}>
             <Crate />
@@ -386,17 +387,11 @@ export function Boat({ map, slot = 0 }: { map: MapData; slot?: number }) {
         <group ref={rudderRef} position={[rudderPos.x, rudderPos.y, rudderPos.z]}>
           <primitive object={rudderMesh} />
         </group>
-        <group position={[portPos.x, portPos.y, portPos.z]}>
-          <primitive object={portStrut} />
-          <group ref={portSpinRef}>
-            <primitive object={portProp} />
-          </group>
+        <group ref={portSpinRef} position={[portPos.x, portPos.y, portPos.z]}>
+          <primitive object={portProp} />
         </group>
-        <group position={[stbdPos.x, stbdPos.y, stbdPos.z]}>
-          <primitive object={stbdStrut} />
-          <group ref={stbdSpinRef}>
-            <primitive object={stbdProp} />
-          </group>
+        <group ref={stbdSpinRef} position={[stbdPos.x, stbdPos.y, stbdPos.z]}>
+          <primitive object={stbdProp} />
         </group>
       </group>
       <primitive object={lines.mesh} />

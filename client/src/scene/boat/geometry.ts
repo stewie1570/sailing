@@ -261,29 +261,25 @@ function loftPoint(u: number, v: number) {
 
 function addHull(g: Geo) {
   const us = loftUs()
-  const V = 14
+  // Keep the waterline stripe and sheer samples. The fair topsides between
+  // them can skip alternate rings, saving 474 triangles for the running rigging.
+  const levels = [0, 1, 2, 3, 4, 5, 6, 8, 10, 12, 13, 14]
+  const V = levels.length - 1
   const grid: number[][] = []
-  for (let i = 0; i < us.length; i++) {
+  const port: number[][] = []
+  for (const u of us) {
     const row: number[] = []
-    const u = us[i]
-    for (let j = 0; j <= V; j++) {
-      const p = loftPoint(u, j / V)
+    const mirror: number[] = []
+    for (const level of levels) {
+      const p = loftPoint(u, level / 14)
       // The transom face is one panel; keep the boot stripe from painting the whole stern grey.
       const c = u < 0.03 && p.y > -0.02 ? TOPSIDE : hullColor(p.y)
-      row.push(vert(g, p.x, p.y, p.z, c))
+      const index = vert(g, p.x, p.y, p.z, c)
+      row.push(index)
+      mirror.push(p.x === 0 ? index : vert(g, -p.x, p.y, p.z, hullColor(p.y)))
     }
     grid.push(row)
-  }
-  const port: number[][] = []
-  for (let i = 0; i < us.length; i++) {
-    const row: number[] = []
-    const u = us[i]
-    for (let j = 0; j <= V; j++) {
-      const p = loftPoint(u, j / V)
-      if (p.x === 0) row.push(grid[i][j])
-      else row.push(vert(g, -p.x, p.y, p.z, hullColor(p.y)))
-    }
-    port.push(row)
+    port.push(mirror)
   }
   for (let i = 0; i < us.length - 1; i++) {
     for (let j = 0; j < V; j++) {
@@ -375,10 +371,12 @@ function addMast(g: Geo, x: number, y0: number, z: number, height: number, r0: n
   for (let i = 0; i < sides; i++) tri(g, tip, top[i], top[(i + 1) % sides])
 }
 
+const ROOF_Y = hullPoint(0.62, 1).y + CABIN_H
+const COAMING_Y = hullPoint(0.38, 1).y + 0.28
+
 function addCabin(g: Geo) {
-  const deckY = hullPoint(0.62, 1).y
-  const y0 = deckY + 0.02
-  const y1 = deckY + CABIN_H
+  const y0 = hullPoint(0.62, 1).y + 0.02
+  const y1 = ROOF_Y
   const x = CABIN_X
   const zFront = CABIN_Z_FRONT
   const zBack = CABIN_Z_BACK
@@ -466,7 +464,7 @@ function addRaisedFace(g: Geo, corners: THREE.Vector3[], outward: THREE.Vector3,
 function addCockpit(g: Geo) {
   const deckY = hullPoint(0.38, 1).y
   const y0 = deckY - 0.42
-  const y1 = deckY + 0.28
+  const y1 = COAMING_Y
   const x = 1.05
   const z0 = -3.15
   const z1 = 0.15
@@ -541,6 +539,44 @@ function addRig(g: Geo) {
   }
 }
 
+// The lines turn at the cabin roof, clear of the mast and the companionway.
+// Colours follow the port and starboard sheet controls. +x is port.
+export const SHEET_RADIUS = 0.024
+function sheetStation(side: -1 | 0 | 1, color: RGB) {
+  const x = side * (CABIN_X - 0.06)
+  const lead = new THREE.Vector3(x, ROOF_Y + 0.09, side ? CABIN_SLOPE_Z - 0.06 : CABIN_Z_BACK)
+  const aft = side ? new THREE.Vector3(x, lead.y, CABIN_Z_BACK) : lead
+  const base = new THREE.Vector3(side ? side * 1.05 : 0.55, COAMING_Y, side ? -1.55 : 0.15)
+  // Turn the sheet at coaming height so it feeds under the rotating crank.
+  const guide = new THREE.Vector3(side ? base.x : 0, base.y + 0.1, side ? -0.32 : base.z)
+  return { lead, aft, guide, base, color }
+}
+
+export const SHEETS = {
+  main: sheetStation(0, [0.04, 0.32, 0.85]),
+  port: sheetStation(1, [0.88, 0.055, 0.045]),
+  starboard: sheetStation(-1, [0.025, 0.58, 0.24]),
+}
+
+/** Batch the fixed blocks, deck runs and turns around each winch into the hull. */
+function addSheetHardware(g: Geo) {
+  const line = { sides: 4 }
+  for (const { lead, aft, guide, base, color } of Object.values(SHEETS)) {
+    const { x, y, z } = base
+    addBox(g, x, y - 0.05, z, 0.32, 0.1, 0.32, WOOD)
+    addCylinderBetween(g, x, y, z, x, y + 0.06, z, 0.15, METAL_DARK, { sides: 8, capped: true })
+    addCylinderBetween(g, x, y + 0.06, z, x, y + 0.16, z, 0.11, color, { sides: 8 })
+    addBox(g, lead.x, ROOF_Y + 0.055, lead.z, 0.13, 0.13, 0.13, KEEL)
+    if (lead !== aft) {
+      addBox(g, aft.x, ROOF_Y + 0.055, aft.z, 0.13, 0.13, 0.13, KEEL)
+      addCylinderBetween(g, lead.x, lead.y, lead.z, aft.x, aft.y, aft.z, SHEET_RADIUS, color, line)
+    }
+    addBox(g, guide.x, guide.y - 0.04, guide.z, 0.12, 0.16, 0.12, KEEL)
+    addCylinderBetween(g, aft.x, aft.y, aft.z, guide.x, guide.y, guide.z, SHEET_RADIUS, color, line)
+    addCylinderBetween(g, guide.x, guide.y, guide.z, x, guide.y, z, SHEET_RADIUS, color, line)
+  }
+}
+
 /** Mooring leads at the feet of the forward and aft rail posts, each side. */
 export const MOORING_LEADS = [0.06, 0.88].flatMap((u) => {
   const p = hullPoint(u, 1)
@@ -558,35 +594,36 @@ export const SLOOP_LIGHTS = {
 }
 
 function addRails(g: Geo) {
+  const rail = { sides: 4 }
   const stations = [0.06, 0.16, 0.28, 0.4, 0.52, 0.64, 0.76, 0.88]
   for (const s of [1, -1]) {
     const posts: THREE.Vector3[] = []
     for (const u of stations) {
       const p = hullPoint(u, 1)
       const x = s * (p.x - 0.02)
-      addCylinderBetween(g, x, p.y, p.z, x, p.y + RAIL_H, p.z, 0.02, METAL)
+      addCylinderBetween(g, x, p.y, p.z, x, p.y + RAIL_H, p.z, 0.02, METAL, rail)
       posts.push(new THREE.Vector3(x, p.y + RAIL_H, p.z))
     }
     for (let i = 0; i < posts.length - 1; i++) {
       const a = posts[i]
       const b = posts[i + 1]
-      addCylinderBetween(g, a.x, a.y, a.z, b.x, b.y, b.z, 0.012, METAL_DARK)
+      addCylinderBetween(g, a.x, a.y, a.z, b.x, b.y, b.z, 0.012, METAL_DARK, rail)
     }
   }
   // Pulpit
   const bow = hullPoint(0.97, 1)
   for (const s of [1, -1]) {
     const x = s * 0.28
-    addCylinderBetween(g, x, bow.y, bow.z - 0.35, x, bow.y + 0.7, bow.z - 0.15, 0.02, METAL)
-    addCylinderBetween(g, x, bow.y + 0.7, bow.z - 0.15, 0, bow.y + 0.72, bow.z + 0.15, 0.018, METAL)
+    addCylinderBetween(g, x, bow.y, bow.z - 0.35, x, bow.y + 0.7, bow.z - 0.15, 0.02, METAL, rail)
+    addCylinderBetween(g, x, bow.y + 0.7, bow.z - 0.15, 0, bow.y + 0.72, bow.z + 0.15, 0.018, METAL, rail)
   }
   // Pushpit
   const stern = hullPoint(0.03, 1)
   for (const s of [1, -1]) {
     const x = s * 0.7
-    addCylinderBetween(g, x, stern.y, stern.z, x, stern.y + 0.65, stern.z, 0.02, METAL)
+    addCylinderBetween(g, x, stern.y, stern.z, x, stern.y + 0.65, stern.z, 0.02, METAL, rail)
   }
-  addCylinderBetween(g, -0.7, stern.y + 0.65, stern.z, 0.7, stern.y + 0.65, stern.z, 0.016, METAL)
+  addCylinderBetween(g, -0.7, stern.y + 0.65, stern.z, 0.7, stern.y + 0.65, stern.z, 0.016, METAL, rail)
 }
 
 function toMesh(g: Geo, name = 'sailboat', doubleSide = false) {
@@ -700,13 +737,6 @@ export function buildPropeller(): THREE.Mesh {
     addCylinderBetween(g, 0, 0, 0.01, Math.cos(a) * 0.16, Math.sin(a) * 0.16, 0.03, 0.018, METAL)
   }
   return toMesh(g, 'propeller', true)
-}
-
-/** Short leg from the screw up toward the hull. Not spun with the blades. */
-export function buildPropStrut(): THREE.Mesh {
-  const g: Geo = { pos: [], col: [], idx: [] }
-  addCylinderBetween(g, 0, 0, 0, 0, 0.4, 0.06, 0.022, METAL_DARK)
-  return toMesh(g, 'strut', true)
 }
 
 export interface RigFrame {
@@ -827,6 +857,13 @@ interface ClothVert {
 
 const JIB_NU = 5
 const JIB_NV = 7
+
+/** Bottom row of the posed cloth. Both jib sheets go to the leech. */
+export function readClews(mesh: THREE.Mesh, spinnaker: boolean, port: THREE.Vector3, starboard: THREE.Vector3) {
+  const pos = mesh.geometry.attributes.position
+  port.fromBufferAttribute(pos, spinnaker ? 0 : JIB_NU)
+  starboard.fromBufferAttribute(pos, JIB_NU)
+}
 
 /** Headsail cloth in boat space. poseJib moves the clew and rolls the sail onto the luff. */
 function buildHeadsail(name: string, clothColor: RGB, band: RGB, fill: THREE.Color): THREE.Mesh {
@@ -1052,6 +1089,12 @@ export function buildSailboat(): THREE.Mesh {
   addCockpit(g)
   addKeel(g)
   addRig(g)
+  addSheetHardware(g)
+  // The legs are fixed to the hull. Only the propellers need their own draws.
+  const { portScrew, starboardScrew } = helmHardware()
+  for (const { x, y, z } of [portScrew, starboardScrew]) {
+    addCylinderBetween(g, x, y, z, x, y + 0.4, z + 0.06, 0.022, METAL_DARK)
+  }
   addRails(g)
   return toMesh(g)
 }
