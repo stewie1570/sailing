@@ -1,8 +1,10 @@
+import { Line3, Matrix4, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 import { MOTOR_WHEEL, motorShape } from './boat/motorGeometry'
 import { vesselView } from './boat/vessel'
 import type { CameraBox } from './boat/collision'
-import { boatShape, CARGO_DECK } from './boat/geometry'
+import { boatShape, buildJib, buildSpin, CARGO_DECK, rigFrame, TRAVELER } from './boat/geometry'
+import { createSheets } from './boat/sheets'
 import {
   CAMERA_MARGIN,
   CAMERA_NEAR_MAX,
@@ -168,6 +170,77 @@ describe('resolveChaseCamera', () => {
       groundAt: () => -6,
     })
     expect(lake.y).toBeCloseTo(2, 3)
+  })
+})
+
+describe('mainsheet zoom', () => {
+  const z = TRAVELER.z
+  const trim = { hoist: 1, sheet: 1, jibHoist: 0, spinHoist: 0, jibPort: 0, jibStarboard: 0 }
+
+  it('snaps across the centered tackle on the zoom ray in either direction without changing the aim', () => {
+    const sheets = createSheets(rigFrame())
+    sheets.update(0, buildJib(), buildSpin(), trim)
+    const boat = { ...hull, mainsheet: sheets.cameraPath(new Matrix4()) }
+    // Just off the centerline, so the ray can clear both the boom and the deck.
+    const eye = (dz: number) => ({ x: 0.044 * (z + dz), y: target.y - 0.305 * (z + dz), z: z + dz })
+    for (const side of [-1, 1]) {
+      for (const dz of [-0.35, -0.17, -0.1, 0.1, 0.17, 0.35]) {
+        const camera = eye(side * dz)
+        const result = resolveChaseCamera({ camera, target, hull: boat })
+        expect(camera).toEqual(eye(side * dz))
+        expect(result.x).toBeCloseTo(result.z * 0.044)
+        expect(result.y).toBeCloseTo(target.y - result.z * 0.305)
+        expect(Math.sign(result.z - z)).toBe(Math.sign(side * dz))
+        expect(Math.abs(result.z - z)).toBeGreaterThan(0.14)
+        if (Math.abs(dz) > 0.3) expect(result.z).toBeCloseTo(camera.z)
+        else expect(cameraNear(result.clearance)).toBeLessThan(0.13)
+      }
+    }
+    sheets.dispose()
+  })
+
+  it('follows the sagging lines on either tack when the deck pitches and heels', () => {
+    const sheets = createSheets(rigFrame())
+    const jib = buildJib(), spin = buildSpin()
+    const deck = new Matrix4().makeRotationY(0.8)
+      .multiply(new Matrix4().makeRotationX(0.05))
+      .multiply(new Matrix4().makeRotationZ(0.16))
+      .setPosition(30, 0.15, -10)
+    const look = new Vector3(0, target.y, 0).applyMatrix4(deck)
+    for (const boom of [0.65, -0.65]) {
+      sheets.update(boom, jib, spin, trim)
+      const boat = { ...hull, x: 30, y: 0.15, z: -10, yaw: 0.8, mainsheet: sheets.cameraPath(deck) }
+      // Aim the lens at a real cylinder on each part of the sheet.
+      for (const i of [18, 21]) {
+        const matrix = new Matrix4()
+        sheets.mesh.getMatrixAt(i, matrix)
+        const end = (y: number) => new Vector3(0, y, 0).applyMatrix4(matrix).applyMatrix4(deck)
+        const line = new Line3(end(-0.5), end(0.5))
+        const camera = line.getCenter(new Vector3())
+        const result = resolveChaseCamera({ camera, target: look, hull: boat })
+        const lens = new Vector3(result.x, result.y, result.z)
+        const nearest = line.closestPointToPoint(lens, true, new Vector3())
+        expect(nearest.distanceTo(lens)).toBeGreaterThan(0.2)
+        expect(cameraNear(result.clearance)).toBeLessThan(nearest.distanceTo(lens) - 0.02)
+      }
+    }
+    sheets.dispose()
+  })
+
+  it('passes under the boom unless the parcel blocks the closer side', () => {
+    const sheets = createSheets(rigFrame())
+    sheets.update(0, buildJib(), buildSpin(), trim)
+    const boat = { ...hull, mainsheet: sheets.cameraPath(new Matrix4()) }
+    const boxes = cargoBoxes({ kind: 'sail', cargo: 'deck', dock: null, pose: boat })
+    const camera = { x: 0, y: target.y - 0.31 * (z + 0.11), z: z + 0.11 }
+    const forward = resolveChaseCamera({ camera, target, hull: boat })
+    expect(forward.z).toBeGreaterThan(z + 0.28)
+    expect(hullSkinGap(hull, forward)).toBeGreaterThanOrEqual(CAMERA_MARGIN)
+    const result = resolveChaseCamera({ camera, target, hull: boat, boxes })
+    expect(result.z).toBeLessThan(z - 0.28)
+    expect(boxes[0].z - boxes[0].halfZ - result.z).toBeGreaterThanOrEqual(CAMERA_MARGIN)
+    expect(hullSkinGap(hull, result)).toBeGreaterThanOrEqual(CAMERA_MARGIN)
+    sheets.dispose()
   })
 })
 

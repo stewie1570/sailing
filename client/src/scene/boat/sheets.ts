@@ -34,6 +34,19 @@ export function createSheets(rig: RigFrame) {
   const start = new THREE.Vector3()
   const end = new THREE.Vector3()
   const boomEnd = new THREE.Vector3()
+  const car = TRAVELER.turn.clone()
+  // The camera follows the centre of the two runs, including their sag.
+  const bends = Array.from({ length: SEGMENTS - 1 }, () => new THREE.Vector3())
+  const winchLead = SHEETS.main.base.clone()
+  winchLead.y = SHEETS.main.guide.y
+  const path = [winchLead, SHEETS.main.guide, TRAVELER.turn, car, ...bends, boomEnd]
+  const worldPath = path.map(() => new THREE.Vector3())
+
+  function cameraPath(deck: THREE.Matrix4) {
+    for (let i = 0; i < path.length; i++) worldPath[i].copy(path[i]).applyMatrix4(deck)
+    return worldPath
+  }
+
   const portEnd = new THREE.Vector3()
   const starboardEnd = new THREE.Vector3()
 
@@ -93,8 +106,9 @@ export function createSheets(rig: RigFrame) {
     for (let i = 1; i <= SEGMENTS; i++) {
       const t = i / SEGMENTS
       end.lerpVectors(lead, point, t)
-      end.x += offset
       end.y -= 4 * slack * t * (1 - t)
+      if (line === MAIN && i < SEGMENTS) bends[i - 1].copy(end)
+      end.x += offset
       span(line + i - 1, SHEET_RADIUS)
       start.copy(end)
     }
@@ -119,7 +133,6 @@ export function createSheets(rig: RigFrame) {
   const main = winch(0, SHEETS.main.base)
   const port = headsail(1, PORT, SHEETS.port)
   const starboard = headsail(2, STARBOARD, SHEETS.starboard)
-  const car = TRAVELER.turn.clone()
   const reach = rig.boomLen - BOOM_END_INSET
   let lastBoom = NaN
 
@@ -182,7 +195,7 @@ export function createSheets(rig: RigFrame) {
     mesh.dispose()
   }
 
-  return { mesh, update, dispose }
+  return { mesh, update, cameraPath, dispose }
 }
 
 export function useSheets(rig: RigFrame) {

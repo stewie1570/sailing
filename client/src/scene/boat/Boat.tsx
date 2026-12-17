@@ -331,7 +331,10 @@ export function Boat({ map, slot = 0 }: { map: MapData; slot?: number }) {
       prev.z = pose.z
     }
 
-    publishChaseBody({ x: pose.x, z: pose.z, yaw: pose.yaw, y, kind: 'sail', shape: world.shape, world })
+    publishChaseBody({
+      x: pose.x, z: pose.z, yaw: pose.yaw, y, kind: 'sail', shape: world.shape, world,
+      mainsheet: attitude.current ? sheets.cameraPath(attitude.current.matrixWorld) : undefined,
+    })
     if (!g) {
       publishWheelWorld(null)
       return
