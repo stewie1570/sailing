@@ -1,4 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react'
+import { bothTaut, jibSheetRoom } from './jibSheets'
 
 export interface Helm {
   /** −1 full astern, 0 stop, +1 full ahead. */
@@ -13,21 +14,13 @@ export interface Helm {
   /** Jib furler. 0 is rolled onto the forestay, 1 is fully out. */
   jib: number
   /**
-   * Spinnaker furler. 0 is rolled up, 1 is fully out.
+   * Spinnaker. 0 is doused, 1 is fully set.
    * The jib and the spinnaker are the two headsails, and only one can be
    * out. While either is past the furled stop, the other furler is locked.
    * The main is separate and can stay set with whichever headsail is flying.
    */
   spin: number
-  /**
-   * Headsail sheet tightness, 0 fully eased and 1 hauled hard.
-   * Port and starboard share one haul: their sum never exceeds 1, so 70%
-   * tight on port leaves at most 30% for starboard. Hauling a sheet pulls
-   * the clew to that side, and a hard haul carries it all the way across.
-   * The same two sheets trim the jib, or the spinnaker once that is the
-   * sail set. Eased, the spinnaker stays open across both sides. Hauling
-   * one sheet pulls the balloon toward that side.
-   */
+  /** Independent winch hauls. With the kite set, the windward one trims the guy. */
   jibPort: number
   jibStarboard: number
 }
@@ -85,29 +78,15 @@ export function resetHelm() {
   listeners.forEach((listener) => listener())
 }
 
-/**
- * Keep the jib sheets inside a shared haul. The sheet the sailor is moving
- * stops at whatever the other one has not already taken. If both move in the
- * same update, they are scaled down together.
- */
-export function limitJibSheets(
-  port: number,
-  starboard: number,
-  portSet: boolean,
-  stbdSet: boolean,
-): { jibPort: number; jibStarboard: number } {
-  port = clamp01(port)
-  starboard = clamp01(starboard)
-  if (port + starboard <= 1) return { jibPort: port, jibStarboard: starboard }
-  if (portSet && !stbdSet) return { jibPort: Math.min(port, 1 - starboard), jibStarboard: starboard }
-  if (stbdSet && !portSet) return { jibPort: port, jibStarboard: Math.min(starboard, 1 - port) }
-  const scale = 1 / (port + starboard)
-  return { jibPort: port * scale, jibStarboard: starboard * scale }
-}
-
-/** How tight this headsail sheet may go, given the other sheet. */
-export function jibSheetRoom(other: number) {
-  return Math.min(1, Math.max(0, 1 - other))
+/** If both sheets come taut, hold the one that was already set. */
+export function limitJibSheets(port: number, starboard: number, portSet: boolean, stbdSet: boolean) {
+  const p = clamp01(port)
+  const s = clamp01(starboard)
+  const maxPort = jibSheetRoom(s)
+  if (p <= maxPort + 1e-9) return { jibPort: p, jibStarboard: s }
+  if (portSet && !stbdSet) return { jibPort: maxPort, jibStarboard: s }
+  if (stbdSet && !portSet) return { jibPort: p, jibStarboard: jibSheetRoom(p) }
+  return bothTaut(p, s)
 }
 
 /**
@@ -142,13 +121,12 @@ export function exclusiveHeadsails(
 }
 
 export function updateHelm(patch: Partial<Helm>) {
-  const sheets = limitJibSheets(
-    patch.jibPort ?? helm.jibPort,
-    patch.jibStarboard ?? helm.jibStarboard,
-    patch.jibPort != null,
-    patch.jibStarboard != null,
-  )
   const heads = exclusiveHeadsails(helm.jib, helm.spin, patch.jib ?? helm.jib, patch.spin ?? helm.spin)
+  const port = patch.jibPort ?? helm.jibPort
+  const starboard = patch.jibStarboard ?? helm.jibStarboard
+  const sheets = heads.spin >= HEADSAIL_OUT
+    ? { jibPort: clamp01(port), jibStarboard: clamp01(starboard) }
+    : limitJibSheets(port, starboard, port !== helm.jibPort, starboard !== helm.jibStarboard)
   const next: Helm = {
     port: clamp(patch.port ?? helm.port),
     starboard: clamp(patch.starboard ?? helm.starboard),

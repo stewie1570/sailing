@@ -176,6 +176,10 @@ export function noteLocalShip(visual: ShipVisual) {
   localShip.boom = visual.boom
   localShip.jibHoist = visual.jibHoist
   localShip.clew = visual.clew
+  localShip.jibPort = visual.jibPort
+  localShip.jibStarboard = visual.jibStarboard
+  localShip.spinHalf = visual.spinHalf
+  localShip.poleSide = visual.poleSide
   localShip.vane = visual.vane
   localShip.luff = visual.luff
   localShip.jibLuff = visual.jibLuff
@@ -245,6 +249,10 @@ function rememberShip(ship: ShipMessage) {
     known.boom = ship.boom
     known.jibHoist = ship.jibHoist
     known.clew = ship.clew
+    known.jibPort = ship.jibPort
+    known.jibStarboard = ship.jibStarboard
+    known.spinHalf = ship.spinHalf
+    known.poleSide = ship.poleSide
     known.vane = ship.vane
     known.luff = ship.luff
     known.jibLuff = ship.jibLuff
@@ -443,6 +451,10 @@ async function sendShip() {
     boom: round(localShip.boom, 4),
     jibHoist: round(localShip.jibHoist, 3),
     clew: round(localShip.clew, 4),
+    jibPort: localShip.jibPort == null ? undefined : round(localShip.jibPort, 3),
+    jibStarboard: localShip.jibStarboard == null ? undefined : round(localShip.jibStarboard, 3),
+    spinHalf: localShip.spinHoist > 0 ? round(localShip.spinHalf ?? 0, 4) : undefined,
+    poleSide: localShip.spinHoist > 0 ? localShip.poleSide : undefined,
     vane: round(localShip.vane, 4),
     luff: round(localShip.luff, 3),
     jibLuff: round(localShip.jibLuff, 3),

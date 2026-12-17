@@ -92,6 +92,13 @@ World units are metres; origin at the map centre, +x east, +z south, water at y 
 
 The first screen is the menu. Pick a sailboat, a motorboat or a vehicle ferry.
 
+On the **sloop**, use the apparent wind shown on the Sailing panel to choose the working sheet.
+
+- **Jib** — With wind from port, ease the port sheet and trim the starboard sheet until the luff stops fluttering. Reverse the roles after a tack. Holding the old sheet tight backs the jib and pushes the bow away from the wind. Both sheets run to one clew, so the winches stop when both lines come taut.
+- **Symmetric spinnaker** — Furl the jib first. The windward control becomes the guy that angles the pole. Let it forward on a reach and haul it aft as you turn downwind. Start with the pole roughly perpendicular to the apparent wind. Ease the leeward sheet until the leading edge starts to curl, then trim a little. The crew handles pole height, the lazy lines and the pole transfer on a gybe. Watch the control labels change sides.
+
+The trim model follows UK Sailmakers’ guides to [jib trim](https://www.uksailmakers.com/encyclopedia/genoa-trim/), [spinnaker setup](https://www.uksailmakers.com/encyclopedia/spinnaker-setup-and-trim/) and [dip-pole gybes](https://www.uksailmakers.com/encyclopedia/spinnaker-jibes/). Sail forces and the response to poor trim are approximations for the game.
+
 The **motorboat** is a 25 ft centre console with a single steerable outboard. Use the on-screen lever and wheel, or ↑/↓ for throttle and ←/→ to steer. On a standard gamepad, steer with the left stick and use the right stick for throttle. Double-click the lever to return to neutral. At docking speed, turn the wheel first and give the engine a short burst. In reverse the stern moves toward the selected side. Zoom in from astern to look through the windshield from the helm. In neutral you can still turn while coasting quickly, but the wheel has little effect as you slow down.
 
 The ferry is a double-ended hull with one bow pod and one stern pod; its bridge is a single panel, not the engine and sailing tabs. Each pod is one lever on a dome: where you place it is the direction and the amount of thrust. The pod takes a couple of seconds to turn onto that heading, and a mark on the dome shows where it is pointing while it catches up. A gamepad does the same thing, the left stick for the bow pod and the right stick for the stern. Active throttles make each stick the lever, and centred is stop. Turn that off and the sticks walk the levers and leave them where you let go. The same switch is on the sailboat's engine levers. Zooming the camera onto the ferry puts you in the captain's chair. The cabin is drawn only from the outside, so from that seat you see the deck and the lake, and the view can turn a full circle. Zooming out steps just outside the hull and then further away. The ferry docks run along the shore opposite each harbour inlet. The sailboat and motorboat each carry one package. The ferry carries three cars.
@@ -106,7 +113,7 @@ The breeze starts at 18 knots and varies between 6 and 25 knots. All three boats
 
 When a suitable dock is within reach, **dockable** appears in orange below the speed.
 
-- **Sloop** — Approach any wooden dock. Centre both throttles, furl the main, jib and spinnaker, and slow to 1.2 knots or less.
+- **Sloop** — Approach any wooden dock. Centre both throttles, furl the main and jib, douse the spinnaker, and slow to 1.2 knots or less.
 - **Motorboat** — Approach a wooden dock in neutral and slow to 1.2 knots or less.
 - **Ferry** — Approach a ferry terminal bow or stern first, or lie alongside a terminal wall. Centre both pod levers and slow to about 0.4 knots or less. To load or unload cars, bring a ramp up to the marked landing.
 

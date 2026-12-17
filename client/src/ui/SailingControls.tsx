@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { useCancelSliderTouch } from './sliderTouch'
-import { HEADSAIL_OUT, getHelm, jibSheetRoom, setControlDrag, updateHelm, useHelm, type Control } from '../scene/boat/helm'
-import { JIB_STALL, luffAmount, readRig, spinTrim as kiteTrim } from '../scene/boat/sail'
+import { HEADSAIL_OUT, getHelm, setControlDrag, updateHelm, useHelm, type Control } from '../scene/boat/helm'
+import { getPoleSide, getSpinHalf, jibBacked, JIB_STALL, luffAmount, readRig } from '../scene/boat/sail'
+import { jibSheetRoom } from '../scene/boat/jibSheets'
 import { telemetry } from '../scene/boat/telemetry'
 import { compassPoint, getWind, useWindDisplay } from '../scene/boat/wind'
 import { subscribeRenderFrame } from '../scene/framePacing'
@@ -216,6 +217,7 @@ export function SailingControls() {
   const jibLocked = spinOut && !jibOut
   const spinLocked = jibOut && !spinOut
   const spinSet = helm.spin >= SPIN_SET
+  const [portGuy, setPortGuy] = useState(() => getPoleSide() < 0)
   const wind = useWindDisplay()
   const arrow = useRef<HTMLDivElement>(null)
   const detail = useRef<HTMLDivElement>(null)
@@ -230,6 +232,7 @@ export function SailingControls() {
     let lastTrim = ''
     let lastJib = ''
     let lastSpin = ''
+    let lastPole = 0
     const update = (now: number) => {
       if (now - lastAt < 65) return
       lastAt = now
@@ -258,10 +261,14 @@ export function SailingControls() {
       const nowHelm = getHelm()
       const jibIsOut = nowHelm.jib >= HEADSAIL_OUT
       const spinIsOut = nowHelm.spin >= HEADSAIL_OUT
-      const nextJib = spinIsOut && !jibIsOut ? 'Furl the spin' : jibLine(rig)
+      const nextJib = spinIsOut && !jibIsOut ? 'Douse the spin' : jibLine(rig)
       if (jibTrim.current && nextJib !== lastJib) {
         lastJib = nextJib
         jibTrim.current.textContent = nextJib
+      }
+      if (spinIsOut && lastPole !== getPoleSide()) {
+        lastPole = getPoleSide()
+        setPortGuy(lastPole < 0)
       }
       const nextSpin = jibIsOut && !spinIsOut ? 'Furl the jib' : spinLine(rig)
       if (spinTrim.current && nextSpin !== lastSpin) {
@@ -304,7 +311,7 @@ export function SailingControls() {
           value={helm.jib}
           control="jib"
           disabled={jibLocked}
-          lockedText="Furl the spin"
+          lockedText="Douse the spin"
           onValue={(jib) => updateHelm({ jib })}
         />
       </div>
@@ -317,7 +324,7 @@ export function SailingControls() {
           </span>
         </div>
         <ClothFurler
-          label="Spinnaker furler"
+          label="Spinnaker hoist"
           value={helm.spin}
           control="spin"
           disabled={spinLocked}
@@ -338,10 +345,10 @@ export function SailingControls() {
 
       <div className="sheet-row">
         <SheetColumn
-          title={spinSet ? 'Port spin' : 'Port jib'}
-          aria={spinSet ? 'Port spinnaker sheet' : 'Port jib sheet'}
+          title={spinSet ? (portGuy ? 'Port guy' : 'Port sheet') : 'Port jib'}
+          aria={spinSet ? (portGuy ? 'Port spinnaker guy' : 'Port spinnaker sheet') : 'Port jib sheet'}
           tightness={helm.jibPort}
-          max={jibSheetRoom(helm.jibStarboard)}
+          max={spinSet ? 1 : jibSheetRoom(helm.jibStarboard)}
           knob="port"
           control="jibPort"
           onTightness={(jibPort) => updateHelm({ jibPort })}
@@ -354,10 +361,10 @@ export function SailingControls() {
           onTightness={(tight) => updateHelm({ sheet: 1 - tight })}
         />
         <SheetColumn
-          title={spinSet ? 'Stbd spin' : 'Stbd jib'}
-          aria={spinSet ? 'Starboard spinnaker sheet' : 'Starboard jib sheet'}
+          title={spinSet ? (portGuy ? 'Stbd sheet' : 'Stbd guy') : 'Stbd jib'}
+          aria={spinSet ? (portGuy ? 'Starboard spinnaker sheet' : 'Starboard spinnaker guy') : 'Starboard jib sheet'}
           tightness={helm.jibStarboard}
-          max={jibSheetRoom(helm.jibPort)}
+          max={spinSet ? 1 : jibSheetRoom(helm.jibPort)}
           knob="starboard"
           control="jibStarboard"
           onTightness={(jibStarboard) => updateHelm({ jibStarboard })}
@@ -380,22 +387,16 @@ function clothLine(hoist: number, clew: number, luff: number, aoa: number, stall
 
 function jibLine(rig: ReturnType<typeof readRig>) {
   const jib = rig.jib
+  if (jib.hoist >= HEADSAIL_OUT && jibBacked(jib.awa, jib.clew)) {
+    return `Backed · ease ${jib.clew < 0 ? 'port' : 'stbd'}`
+  }
   return clothLine(jib.hoist, jib.clew, jib.luff, jib.aoa, JIB_STALL)
 }
 
 function spinLine(rig: ReturnType<typeof readRig>) {
   const spin = rig.spin
-  if (spin.hoist < 0.04) return 'Furled'
-  const helm = getHelm()
-  const set = kiteTrim(helm.jibPort, helm.jibStarboard)
-  const center = spin.clew
-  const portEdge = center - set.half
-  const stbdEdge = center + set.half
-  const both = portEdge < -0.15 && stbdEdge > 0.15
-  let where = 'Both sides'
-  if (!both) where = center >= 0 ? 'Stbd' : 'Port'
-  else if (center > 0.22) where = 'Both, favoring stbd'
-  else if (center < -0.22) where = 'Both, favoring port'
-  const state = spin.luff > 0.6 ? 'Luffing' : 'Drawing'
-  return `${where} · ${state}`
+  if (spin.hoist < 0.04) return 'Doused'
+  const pole = getSpinHalf() + getPoleSide() * spin.clew
+  const state = spin.luff > 0.6 ? 'Collapsing' : spin.luff > 0.35 ? 'Poor trim' : 'Drawing'
+  return `Pole ${Math.round(pole * 180 / Math.PI)}° · ${state}`
 }

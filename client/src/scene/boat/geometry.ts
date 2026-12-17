@@ -44,7 +44,7 @@ const BRONZE: RGB = [0.68, 0.48, 0.28]
 const WOOD: RGB = [0.34, 0.22, 0.14]
 const SAIL: RGB = [0.97, 0.95, 0.9]
 const SAIL_BAND: RGB = [0.9, 0.88, 0.82]
-/** A cruising asymmetric. Red cloth with a gold panel, so it reads against the white jib. */
+/** A symmetric spinnaker. Red cloth with a gold panel, so it reads against the white jib. */
 const SPIN: RGB = [0.86, 0.13, 0.1]
 const SPIN_BAND: RGB = [0.95, 0.62, 0.16]
 const VANE: RGB = [0.95, 0.42, 0.12]
@@ -515,6 +515,10 @@ function addRig(g: Geo) {
   const mastZ = MAST_Z
   const mastH = MAST_H
   addMast(g, 0, deckY, mastZ, mastH, MAST_R, 0.055, 8, METAL)
+  const { head, liftExit, foredeck } = spinFrame()
+  addCylinderBetween(g, 0, deckY + mastH - 0.03, mastZ, head.x, head.y, head.z, 0.048, METAL)
+  addCylinderBetween(g, 0, liftExit.y, mastZ, 0, liftExit.y, liftExit.z, 0.04, BLOCK)
+  addCylinderBetween(g, 0, foredeck.y - 0.085, foredeck.z, 0, foredeck.y, foredeck.z, 0.056, BLOCK)
   // Spreaders
   for (const [t, reach] of SPREADERS) {
     const y = deckY + mastH * t
@@ -558,11 +562,17 @@ const BOOM_LEN = MAST_Z - TRAVELER.z + BOOM_END_INSET
 
 function headsailStation(side: -1 | 1) {
   const x = side * (CABIN_X - 0.06)
-  const lead = new THREE.Vector3(x, ROOF_Y + 0.05, CABIN_SLOPE_Z - 0.06)
+  const lead = new THREE.Vector3(x, ROOF_Y + 0.05, MAST_Z - 0.45)
   const aft = new THREE.Vector3(x, lead.y, CABIN_Z_BACK)
   const base = new THREE.Vector3(side * 1.05, COAMING_Y, -1.55)
   const guide = new THREE.Vector3(base.x, base.y + 0.1, -0.32)
-  return { lead, aft, guide, base, bottom: COAMING_Y }
+  // The spinnaker flies outside the shrouds. Sheets turn at the quarters,
+  // guys farther forward on the rail. Both lead back to the cockpit.
+  const rail = (u: number) => {
+    const p = hullPoint(u, 1)
+    return new THREE.Vector3(side * (p.x - 0.04), p.y + 0.09, p.z)
+  }
+  return { lead, aft, guide, base, bottom: COAMING_Y, sheet: rail(0.18), guy: rail(0.5) }
 }
 
 export const SHEETS = {
@@ -594,7 +604,12 @@ function addSheetHardware(g: Geo) {
   // A separate sheave above the port stop turns the mainsheet toward the winch.
   addCylinderBetween(g, turn.x, controlY, z, turn.x, turn.y, z, 0.029, METAL)
   addCylinderBetween(g, turn.x, turn.y - 0.038, z, turn.x, turn.y + 0.038, z, 0.065, BLOCK, wheel)
-  for (const { lead, aft } of [SHEETS.port, SHEETS.starboard]) {
+  for (const { lead, aft, sheet, guy, base } of [SHEETS.port, SHEETS.starboard]) {
+    for (const p of [sheet, guy]) {
+      addCylinderBetween(g, p.x, p.y - 0.095, p.z, p.x, p.y, p.z, 0.045, METAL, wheel)
+      addCylinderBetween(g, p.x, p.y - 0.025, p.z, p.x, p.y + 0.025, p.z, 0.062, BLOCK, wheel)
+      addCylinderBetween(g, p.x, p.y, p.z, base.x, base.y + 0.09, base.z, SHEET_RADIUS, ROPE, line)
+    }
     for (const p of [lead, aft]) {
       addCylinderBetween(g, p.x, ROOF_Y, p.z, p.x, p.y + 0.029, p.z, 0.055, METAL, wheel)
     }
@@ -868,19 +883,15 @@ export function jibFrame(): JibFrame {
   }
 }
 
-/**
- * Symmetric spinnaker. The head is at the masthead and the tack is the stem,
- * which poseSpin uses as the reach of an eased clew. The sail is a balloon,
- * not a flat triangle: poseSpin holds a clew out to each side.
- */
-export function spinFrame(): JibFrame {
+/** Mast track, pole length (about J) and masthead halyard exit. */
+export function spinFrame() {
   const deckY = hullPoint(0.7, 1).y
-  const bow = hullPoint(0.985, 1)
-  return {
-    tack: new THREE.Vector3(0, bow.y + 0.62, bow.z - 0.12),
-    head: new THREE.Vector3(0, deckY + MAST_H - 0.2, MAST_Z + 0.02),
-    clew: new THREE.Vector3(0, deckY + 0.95, MAST_Z + 0.15),
-  }
+  const mast = new THREE.Vector3(0, deckY + 1.95, MAST_Z + MAST_R)
+  const head = new THREE.Vector3(0, deckY + MAST_H + 0.05, mast.z + 0.16)
+  const liftExit = new THREE.Vector3(0, mast.y + 6.5, mast.z)
+  const anchor = hullPoint(0.87, 1)
+  const foredeck = new THREE.Vector3(0, anchor.y + 0.08, anchor.z)
+  return { mast, head, liftExit, foredeck, reach: hullPoint(0.985, 1).z - mast.z - 0.12 }
 }
 
 interface ClothVert {
@@ -960,7 +971,7 @@ const jibRel = new THREE.Vector3()
 /**
  * Lay a headsail on its luff. `angle` is radians, positive to starboard.
  * `hoist` rolls the cloth out from the luff. `flap` slats the leech when the sail is luffing.
- * `camber` is the belly in metres. The jib is a flat working sail.
+ * The pressure side determines the belly, even when the jib is backed.
  */
 export function poseJib(
   mesh: THREE.Mesh,
@@ -969,11 +980,12 @@ export function poseJib(
   hoist: number,
   flap: number,
   time: number,
-  camber = 0.32,
+  awa: number,
 ) {
   const h = Math.min(1, Math.max(0, hoist))
   mesh.visible = h > 0.02
   if (h <= 0.02) return
+  const camber = (0.22 + 0.23 * Math.abs(Math.sin(angle))) * Math.sign(Math.sin(awa - angle)) * (1 - flap)
   const prev = mesh.userData.jibPose as { angle: number; h: number; flap: number; camber: number } | undefined
   if (
     prev &&
@@ -1003,8 +1015,7 @@ export function poseJib(
   jibClew.copy(frame.clew).sub(jibTack).applyQuaternion(jibSpin).add(jibTack)
 
   jibRel.subVectors(jibClew, jibTack)
-  const along = jibRel.dot(jibAxis)
-  jibBelly.copy(jibRel).addScaledVector(jibAxis, -along)
+  jibBelly.crossVectors(jibAxis, jibRel)
   if (jibBelly.lengthSq() < 1e-4) jibBelly.set(angle >= 0 ? -1 : 1, 0, 0)
   else jibBelly.normalize()
 
@@ -1025,22 +1036,11 @@ export function poseJib(
   mesh.geometry.computeVertexNormals()
 }
 
-const spinHead = new THREE.Vector3()
-const spinPort = new THREE.Vector3()
-const spinStbd = new THREE.Vector3()
-const spinLeft = new THREE.Vector3()
-const spinRight = new THREE.Vector3()
-
-/**
- * Blow the spinnaker up ahead of the boat.
- * `center` is the belly, radians, positive to starboard. `half` is how far
- * the foot reaches each side of that belly, so a centred sail with a wide
- * half covers port and starboard together. Hauling a sheet moves `center`
- * and shrinks `half` until the whole kite is on one side.
- */
+/** The foot curves around the outside of the forestay. The sock gathers
+ * the cloth without shortening the pole or lifting its jaw up the mast. */
 export function poseSpin(
   mesh: THREE.Mesh,
-  frame: JibFrame,
+  frame: ReturnType<typeof spinFrame>,
   center: number,
   half: number,
   hoist: number,
@@ -1070,31 +1070,21 @@ export function poseSpin(
     mesh.userData.spinPose = { center, half, h, flap }
   }
   const cloth = mesh.userData.cloth as ClothVert[]
-  spinHead.copy(frame.head)
-  const reach = Math.max(2.4, frame.tack.z - frame.head.z) * (0.2 + 0.8 * h)
-  const footY = frame.clew.y + (frame.head.y - frame.clew.y) * (1 - h)
-  const place = (angle: number, out: THREE.Vector3) => {
-    out.set(spinHead.x - Math.sin(angle) * reach, footY, spinHead.z + Math.cos(angle) * reach)
-  }
-  place(center - half, spinPort)
-  place(center + half, spinStbd)
-  const fullness = (1.15 + Math.min(Math.abs(half), 1.15) * 1.25) * h
-  const bx = -Math.sin(center)
-  const bz = Math.cos(center)
-
+  const { mast, head, reach } = frame
   const pos = mesh.geometry.attributes.position as THREE.BufferAttribute
+  const fullness = h * (1 - 0.85 * flap)
   for (let k = 0; k < cloth.length; k++) {
     const { u, v, skin } = cloth[k]
-    const vv = v * 0.97
-    spinLeft.lerpVectors(spinPort, spinHead, vv)
-    spinRight.lerpVectors(spinStbd, spinHead, vv)
-    spinLeft.lerpVectors(spinLeft, spinRight, u)
-    const belly = Math.sin(Math.PI * u) * Math.sin(Math.PI * vv)
-    const wag = flap * belly * (Math.sin(time * 6.4 + v * 3.2) * 0.22 + Math.sin(time * 13.5 + u * 4) * 0.08)
-    spinLeft.x += bx * (belly * fullness + wag) + skin * bx * 0.015
-    spinLeft.y -= belly * 0.42 * h
-    spinLeft.z += bz * (belly * fullness + wag) + skin * bz * 0.015
-    pos.setXYZ(k, spinLeft.x, spinLeft.y, spinLeft.z)
+    const edge = Math.sin(Math.PI * u)
+    const belly = edge * Math.sin(Math.PI * v)
+    const wag = flap * belly * Math.sin(time * 6.4 + v * 3.2) * 0.28
+    // Depower from the luff while keeping the loaded corners on their lines.
+    const spread = (1 - (1 - h) * Math.min(1, 4 * v)) * (1 - flap * 0.7 * Math.sin(Math.PI * v))
+    const angle = (center + (2 * u - 1) * half) * spread
+    const radius = (1 - v) * (reach + edge * 1.45 * fullness)
+      + belly * 1.6 * fullness + wag + skin * 0.015 * belly
+    const y = mast.y + v * (head.y - mast.y) + edge * (1 - v) * 0.32
+    pos.setXYZ(k, -Math.sin(angle) * radius, y, mast.z + v * (head.z - mast.z) + Math.cos(angle) * radius)
   }
   pos.needsUpdate = true
   mesh.geometry.computeVertexNormals()

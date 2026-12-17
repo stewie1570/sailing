@@ -5,7 +5,10 @@ import {
   SHADOW_CORE,
   SHADOW_SPREAD,
   SHEET_MAX,
-  SPIN_SHEET_MAX,
+  getPoleSide,
+  getSpinHalf,
+  jibBacked,
+  spinTrim,
   aftBlanket,
   apparentWind,
   getBoom,
@@ -176,7 +179,7 @@ describe('gybe from the sail, not the boat', () => {
     expect(settleBoom(awa, sheet, 80)).toBeLessThan(0)
   })
 
-  it('gybes the jib on the same rule, and still wings it when the sheet is hauled across', () => {
+  it('gybes the free jib at the chord and wings it only after easing the new sheet', () => {
     resetSail(1, SHEET_MAX, 1, JIB_SHEET_MAX, 0)
     const pose = stopped()
     const eased: SailCommand = { hoist: 1, sheet: 1, jibHoist: 1, jibPort: 0, jibStarboard: 0, spinHoist: 0 }
@@ -190,13 +193,79 @@ describe('gybe from the sail, not the boat', () => {
     expect(getClew()).toBeLessThan(0)
     expect(getBoom()).toBeLessThan(0)
 
-    // Wing-and-wing: port sheet hauled, wind still on the starboard-boom side.
+    // Bring the jib across on a dead run, then pay out the sheet to wing it.
     resetSail(1, SHEET_MAX, 1, 0, 0)
     const winged: SailCommand = { hoist: 1, sheet: 1, jibHoist: 1, jibPort: 1, jibStarboard: 0, spinHoist: 0 }
-    const run = deg(165)
-    for (let i = 0; i < 60; i++) rigForce(pose, air(run), winged, 0.05)
+    for (let i = 0; i < 60; i++) rigForce(pose, air(Math.PI), winged, 0.05)
+    expect(getClew()).toBeGreaterThan(-deg(16))
+    expect(getClew()).toBeLessThan(0)
+    for (let i = 0; i < 60; i++) rigForce(pose, air(Math.PI), eased, 0.05)
     expect(getBoom()).toBeGreaterThan(deg(60))
     expect(getClew()).toBeLessThan(-deg(60))
+  })
+})
+
+describe('headsail trim', () => {
+  it.each([1, -1])('backs the weather jib and draws on the lee sheet at 84° (side %i)', side => {
+    const wind = air(side * deg(84), 13.6)
+    const pose = stopped()
+    const set = { ...mainOnly(), jibHoist: 1 }
+    const settle = (weather: number, lee: number) => {
+      const cmd = { ...set, jibPort: side > 0 ? weather : lee, jibStarboard: side > 0 ? lee : weather }
+      for (let i = 0; i < 60; i++) rigForce(pose, wind, cmd, 0.05)
+      return rigForce(pose, wind, cmd, 0).jib
+    }
+    resetSail()
+    const backed = settle(1, 0)
+    expect(jibBacked(backed.awa, backed.clew)).toBe(true)
+    expect(backed.clew * side).toBeGreaterThan(-deg(15))
+    expect(backed.fx).toBeLessThan(0)
+    expect(backed.fy * side).toBeLessThan(0)
+    const eased = settle(0, 0)
+    const drawing = settle(0, 0.5)
+    const tight = settle(0, 1)
+    expect(drawing.clew * side).toBeGreaterThan(tight.clew * side)
+    expect(eased.clew * side).toBeGreaterThan(drawing.clew * side)
+    expect(drawing.fx).toBeGreaterThan(tight.fx)
+    expect(drawing.fx).toBeGreaterThan(eased.fx)
+  })
+
+  it('moves the pole and free clew independently and changes guys through a gybe', () => {
+    const reach = spinTrim(0.25, 0.7, -1)
+    const hauled = spinTrim(0.25, 1, -1)
+    expect(reach.center - reach.half).toBeCloseTo(-deg(30))
+    expect(hauled.center - hauled.half).toBeCloseTo(-deg(30))
+    expect(hauled.center + hauled.half).toBeGreaterThan(reach.center + reach.half)
+    const run = spinTrim(1, 0.7, -1)
+    expect(run.center - run.half).toBeCloseTo(-deg(90))
+    expect(run.center + run.half).toBeCloseTo(reach.center + reach.half)
+    const set = { ...mainOnly(), spinHoist: 1, jibPort: 0.25, jibStarboard: 0.7 }
+    resetSail()
+    rigForce(stopped(), air(deg(120)), set, 0.05)
+    expect(getPoleSide()).toBe(-1)
+    expect(getSpinHalf()).toBeCloseTo(reach.half)
+    rigForce(stopped(), air(deg(-179)), set, 0.05)
+    expect(getPoleSide()).toBe(-1)
+    for (let i = 0; i < 60; i++) {
+      rigForce(stopped(), air(deg(-120)), { ...set, jibPort: 0.7, jibStarboard: 0.25 }, 0.05)
+    }
+    expect(getPoleSide()).toBe(1)
+    expect(getClew()).toBeCloseTo(-reach.center)
+    expect(getSpinHalf()).toBeCloseTo(reach.half)
+  })
+
+  it('rewards squaring the pole on a run and bringing it forward on a reach', () => {
+    const sail = (awa: number, jibPort: number, jibStarboard: number) => {
+      resetSail()
+      return rigForce(stopped(), air(deg(awa)), { ...mainOnly(), hoist: 0, spinHoist: 1, jibPort, jibStarboard }, 0.05).spin
+    }
+    const run = sail(180, 1, 0.35)
+    expect(run.fx).toBeGreaterThan(sail(180, 0, 0.35).fx * 2)
+    const reach = sail(120, 0.25, 0.7)
+    expect(reach.fx).toBeGreaterThan(sail(120, 1, 0.7).fx * 2)
+    expect(reach.fx).toBeGreaterThan(sail(120, 0.25, 0).fx * 2)
+    expect(reach.fx).toBeGreaterThan(sail(120, 0.25, 1).fx)
+    expect(sail(45, 0.25, 0.7).luff).toBeGreaterThan(0.8)
   })
 })
 
@@ -325,20 +394,11 @@ describe('one sail blanketing another', () => {
   it('lets the main keep its air on a run and blankets the kite that sits in its wake', () => {
     const pose = stopped()
     const wind = air(run, 18)
-    const starboard = {
-      hoist: 1,
-      sheet: 1,
-      jibHoist: 0,
-      jibPort: 0,
-      jibStarboard: 1,
-      spinHoist: 1,
-    }
-    const port = { ...starboard, jibPort: 1, jibStarboard: 0 }
-    resetSail(1, deg(70), 0, SPIN_SHEET_MAX, 1)
-    const behind = rigForce(pose, wind, starboard, 0)
-    resetSail(1, deg(70), 0, -SPIN_SHEET_MAX, 1)
-    const clear = rigForce(pose, wind, port, 0)
-    expect(clear.spin.fx).toBeGreaterThan(behind.spin.fx * 3)
+    const set = { ...mainOnly(), spinHoist: 1, jibPort: 0.85, jibStarboard: 0.42 }
+    resetSail(1, deg(70))
+    const behind = rigForce(pose, wind, set, 0.05)
+    const clear = rigForce(pose, wind, { ...set, hoist: 0 }, 0)
+    expect(clear.spin.fx).toBeGreaterThan(behind.spin.fx * 1.5)
     // The main is upwind on this heading, so the kite does not steal its drive.
     const felt = (rig: ReturnType<typeof rigForce>) => rig.fx - rig.jib.fx - rig.spin.fx
     expect(felt(behind)).toBeCloseTo(behind.main.fx * behind.slot, -1)
@@ -355,11 +415,11 @@ describe('one sail blanketing another', () => {
       sheet: 1,
       jibHoist: 0,
       jibPort: 0,
-      jibStarboard: 0,
+      jibStarboard: 0.82,
       spinHoist: 1,
     }
-    resetSail(1, deg(40), 0, 0, 1)
-    const covered = rigForce(pose, wind, set, 0)
+    resetSail(1, deg(40))
+    const covered = rigForce(pose, wind, set, 0.05)
     const felt = covered.fx - covered.jib.fx - covered.spin.fx
     const own = covered.main.fx * covered.slot
     expect(covered.spin.luff).toBeLessThan(0.5)
@@ -382,8 +442,8 @@ describe('trim sets the speed', () => {
       hoist: 1,
       sheet,
       jibHoist: jib ? 1 : 0,
-      jibPort: jib ? 0.35 : 0,
-      jibStarboard: 0,
+      jibPort: 0,
+      jibStarboard: jib ? 0.9 : 0,
       spinHoist: 0,
     }
     const dt = 0.05

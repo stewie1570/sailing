@@ -21,11 +21,11 @@ export function ControlCallout({
   sail?: 'main' | 'jib' | 'spin'
 }) {
   const spin = sail === 'spin'
-  const portName = spin ? 'Port spin' : 'Port jib'
-  const starboardName = spin ? 'Stbd spin' : 'Stbd jib'
+  const portName = spin ? 'Port guy' : 'Port jib'
+  const starboardName = spin ? 'Stbd sheet' : 'Stbd jib'
   const names: Record<SheetControl, string> = { port: portName, main: 'Main', starboard: starboardName }
   const lit = highlight.map((id) => names[id])
-  const which = lit.length === 1 ? `${lit[0]} is the sheet` : `${lit.join(' and ')} are the sheets`
+  const which = lit.length === 1 ? `${lit[0]} is the control` : `${lit.join(' and ')} are the controls`
   return (
     <div className="theory-controls" role="img" aria-label={`Sailing controls. ${which} this part is using.`}>
       <p className="theory-controls-kicker">Sailing</p>

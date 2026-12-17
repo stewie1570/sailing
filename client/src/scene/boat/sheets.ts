@@ -1,7 +1,8 @@
 import { useEffect, useMemo } from 'react'
 import * as THREE from 'three'
-import { BLOCK, BOOM_END_INSET, readClews, ROPE, SHEET_RADIUS, SHEETS, TRAVELER, TRAVELER_LINE_RADIUS, type RigFrame } from './geometry'
-import { JIB_SHEET_MAX, SHEET_MAX, SPIN_SHEET_MAX, type SailCommand } from './sail'
+import { BLOCK, BOOM_END_INSET, readClews, ROPE, SHEET_RADIUS, SHEETS, TRAVELER, TRAVELER_LINE_RADIUS, spinFrame, type RigFrame } from './geometry'
+import { SHEET_MAX, type SailCommand } from './sail'
+import { jibSheetLength } from './jibSheets'
 
 const UP = new THREE.Vector3(0, 1, 0)
 const WINCH_PARTS = 3 // cap, crank and grip
@@ -17,14 +18,21 @@ const TAIL = CAR + 7
 const MAIN = TAIL + 1
 const PORT = MAIN + 2 * SEGMENTS
 const STARBOARD = PORT + SEGMENTS
-type Trim = SailCommand | { jibHoist: number; spinHoist: number; clew: number }
+const PORT_GUY = STARBOARD + SEGMENTS
+const STARBOARD_GUY = PORT_GUY + SEGMENTS
+const POLE = STARBOARD_GUY + SEGMENTS
+const LIFT = POLE + 1
+const FOREGUY = POLE + 2
+type Trim = SailCommand | {
+  jibHoist: number; spinHoist: number; clew: number; jibPort?: number; jibStarboard?: number
+}
 
 /** One draw in hull space. Keep the headsail spans last so they can be stowed together. */
 export function createSheets(rig: RigFrame) {
   const mesh = new THREE.InstancedMesh(
     new THREE.CylinderGeometry(1, 1, 1, 6),
     new THREE.MeshLambertMaterial(),
-    STARBOARD + SEGMENTS,
+    FOREGUY + 1,
   )
   mesh.name = 'sheets'
   mesh.frustumCulled = false
@@ -69,6 +77,7 @@ export function createSheets(rig: RigFrame) {
   const block = new THREE.Color(...BLOCK)
   const grip = new THREE.Color(0x89745a)
   for (let i = PORT_CONTROL; i < mesh.count; i++) mesh.setColorAt(i, rope)
+  mesh.setColorAt(POLE, metal)
   mesh.setColorAt(CAR, metal)
   mesh.setColorAt(LOWER_BLOCK, block)
   mesh.setColorAt(UPPER_BLOCK, block)
@@ -114,25 +123,67 @@ export function createSheets(rig: RigFrame) {
     }
   }
 
-  function headsail(index: number, line: number, { base, lead }: typeof SHEETS.port) {
-    const turnWinch = winch(index, base)
+  function headsail(index: number, line: number, guyLine: number, station: typeof SHEETS.port) {
+    const turnWinch = winch(index, station.base)
     const lastPoint = new THREE.Vector3()
-    return (haul: number, point: THREE.Vector3 | null) => {
+    let lastRole = ''
+    return (haul: number, point: THREE.Vector3 | null, jibHoist: number, kite: boolean, windward: boolean) => {
       const turn = turnWinch(haul)
       if (!point) {
-        lastPoint.set(0, 0, 0)
+        lastRole = ''
         return turn
       }
-      if (!turn && point.distanceToSquared(lastPoint) < 1e-8) return false
+      const role = !kite ? 'jib' : windward ? 'guy' : 'sheet'
+      if (!turn && role === lastRole && point.distanceToSquared(lastPoint) < 1e-8) return false
       lastPoint.copy(point)
-      run(line, lead, point, (1 - haul) * Math.min(0.16, 0.04 * lead.distanceTo(point)))
+      lastRole = role
+      if (kite) {
+        // Double sheets and guys on a 14 m boat. Let the lazy pair sag.
+        run(line, station.sheet, point, windward ? 0.34 : 0)
+        run(guyLine, station.guy, point, windward ? 0 : 0.28)
+      } else {
+        const slack = jibSheetLength(haul, jibHoist) - station.lead.distanceTo(point)
+        run(line, station.lead, point, THREE.MathUtils.clamp(slack * 0.35, 0, 0.2))
+      }
       return true
     }
   }
 
+  const { mast, liftExit, foredeck, reach: poleLength } = spinFrame()
+  const jaw = new THREE.Vector3()
+  const heel = mast.clone()
+  let poleAngle = NaN
+  let changingSides = false
+
+  function setPole(corner: THREE.Vector3, dt: number) {
+    const angle = Math.atan2(corner.x, corner.z - mast.z)
+    // Dip the outboard end and raise the heel to clear the forestay on a
+    // gybe. Both clews stay on their sheets while the crew changes guys.
+    if (poleAngle * angle < 0) changingSides = true
+    const rate = 2.4 * dt
+    if (changingSides && Math.abs(angle - poleAngle) > rate) {
+      poleAngle += Math.sign(angle - poleAngle) * rate
+    } else {
+      changingSides = false
+      poleAngle = angle
+    }
+    const dip = THREE.MathUtils.clamp((0.17 - Math.abs(poleAngle)) / 0.13, 0, 1)
+    heel.y = mast.y + 2.45 * dip
+    const y = mast.y - 0.65 * dip
+    const radius = Math.sqrt(poleLength ** 2 - (heel.y - y) ** 2)
+    jaw.set(radius * Math.sin(poleAngle), y, mast.z + radius * Math.cos(poleAngle))
+    start.copy(heel)
+    end.copy(jaw)
+    span(POLE, 0.055)
+    start.copy(liftExit)
+    span(LIFT, TRAVELER_LINE_RADIUS)
+    start.copy(foredeck)
+    span(FOREGUY, TRAVELER_LINE_RADIUS)
+  }
+
   const main = winch(0, SHEETS.main.base)
-  const port = headsail(1, PORT, SHEETS.port)
-  const starboard = headsail(2, STARBOARD, SHEETS.starboard)
+  const port = headsail(1, PORT, PORT_GUY, SHEETS.port)
+  const starboard = headsail(2, STARBOARD, STARBOARD_GUY, SHEETS.starboard)
   const reach = rig.boomLen - BOOM_END_INSET
   let lastBoom = NaN
 
@@ -174,19 +225,24 @@ export function createSheets(rig: RigFrame) {
     return true
   }
 
-  function update(boom: number, jib: THREE.Mesh, spin: THREE.Mesh, trim: Trim) {
+  function update(boom: number, jib: THREE.Mesh, spin: THREE.Mesh, trim: Trim, poleSide = -1, dt = 1 / 30) {
     const kite = trim.spinHoist > trim.jibHoist
     const flying = Math.max(trim.jibHoist, trim.spinHoist || 0) > 0.02
-    mesh.count = flying ? STARBOARD + SEGMENTS : PORT
+    mesh.count = !flying ? PORT : kite ? FOREGUY + 1 : PORT_GUY
     if (flying) readClews(kite ? spin : jib, kite, portEnd, starboardEnd)
 
-    // Remote packets carry only angles. Estimate travel there without sending more data.
-    const swing = 'clew' in trim ? THREE.MathUtils.clamp(trim.clew / (kite ? SPIN_SHEET_MAX : JIB_SHEET_MAX), -1, 1) : 0
     const ease = 'sheet' in trim ? trim.sheet : Math.min(1, Math.abs(boom) / SHEET_MAX)
     const movedMain = mainsheet(boom, ease)
-    const movedPort = port('jibPort' in trim ? trim.jibPort : Math.max(0, -swing), flying ? portEnd : null)
-    const movedStarboard = starboard('jibStarboard' in trim ? trim.jibStarboard : Math.max(0, swing), flying ? starboardEnd : null)
-    if (movedMain || movedPort || movedStarboard) mesh.instanceMatrix.needsUpdate = true
+    const movedPort = port(trim.jibPort ?? 0, flying ? portEnd : null, trim.jibHoist, kite, poleSide < 0)
+    const movedStarboard = starboard(trim.jibStarboard ?? 0, flying ? starboardEnd : null, trim.jibHoist, kite, poleSide > 0)
+    const corner = poleSide < 0 ? portEnd : starboardEnd
+    const movingPole = flying && kite && (movedPort || movedStarboard || jaw.distanceToSquared(corner) > 1e-7)
+    if (movingPole) setPole(corner, dt)
+    if (!kite || !flying) {
+      poleAngle = NaN
+      changingSides = false
+    }
+    if (movedMain || movedPort || movedStarboard || movingPole) mesh.instanceMatrix.needsUpdate = true
   }
 
   function dispose() {

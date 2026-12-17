@@ -40,7 +40,7 @@ import { useSheets } from './sheets'
 import { useHullMotion } from './useHullMotion'
 import { stepMotion, WHEEL_LOCK, RUDDER_LOCK } from './dynamics'
 import { sailResponse, stepHeel } from './heel'
-import { getBoom, getClew, getHoist, getJibHoist, getSpinHalf, getSpinHoist, luffAmount, readRig, stepHoist, stepJibHoist, stepSpinHoist } from './sail'
+import { getBoom, getClew, getHoist, getJibHoist, getPoleSide, getSpinHalf, getSpinHoist, luffAmount, readRig, stepHoist, stepJibHoist, stepSpinHoist } from './sail'
 import { getWind, getWindDebug } from './wind'
 import { noteLocalShip } from '../../net/session'
 import { activeClaim, freshWreck } from './ram'
@@ -255,6 +255,10 @@ export function Boat({ map, slot = 0 }: { map: MapData; slot?: number }) {
       boom: boomAngle,
       jibHoist: getJibHoist(),
       clew: getClew(),
+      jibPort: sail.jibPort,
+      jibStarboard: sail.jibStarboard,
+      spinHalf: getSpinHalf(),
+      poleSide: getPoleSide(),
       vane: trim.main.awa,
       luff: flap,
       jibLuff: trim.jib.luff,
@@ -280,14 +284,14 @@ export function Boat({ map, slot = 0 }: { map: MapData; slot?: number }) {
       sailRef.current.visible = h > 0.02
     }
     if (jibRef.current) {
-      poseJib(jibMesh, jibRig, getClew(), getJibHoist(), trim.jib.luff, time)
+      poseJib(jibMesh, jibRig, getClew(), getJibHoist(), trim.jib.luff, time, trim.jib.awa)
       jibRef.current.visible = getJibHoist() > 0.02
     }
     if (spinSailRef.current) {
       poseSpin(spinMesh, spinRig, getClew(), getSpinHalf(), getSpinHoist(), trim.spin.luff, time)
       spinSailRef.current.visible = getSpinHoist() > 0.02
     }
-    sheets.update(boomAngle, jibMesh, spinMesh, sail)
+    sheets.update(boomAngle, jibMesh, spinMesh, sail, getPoleSide(), frame)
     if (vaneRef.current) vaneRef.current.rotation.y = trim.main.awa
     if (portSpinRef.current) portSpinRef.current.rotation.z += drive.port * 16 * spin
     if (stbdSpinRef.current) stbdSpinRef.current.rotation.z -= drive.starboard * 16 * spin

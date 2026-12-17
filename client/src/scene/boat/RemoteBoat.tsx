@@ -30,7 +30,7 @@ import {
 } from './geometry'
 import { sailResponse, stepHeel } from './heel'
 import { useRemotePose } from './useRemotePose'
-import { apparentWind, spinHalfFromCenter } from './sail'
+import { apparentWind } from './sail'
 import { enginesRunning } from './telemetry'
 import { getWind } from './wind'
 import { createEngineWash, createHullWake, disposeEngineWash, disposeHullWake, poseEngineWash, poseHullWake } from './wash'
@@ -148,15 +148,15 @@ export function RemoteBoat({ playerId, map }: { playerId: string; map: MapData }
       sailRef.current.visible = ship.hoist > 0.02
     }
     if (jibRef.current) {
-      poseJib(jibMesh, jibRig, ship.clew, ship.jibHoist, ship.jibLuff, time)
+      poseJib(jibMesh, jibRig, ship.clew, ship.jibHoist, ship.jibLuff, time, ship.vane)
       jibRef.current.visible = ship.jibHoist > 0.02
     }
     if (spinSailRef.current) {
       const spinHoist = ship.spinHoist || 0
-      poseSpin(spinMesh, spinRig, ship.clew, spinHalfFromCenter(ship.clew), spinHoist, ship.spinLuff || 0, time)
+      poseSpin(spinMesh, spinRig, ship.clew, ship.spinHalf || 1.2, spinHoist, ship.spinLuff || 0, time)
       spinSailRef.current.visible = spinHoist > 0.02
     }
-    sheets.update(ship.boom, jibMesh, spinMesh, ship)
+    sheets.update(ship.boom, jibMesh, spinMesh, ship, ship.poleSide || -Math.sign(ship.vane || 1), step)
     if (vaneRef.current) vaneRef.current.rotation.y = ship.vane
     if (portSpinRef.current) portSpinRef.current.rotation.z += ship.port * 16 * spin
     if (stbdSpinRef.current) stbdSpinRef.current.rotation.z -= ship.starboard * 16 * spin

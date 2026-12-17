@@ -218,6 +218,10 @@ public sealed class GameHub(ILogger<GameHub> logger) : Hub<IGameClient>
         && Finite(ship.Boom, -4, 4)
         && Finite(ship.JibHoist, -0.1, 1.1)
         && Finite(ship.Clew, -4, 4)
+        && Finite(ship.JibPort, 0, 1)
+        && Finite(ship.JibStarboard, 0, 1)
+        && Finite(ship.SpinHalf, 0, 2)
+        && ship.PoleSide is -1 or 0 or 1
         && Finite(ship.Vane, -8, 8)
         && Finite(ship.Luff, -0.1, 1.1)
         && Finite(ship.JibLuff, -0.1, 1.1)
@@ -338,6 +342,10 @@ public sealed record ShipRelay(
     double BowAz = 0,
     double SternAz = 0,
     double BowThrust = 0,
-    double SternThrust = 0);
+    double SternThrust = 0,
+    double JibPort = 0,
+    double JibStarboard = 0,
+    double SpinHalf = 0,
+    int PoleSide = 0);
 
 public sealed record PongMessage(long ClientSentAt, long ServerTime);
