@@ -1,6 +1,6 @@
 import { Raycaster, Vector3 } from 'three'
 import { expect, it } from 'vitest'
-import { buildSailboat, buildWheel } from './geometry'
+import { buildMainsail, buildSailboat, buildWheel, rigFrame, spinFrame } from './geometry'
 import { RUDDER_LOCK } from './dynamics'
 import { MOTOR_Z } from './motorDynamics'
 import { buildMotorboat, buildOutboard, MOTOR_WHEEL } from './motorGeometry'
@@ -104,4 +104,20 @@ it('fits the motorboat deck to its hull and keeps the outboard inside the collis
     mesh.geometry.dispose()
     mesh.material.dispose()
   }
+})
+
+it('sets the boom at the spinnaker pole and shortens the main by the rise', () => {
+  const rig = rigFrame()
+  const pole = spinFrame()
+  expect(rig.boomY).toBeCloseTo(pole.mast.y)
+  const sail = buildMainsail()
+  sail.geometry.computeBoundingBox()
+  const box = sail.geometry.boundingBox
+  expect(box).toBeTruthy()
+  if (!box) return
+  expect(box.min.y).toBeCloseTo(0)
+  // The head stays at the same mast station after the foot rises with the boom.
+  expect(rig.boomY + box.max.y).toBeCloseTo(pole.head.y - 0.6)
+  sail.geometry.dispose()
+  if (!Array.isArray(sail.material)) sail.material.dispose()
 })
