@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import type { MapData } from '../map/mapData'
 import { environment } from './environment'
 import { QUALITY_PRESETS, useQuality } from './quality'
-import { buildTerrainGeometry } from './terrainGeometry'
+import { buildTerrainGeometry, terrainTiles } from './terrainGeometry'
 
 const vertexShader = /* glsl */ `
   varying vec2 vUv;
@@ -77,8 +77,8 @@ export function Terrain({ map }: { map: MapData }) {
   const quality = useQuality()
   const preset = QUALITY_PRESETS[quality]
 
-  const geometry = useMemo(
-    () => buildTerrainGeometry(map, preset.terrainSegments[0], preset.terrainSegments[1]),
+  const tiles = useMemo(
+    () => terrainTiles(buildTerrainGeometry(map, ...preset.terrainSegments)),
     [map, preset.terrainSegments],
   )
 
@@ -105,5 +105,5 @@ export function Terrain({ map }: { map: MapData }) {
     material.uniforms.uFineDetail.value = preset.fineDetail ? 1 : 0
   }, [material, preset.fineDetail])
 
-  return <mesh geometry={geometry} material={material} frustumCulled={false} />
+  return tiles.map((geometry) => <mesh key={geometry.uuid} geometry={geometry} material={material} />)
 }
