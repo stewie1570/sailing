@@ -550,8 +550,9 @@ export function Boat(props: BoatProps) {
         )}
         {sheets && spinSet > 0.02 && spinPortClew && spinStbdClew && (
           <g opacity={spinSet}>
+            <line x1={0} y1={-16} x2={spinPortClew[0]} y2={spinPortClew[1]} stroke="#b5c5cf" strokeWidth={4} />
             <SideSheet from={spinPortClew} to={PORT_LEAD} tight={spinPort} />
-            <SideSheet from={spinStbdClew} to={STBD_LEAD} tight={spinStbd} />
+            <SideSheet from={spinStbdClew} to={[24, 54]} tight={spinStbd} />
           </g>
         )}
         <StallMarks boom={boom} stall={stall} time={time} />

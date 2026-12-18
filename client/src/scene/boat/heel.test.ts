@@ -159,7 +159,7 @@ describe('heel while she is sailing', () => {
   it('stays heeled on a close reach and a beam reach, and stands up on a run', () => {
     // Sheets that let the cloth draw. An eased sheet on these headings luffs,
     // and a luffing sail is not what lays the hull over.
-    const close = sailedHeel(62, 0.2, 0.9, 18, 18)
+    const close = sailedHeel(62, 0.2, 1, 18, 18)
     const beam = sailedHeel(90, 0.45, 0.9, 18, 18)
     const broad = sailedHeel(135, 0.9, 0.2, 18, 18)
     const run = sailedHeel(180, 1, 0, 18, 18)

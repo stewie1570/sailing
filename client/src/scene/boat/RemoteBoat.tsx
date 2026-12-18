@@ -6,6 +6,7 @@ import type { MapData } from '../../map/mapData'
 import { remoteShip, shipIsFresh } from '../../net/session'
 import { inHarbor } from '../harborLayout'
 import { createDockingTimer } from './docking'
+import { useSheets } from './sheets'
 import { useHullMotion } from './useHullMotion'
 import { RUDDER_LOCK, WHEEL_LOCK } from './dynamics'
 import {
@@ -16,7 +17,6 @@ import {
   buildMainsail,
   buildSpin,
   buildPropeller,
-  buildPropStrut,
   buildRudder,
   buildSailboat,
   buildVane,
@@ -30,7 +30,7 @@ import {
 } from './geometry'
 import { sailResponse, stepHeel } from './heel'
 import { useRemotePose } from './useRemotePose'
-import { apparentWind, spinHalfFromCenter } from './sail'
+import { apparentWind } from './sail'
 import { enginesRunning } from './telemetry'
 import { getWind } from './wind'
 import { createEngineWash, createHullWake, disposeEngineWash, disposeHullWake, poseEngineWash, poseHullWake } from './wash'
@@ -55,13 +55,12 @@ export function RemoteBoat({ playerId, map }: { playerId: string; map: MapData }
   const spinMesh = useMemo(() => buildSpin(), [])
   const vaneMesh = useMemo(() => buildVane(), [])
   const rig = useMemo(() => rigFrame(), [])
+  const sheets = useSheets(rig)
   const jibRig = useMemo(() => jibFrame(), [])
   const spinRig = useMemo(() => spinFrame(), [])
   const rudderMesh = useMemo(() => buildRudder(), [])
   const portProp = useMemo(() => buildPropeller(), [])
   const stbdProp = useMemo(() => buildPropeller(), [])
-  const portStrut = useMemo(() => buildPropStrut(), [])
-  const stbdStrut = useMemo(() => buildPropStrut(), [])
   const portWash = useMemo(() => createEngineWash(1), [])
   const stbdWash = useMemo(() => createEngineWash(-1), [])
   const hullWake = useMemo(() => createHullWake(), [])
@@ -83,7 +82,7 @@ export function RemoteBoat({ playerId, map }: { playerId: string; map: MapData }
 
   useEffect(() => {
     return () => {
-      for (const mesh of [hull, fenders, wheel, boomMesh, sailMesh, jibMesh, spinMesh, vaneMesh, rudderMesh, portProp, stbdProp, portStrut, stbdStrut]) {
+      for (const mesh of [hull, fenders, wheel, boomMesh, sailMesh, jibMesh, spinMesh, vaneMesh, rudderMesh, portProp, stbdProp]) {
         disposeMesh(mesh)
       }
       disposeEngineWash(portWash)
@@ -93,7 +92,7 @@ export function RemoteBoat({ playerId, map }: { playerId: string; map: MapData }
       material.map?.dispose()
       material.dispose()
     }
-  }, [hull, fenders, wheel, boomMesh, sailMesh, jibMesh, spinMesh, vaneMesh, rudderMesh, portProp, stbdProp, portStrut, stbdStrut, portWash, stbdWash, hullWake, nameTag])
+  }, [hull, fenders, wheel, boomMesh, sailMesh, jibMesh, spinMesh, vaneMesh, rudderMesh, portProp, stbdProp, portWash, stbdWash, hullWake, nameTag])
 
   useFrame((state, delta) => {
     showLights('off')
@@ -149,14 +148,15 @@ export function RemoteBoat({ playerId, map }: { playerId: string; map: MapData }
       sailRef.current.visible = ship.hoist > 0.02
     }
     if (jibRef.current) {
-      poseJib(jibMesh, jibRig, ship.clew, ship.jibHoist, ship.jibLuff, time)
+      poseJib(jibMesh, jibRig, ship.clew, ship.jibHoist, ship.jibLuff, time, ship.vane)
       jibRef.current.visible = ship.jibHoist > 0.02
     }
     if (spinSailRef.current) {
       const spinHoist = ship.spinHoist || 0
-      poseSpin(spinMesh, spinRig, ship.clew, spinHalfFromCenter(ship.clew), spinHoist, ship.spinLuff || 0, time)
+      poseSpin(spinMesh, spinRig, ship.clew, ship.spinHalf || 1.2, spinHoist, ship.spinLuff || 0, time)
       spinSailRef.current.visible = spinHoist > 0.02
     }
+    sheets.update(ship.boom, jibMesh, spinMesh, ship, ship.poleSide || -Math.sign(ship.vane || 1), step)
     if (vaneRef.current) vaneRef.current.rotation.y = ship.vane
     if (portSpinRef.current) portSpinRef.current.rotation.z += ship.port * 16 * spin
     if (stbdSpinRef.current) stbdSpinRef.current.rotation.z -= ship.starboard * 16 * spin
@@ -175,6 +175,7 @@ export function RemoteBoat({ playerId, map }: { playerId: string; map: MapData }
       <primitive object={nameTag} />
       <group ref={attitude}>
         <primitive object={hull} />
+        <primitive object={sheets.mesh} />
         <primitive object={fenders} visible={fendersHung} />
         <group ref={boomRef} position={[rig.boomX, rig.boomY, rig.boomZ]}>
           <primitive object={boomMesh} />
@@ -197,17 +198,11 @@ export function RemoteBoat({ playerId, map }: { playerId: string; map: MapData }
         <group ref={rudderRef} position={[rudderPos.x, rudderPos.y, rudderPos.z]}>
           <primitive object={rudderMesh} />
         </group>
-        <group position={[portPos.x, portPos.y, portPos.z]}>
-          <primitive object={portStrut} />
-          <group ref={portSpinRef}>
-            <primitive object={portProp} />
-          </group>
+        <group ref={portSpinRef} position={[portPos.x, portPos.y, portPos.z]}>
+          <primitive object={portProp} />
         </group>
-        <group position={[stbdPos.x, stbdPos.y, stbdPos.z]}>
-          <primitive object={stbdStrut} />
-          <group ref={stbdSpinRef}>
-            <primitive object={stbdProp} />
-          </group>
+        <group ref={stbdSpinRef} position={[stbdPos.x, stbdPos.y, stbdPos.z]}>
+          <primitive object={stbdProp} />
         </group>
       </group>
       <primitive object={lines.mesh} />

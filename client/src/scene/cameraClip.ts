@@ -26,6 +26,8 @@ export const CAMERA_MARGIN = 0.42
  * shove the view off the deck.
  */
 const SPAR_MARGIN = 0.2
+// The aft deck guard leaves just under 19 cm below the sloop's boom.
+const BOOM_MARGIN = 0.18
 
 /** Closest the near plane is allowed. Matches the chair view's close lens. */
 export const CAMERA_NEAR_MIN = 0.08
@@ -56,6 +58,8 @@ export interface ChaseHull {
   /** World height of the waterline this frame. */
   y: number
   shape: BoatShape
+  /** World-space winch, traveler and tackle on the local sloop. */
+  mainsheet?: readonly Vec[]
 }
 
 export interface ChaseBody extends ChaseHull {
@@ -102,6 +106,7 @@ export function publishChaseBody(next: ChaseBody) {
   stored.y = next.y
   stored.kind = next.kind
   stored.shape = next.shape
+  stored.mainsheet = next.mainsheet
   stored.world = next.world
   storedOn = true
 }
@@ -146,12 +151,15 @@ export function cameraNear(clearance: number) {
  * magnitude is only the distance to the nearest band face, not to the outer
  * planking. Callers treat a negative value as "still inside" and walk out
  * until the positive distance clears the shell. The mast is not part of this.
+ * Pass a limit to stop measuring beyond the required clearance.
  */
-export function hullSkinGap(hull: ChaseHull, point: Vec) {
+export function hullSkinGap(hull: ChaseHull, point: Vec, limit = Infinity) {
   const local = toLocal(hull, point)
-  let best = Infinity
+  let best = limit
   const slices = hull.shape.slices
   for (let i = 0; i < slices.length; i++) {
+    // A zoom probe only needs to know whether a band is within the margin.
+    if (local.y - slices[i].y1 >= best || slices[i].y0 - local.y >= best) continue
     const gap = prismGap(slices[i], local.x, local.y, local.z)
     if (gap < best) best = gap
   }
@@ -205,13 +213,50 @@ export function resolveChaseCamera(query: ChaseQuery): ChasePose {
     point = relaxWorld(point, target, boxes, discs, query.groundAt, margin)
     if (hullSkinGap(hull, point) < margin - 1e-3) point = outside
   }
+  const zoom = point
+  const sheet = hull?.mainsheet
   if (hull) {
-    const before = copy(point)
     point = nudgeSpars(point, hull)
-    if (!allow && hullSkinGap(hull, point) < margin - 1e-3) point = before
+    if (!allow && hullSkinGap(hull, point, margin) < margin - 1e-3) point = zoom
   }
 
-  return { x: point.x, y: point.y, z: point.z, clearance: measure(point, hull, boxes, discs, query.groundAt) }
+  let gap = sheet ? mainsheetGap(sheet, point) : Infinity
+  if (hull && sheet && gap < SPAR_MARGIN) {
+    // Cross the rope along the zoom ray, accounting for the way the boom
+    // pushes the lens down at either end of the crossing.
+    const pose = (p: Vec) => nudgeSpars(p, hull)
+    const outsideSheet = (p: Vec) => mainsheetGap(sheet, pose(p)) >= SPAR_MARGIN
+    const clear = (p: Vec) => {
+      const q = pose(p)
+      return mainsheetGap(sheet, q) >= SPAR_MARGIN
+        && (allow || hullSkinGap(hull, q, margin) >= margin)
+        && measure(q, null, boxes, discs, query.groundAt) >= margin
+    }
+    // Find the edge before testing other obstacles. A coarse step past the
+    // rope can skip the narrow space between it and the deck.
+    const limit = hull.shape.radius + margin
+    const aft = astern(hull)
+    const edge = shortestEscape(zoom, target, outsideSheet, limit, aft)
+    point = pose(clear(edge) ? edge : shortestEscape(zoom, target, clear, limit, aft))
+    gap = mainsheetGap(sheet, point)
+  }
+  const clearance = Math.min(gap, measure(point, hull, boxes, discs, query.groundAt))
+  return { x: point.x, y: point.y, z: point.z, clearance }
+}
+
+/** A single envelope covers both ropes (55 mm either side) and the end blocks. */
+function mainsheetGap(path: readonly Vec[], p: Vec) {
+  let best = Infinity
+  for (let i = 1; i < path.length; i++) {
+    const a = path[i - 1], b = path[i]
+    const x = b.x - a.x, y = b.y - a.y, z = b.z - a.z
+    const dx = p.x - a.x, dy = p.y - a.y, dz = p.z - a.z
+    const len2 = x * x + y * y + z * z
+    const t = len2 > 0 ? Math.max(0, Math.min(1, (dx * x + dy * y + dz * z) / len2)) : 0
+    const distance2 = (dx - x * t) ** 2 + (dy - y * t) ** 2 + (dz - z * t) ** 2
+    if (distance2 < best) best = distance2
+  }
+  return Math.sqrt(best) - 0.09
 }
 
 function relaxWorld(
@@ -326,12 +371,14 @@ function nudgeSpars(point: Vec, hull: ChaseHull) {
   const spars = hull.shape.spars
   for (let pass = 0; pass < 2; pass++) {
     let worst: Shell | null = null
-    let worstGap = SPAR_MARGIN
     for (let i = 0; i < spars.length; i++) {
-      const m = sparMetrics(hull, spars[i], p)
-      if (m.gap >= worstGap) continue
-      worstGap = m.gap
-      worst = { need: SPAR_MARGIN - m.gap, nx: m.nx, ny: m.ny, nz: m.nz }
+      const spar = spars[i]
+      const m = sparMetrics(hull, spar, p)
+      // Only the boom runs aft from the mast.
+      const margin = hull.mainsheet && spar.z1 < spar.z0 ? BOOM_MARGIN : SPAR_MARGIN
+      const need = margin - m.gap
+      if (need <= (worst?.need ?? 0)) continue
+      worst = { need, nx: m.nx, ny: m.ny, nz: m.nz }
     }
     if (!worst) break
     p = {

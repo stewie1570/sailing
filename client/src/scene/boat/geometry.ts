@@ -17,7 +17,6 @@ const MAST_Z = 2.15
 const MAST_H = 16.4
 const MAST_R = 0.13
 const BOOM_DROP = 1.45
-const BOOM_LEN = 5.6
 const BOOM_R = 0.055
 const SPREADERS: readonly (readonly [number, number])[] = [[0.38, 1.15], [0.62, 0.72]]
 const RAIL_H = 0.62
@@ -45,7 +44,7 @@ const BRONZE: RGB = [0.68, 0.48, 0.28]
 const WOOD: RGB = [0.34, 0.22, 0.14]
 const SAIL: RGB = [0.97, 0.95, 0.9]
 const SAIL_BAND: RGB = [0.9, 0.88, 0.82]
-/** A cruising asymmetric. Red cloth with a gold panel, so it reads against the white jib. */
+/** A symmetric spinnaker. Red cloth with a gold panel, so it reads against the white jib. */
 const SPIN: RGB = [0.86, 0.13, 0.1]
 const SPIN_BAND: RGB = [0.95, 0.62, 0.16]
 const VANE: RGB = [0.95, 0.42, 0.12]
@@ -261,29 +260,25 @@ function loftPoint(u: number, v: number) {
 
 function addHull(g: Geo) {
   const us = loftUs()
-  const V = 14
+  // Keep the waterline stripe and sheer samples. The fair topsides between
+  // them can skip alternate rings, saving 474 triangles for the running rigging.
+  const levels = [0, 1, 2, 3, 4, 5, 6, 8, 10, 12, 13, 14]
+  const V = levels.length - 1
   const grid: number[][] = []
-  for (let i = 0; i < us.length; i++) {
+  const port: number[][] = []
+  for (const u of us) {
     const row: number[] = []
-    const u = us[i]
-    for (let j = 0; j <= V; j++) {
-      const p = loftPoint(u, j / V)
+    const mirror: number[] = []
+    for (const level of levels) {
+      const p = loftPoint(u, level / 14)
       // The transom face is one panel; keep the boot stripe from painting the whole stern grey.
       const c = u < 0.03 && p.y > -0.02 ? TOPSIDE : hullColor(p.y)
-      row.push(vert(g, p.x, p.y, p.z, c))
+      const index = vert(g, p.x, p.y, p.z, c)
+      row.push(index)
+      mirror.push(p.x === 0 ? index : vert(g, -p.x, p.y, p.z, hullColor(p.y)))
     }
     grid.push(row)
-  }
-  const port: number[][] = []
-  for (let i = 0; i < us.length; i++) {
-    const row: number[] = []
-    const u = us[i]
-    for (let j = 0; j <= V; j++) {
-      const p = loftPoint(u, j / V)
-      if (p.x === 0) row.push(grid[i][j])
-      else row.push(vert(g, -p.x, p.y, p.z, hullColor(p.y)))
-    }
-    port.push(row)
+    port.push(mirror)
   }
   for (let i = 0; i < us.length - 1; i++) {
     for (let j = 0; j < V; j++) {
@@ -375,10 +370,12 @@ function addMast(g: Geo, x: number, y0: number, z: number, height: number, r0: n
   for (let i = 0; i < sides; i++) tri(g, tip, top[i], top[(i + 1) % sides])
 }
 
+const ROOF_Y = hullPoint(0.62, 1).y + CABIN_H
+const COAMING_Y = hullPoint(0.38, 1).y + 0.28
+
 function addCabin(g: Geo) {
-  const deckY = hullPoint(0.62, 1).y
-  const y0 = deckY + 0.02
-  const y1 = deckY + CABIN_H
+  const y0 = hullPoint(0.62, 1).y + 0.02
+  const y1 = ROOF_Y
   const x = CABIN_X
   const zFront = CABIN_Z_FRONT
   const zBack = CABIN_Z_BACK
@@ -466,7 +463,7 @@ function addRaisedFace(g: Geo, corners: THREE.Vector3[], outward: THREE.Vector3,
 function addCockpit(g: Geo) {
   const deckY = hullPoint(0.38, 1).y
   const y0 = deckY - 0.42
-  const y1 = deckY + 0.28
+  const y1 = COAMING_Y
   const x = 1.05
   const z0 = -3.15
   const z1 = 0.15
@@ -518,6 +515,10 @@ function addRig(g: Geo) {
   const mastZ = MAST_Z
   const mastH = MAST_H
   addMast(g, 0, deckY, mastZ, mastH, MAST_R, 0.055, 8, METAL)
+  const { head, liftExit, foredeck } = spinFrame()
+  addCylinderBetween(g, 0, deckY + mastH - 0.03, mastZ, head.x, head.y, head.z, 0.048, METAL)
+  addCylinderBetween(g, 0, liftExit.y, mastZ, 0, liftExit.y, liftExit.z, 0.04, BLOCK)
+  addCylinderBetween(g, 0, foredeck.y - 0.085, foredeck.z, 0, foredeck.y, foredeck.z, 0.056, BLOCK)
   // Spreaders
   for (const [t, reach] of SPREADERS) {
     const y = deckY + mastH * t
@@ -529,15 +530,99 @@ function addRig(g: Geo) {
   // Standing rigging.
   const tipY = deckY + mastH
   const bow = hullPoint(0.98, 1)
-  const stern = hullPoint(0.04, 1)
+  const stern = hullPoint(0, 1)
   addCylinderBetween(g, 0, tipY - 0.05, mastZ, 0, bow.y + 0.15, bow.z - 0.15, 0.018, METAL_DARK)
-  addCylinderBetween(g, 0, tipY - 0.05, mastZ, 0, stern.y + 0.2, stern.z + 0.2, 0.018, METAL_DARK)
+  addCylinderBetween(g, 0, tipY - 0.05, mastZ, 0, stern.y, stern.z + 0.1, 0.018, METAL_DARK)
   // Cap shrouds to the chainplates, plus one lower.
   for (const s of [1, -1]) {
     const chain = hullPoint(0.68, 1)
     addCylinderBetween(g, 0, tipY - 0.3, mastZ, s * (chain.x - 0.05), chain.y + 0.05, chain.z, 0.016, METAL_DARK)
     const low = hullPoint(0.6, 1)
     addCylinderBetween(g, 0, deckY + mastH * 0.38, mastZ, s * (low.x - 0.05), low.y + 0.05, low.z + 0.4, 0.014, METAL_DARK)
+  }
+}
+
+export const SHEET_RADIUS = 0.02
+export const TRAVELER_LINE_RADIUS = 0.016
+export const BLOCK: RGB = [0.43, 0.5, 0.54]
+export const ROPE: RGB = [0.88, 0.76, 0.54]
+
+// The traveler bridges the aft deck between the parcel and the backstay.
+// With the boom amidships its end fitting is directly over the track.
+const sternDeck = hullPoint(0.1, 1)
+export const TRAVELER = {
+  z: sternDeck.z,
+  railY: sternDeck.y + 0.42,
+  controlY: sternDeck.y + 0.53,
+  limit: 1.16,
+  turn: new THREE.Vector3(1.4, sternDeck.y + 0.625, sternDeck.z),
+}
+export const BOOM_END_INSET = 0.1
+const BOOM_LEN = MAST_Z - TRAVELER.z + BOOM_END_INSET
+
+function headsailStation(side: -1 | 1) {
+  const x = side * (CABIN_X - 0.06)
+  const lead = new THREE.Vector3(x, ROOF_Y + 0.05, MAST_Z - 0.45)
+  const aft = new THREE.Vector3(x, lead.y, CABIN_Z_BACK)
+  const base = new THREE.Vector3(side * 1.05, COAMING_Y, -1.55)
+  const guide = new THREE.Vector3(base.x, base.y + 0.1, -0.32)
+  // The spinnaker flies outside the shrouds. Sheets turn at the quarters,
+  // guys farther forward on the rail. Both lead back to the cockpit.
+  const rail = (u: number) => {
+    const p = hullPoint(u, 1)
+    return new THREE.Vector3(side * (p.x - 0.04), p.y + 0.09, p.z)
+  }
+  return { lead, aft, guide, base, bottom: COAMING_Y, sheet: rail(0.18), guy: rail(0.5) }
+}
+
+export const SHEETS = {
+  main: {
+    base: new THREE.Vector3(1.05, COAMING_Y, -3.15),
+    guide: new THREE.Vector3(1.05, COAMING_Y + 0.1, -3.6),
+    aft: TRAVELER.turn,
+    bottom: aftDeck.y,
+  },
+  port: headsailStation(1),
+  starboard: headsailStation(-1),
+}
+
+/** Batch the track, fixed blocks, deck runs and turns around each winch into the hull. */
+function addSheetHardware(g: Geo) {
+  const { railY, controlY, z, turn } = TRAVELER
+  const line = { sides: 4 }
+  const wheel = { sides: 6, capped: true }
+  addBox(g, 0, railY, z, turn.x * 2 + 0.1, 0.058, 0.095, METAL)
+  for (const side of [-1, 1]) {
+    const x = side * turn.x
+    addCylinderBetween(g, x, sternDeck.y, z, x, railY, z, 0.047, METAL)
+    // The two car controls turn down through the deck outside the supports.
+    const y = controlY - 0.032
+    addCylinderBetween(g, x, y, z - 0.036, x, y, z + 0.036, 0.06, BLOCK, wheel)
+    const drop = x + side * 0.055
+    addCylinderBetween(g, drop, y, z, drop, sternDeck.y, z, TRAVELER_LINE_RADIUS, ROPE, line)
+  }
+  // A separate sheave above the port stop turns the mainsheet toward the winch.
+  addCylinderBetween(g, turn.x, controlY, z, turn.x, turn.y, z, 0.029, METAL)
+  addCylinderBetween(g, turn.x, turn.y - 0.038, z, turn.x, turn.y + 0.038, z, 0.065, BLOCK, wheel)
+  for (const { lead, aft, sheet, guy, base } of [SHEETS.port, SHEETS.starboard]) {
+    for (const p of [sheet, guy]) {
+      addCylinderBetween(g, p.x, p.y - 0.095, p.z, p.x, p.y, p.z, 0.045, METAL, wheel)
+      addCylinderBetween(g, p.x, p.y - 0.025, p.z, p.x, p.y + 0.025, p.z, 0.062, BLOCK, wheel)
+      addCylinderBetween(g, p.x, p.y, p.z, base.x, base.y + 0.09, base.z, SHEET_RADIUS, ROPE, line)
+    }
+    for (const p of [lead, aft]) {
+      addCylinderBetween(g, p.x, ROOF_Y, p.z, p.x, p.y + 0.029, p.z, 0.055, METAL, wheel)
+    }
+    addCylinderBetween(g, lead.x, lead.y, lead.z, aft.x, aft.y, aft.z, SHEET_RADIUS, ROPE, line)
+  }
+  for (const { aft, guide, base, bottom } of Object.values(SHEETS)) {
+    const { x, y, z } = base
+    addBox(g, x, y - 0.035, z, 0.27, 0.07, 0.27, TEAK_DARK)
+    addCylinderBetween(g, x, y, z, x, y + 0.06, z, 0.125, METAL_DARK, { sides: 8, capped: true })
+    addCylinderBetween(g, x, y + 0.06, z, x, y + 0.14, z, 0.095, ROPE, { sides: 8 })
+    addCylinderBetween(g, guide.x, bottom, guide.z, guide.x, guide.y + 0.03, guide.z, 0.048, TEAK_DARK, wheel)
+    addCylinderBetween(g, aft.x, aft.y, aft.z, guide.x, guide.y, guide.z, SHEET_RADIUS, ROPE, line)
+    addCylinderBetween(g, guide.x, guide.y, guide.z, x, guide.y, z, SHEET_RADIUS, ROPE, line)
   }
 }
 
@@ -558,35 +643,36 @@ export const SLOOP_LIGHTS = {
 }
 
 function addRails(g: Geo) {
+  const rail = { sides: 4 }
   const stations = [0.06, 0.16, 0.28, 0.4, 0.52, 0.64, 0.76, 0.88]
   for (const s of [1, -1]) {
     const posts: THREE.Vector3[] = []
     for (const u of stations) {
       const p = hullPoint(u, 1)
       const x = s * (p.x - 0.02)
-      addCylinderBetween(g, x, p.y, p.z, x, p.y + RAIL_H, p.z, 0.02, METAL)
+      addCylinderBetween(g, x, p.y, p.z, x, p.y + RAIL_H, p.z, 0.02, METAL, rail)
       posts.push(new THREE.Vector3(x, p.y + RAIL_H, p.z))
     }
     for (let i = 0; i < posts.length - 1; i++) {
       const a = posts[i]
       const b = posts[i + 1]
-      addCylinderBetween(g, a.x, a.y, a.z, b.x, b.y, b.z, 0.012, METAL_DARK)
+      addCylinderBetween(g, a.x, a.y, a.z, b.x, b.y, b.z, 0.012, METAL_DARK, rail)
     }
   }
   // Pulpit
   const bow = hullPoint(0.97, 1)
   for (const s of [1, -1]) {
     const x = s * 0.28
-    addCylinderBetween(g, x, bow.y, bow.z - 0.35, x, bow.y + 0.7, bow.z - 0.15, 0.02, METAL)
-    addCylinderBetween(g, x, bow.y + 0.7, bow.z - 0.15, 0, bow.y + 0.72, bow.z + 0.15, 0.018, METAL)
+    addCylinderBetween(g, x, bow.y, bow.z - 0.35, x, bow.y + 0.7, bow.z - 0.15, 0.02, METAL, rail)
+    addCylinderBetween(g, x, bow.y + 0.7, bow.z - 0.15, 0, bow.y + 0.72, bow.z + 0.15, 0.018, METAL, rail)
   }
   // Pushpit
   const stern = hullPoint(0.03, 1)
   for (const s of [1, -1]) {
     const x = s * 0.7
-    addCylinderBetween(g, x, stern.y, stern.z, x, stern.y + 0.65, stern.z, 0.02, METAL)
+    addCylinderBetween(g, x, stern.y, stern.z, x, stern.y + 0.65, stern.z, 0.02, METAL, rail)
   }
-  addCylinderBetween(g, -0.7, stern.y + 0.65, stern.z, 0.7, stern.y + 0.65, stern.z, 0.016, METAL)
+  addCylinderBetween(g, -0.7, stern.y + 0.65, stern.z, 0.7, stern.y + 0.65, stern.z, 0.016, METAL, rail)
 }
 
 function toMesh(g: Geo, name = 'sailboat', doubleSide = false) {
@@ -702,13 +788,6 @@ export function buildPropeller(): THREE.Mesh {
   return toMesh(g, 'propeller', true)
 }
 
-/** Short leg from the screw up toward the hull. Not spun with the blades. */
-export function buildPropStrut(): THREE.Mesh {
-  const g: Geo = { pos: [], col: [], idx: [] }
-  addCylinderBetween(g, 0, 0, 0, 0, 0.4, 0.06, 0.022, METAL_DARK)
-  return toMesh(g, 'strut', true)
-}
-
 export interface RigFrame {
   /** Gooseneck, and the pivot of the swinging boom. */
   boomX: number
@@ -737,7 +816,7 @@ export function rigFrame(): RigFrame {
 export function buildBoom(): THREE.Mesh {
   const g: Geo = { pos: [], col: [], idx: [] }
   addCylinderBetween(g, 0, 0, -0.14, 0, 0, -(BOOM_LEN - 0.06), BOOM_R, METAL)
-  addBox(g, 0, 0, -(BOOM_LEN - 0.1), 0.1, 0.08, 0.14, METAL_DARK)
+  addBox(g, 0, -0.036, -(BOOM_LEN - BOOM_END_INSET), 0.088, 0.12, 0.09, METAL)
   return toMesh(g, 'boom', true)
 }
 
@@ -758,11 +837,11 @@ export function buildMainsail(): THREE.Mesh {
     for (let j = 0; j <= nv; j++) {
       const row: number[] = []
       const v = j / nv
-      // Keep a short head so the top row is not a pile of identical points.
-      const taper = 0.04 + 0.96 * (1 - v)
+      // Narrow the head and follow the mast taper to clear the backstay.
+      const taper = 1 - 0.985 * v
       for (let i = 0; i <= nu; i++) {
         const u = i / nu
-        const z = -0.2 - foot * u * taper
+        const z = -0.2 + 0.1 * v - foot * u * taper
         const y = luff * v
         const belly = Math.sin(Math.PI * u) * Math.sin(Math.PI * v) * (1 - v * 0.25)
         const x = side * (0.02 + belly * 0.36)
@@ -804,19 +883,15 @@ export function jibFrame(): JibFrame {
   }
 }
 
-/**
- * Symmetric spinnaker. The head is at the masthead and the tack is the stem,
- * which poseSpin uses as the reach of an eased clew. The sail is a balloon,
- * not a flat triangle: poseSpin holds a clew out to each side.
- */
-export function spinFrame(): JibFrame {
+/** Mast track, pole length (about J) and masthead halyard exit. */
+export function spinFrame() {
   const deckY = hullPoint(0.7, 1).y
-  const bow = hullPoint(0.985, 1)
-  return {
-    tack: new THREE.Vector3(0, bow.y + 0.62, bow.z - 0.12),
-    head: new THREE.Vector3(0, deckY + MAST_H - 0.2, MAST_Z + 0.02),
-    clew: new THREE.Vector3(0, deckY + 0.95, MAST_Z + 0.15),
-  }
+  const mast = new THREE.Vector3(0, deckY + 1.95, MAST_Z + MAST_R)
+  const head = new THREE.Vector3(0, deckY + MAST_H + 0.05, mast.z + 0.16)
+  const liftExit = new THREE.Vector3(0, mast.y + 6.5, mast.z)
+  const anchor = hullPoint(0.87, 1)
+  const foredeck = new THREE.Vector3(0, anchor.y + 0.08, anchor.z)
+  return { mast, head, liftExit, foredeck, reach: hullPoint(0.985, 1).z - mast.z - 0.12 }
 }
 
 interface ClothVert {
@@ -827,6 +902,13 @@ interface ClothVert {
 
 const JIB_NU = 5
 const JIB_NV = 7
+
+/** Bottom row of the posed cloth. Both jib sheets go to the leech. */
+export function readClews(mesh: THREE.Mesh, spinnaker: boolean, port: THREE.Vector3, starboard: THREE.Vector3) {
+  const pos = mesh.geometry.attributes.position
+  port.fromBufferAttribute(pos, spinnaker ? 0 : JIB_NU)
+  starboard.fromBufferAttribute(pos, JIB_NU)
+}
 
 /** Headsail cloth in boat space. poseJib moves the clew and rolls the sail onto the luff. */
 function buildHeadsail(name: string, clothColor: RGB, band: RGB, fill: THREE.Color): THREE.Mesh {
@@ -889,7 +971,7 @@ const jibRel = new THREE.Vector3()
 /**
  * Lay a headsail on its luff. `angle` is radians, positive to starboard.
  * `hoist` rolls the cloth out from the luff. `flap` slats the leech when the sail is luffing.
- * `camber` is the belly in metres. The jib is a flat working sail.
+ * The pressure side determines the belly, even when the jib is backed.
  */
 export function poseJib(
   mesh: THREE.Mesh,
@@ -898,11 +980,12 @@ export function poseJib(
   hoist: number,
   flap: number,
   time: number,
-  camber = 0.32,
+  awa: number,
 ) {
   const h = Math.min(1, Math.max(0, hoist))
   mesh.visible = h > 0.02
   if (h <= 0.02) return
+  const camber = (0.22 + 0.23 * Math.abs(Math.sin(angle))) * Math.sign(Math.sin(awa - angle)) * (1 - flap)
   const prev = mesh.userData.jibPose as { angle: number; h: number; flap: number; camber: number } | undefined
   if (
     prev &&
@@ -932,8 +1015,7 @@ export function poseJib(
   jibClew.copy(frame.clew).sub(jibTack).applyQuaternion(jibSpin).add(jibTack)
 
   jibRel.subVectors(jibClew, jibTack)
-  const along = jibRel.dot(jibAxis)
-  jibBelly.copy(jibRel).addScaledVector(jibAxis, -along)
+  jibBelly.crossVectors(jibAxis, jibRel)
   if (jibBelly.lengthSq() < 1e-4) jibBelly.set(angle >= 0 ? -1 : 1, 0, 0)
   else jibBelly.normalize()
 
@@ -954,22 +1036,11 @@ export function poseJib(
   mesh.geometry.computeVertexNormals()
 }
 
-const spinHead = new THREE.Vector3()
-const spinPort = new THREE.Vector3()
-const spinStbd = new THREE.Vector3()
-const spinLeft = new THREE.Vector3()
-const spinRight = new THREE.Vector3()
-
-/**
- * Blow the spinnaker up ahead of the boat.
- * `center` is the belly, radians, positive to starboard. `half` is how far
- * the foot reaches each side of that belly, so a centred sail with a wide
- * half covers port and starboard together. Hauling a sheet moves `center`
- * and shrinks `half` until the whole kite is on one side.
- */
+/** The foot curves around the outside of the forestay. The sock gathers
+ * the cloth without shortening the pole or lifting its jaw up the mast. */
 export function poseSpin(
   mesh: THREE.Mesh,
-  frame: JibFrame,
+  frame: ReturnType<typeof spinFrame>,
   center: number,
   half: number,
   hoist: number,
@@ -999,31 +1070,21 @@ export function poseSpin(
     mesh.userData.spinPose = { center, half, h, flap }
   }
   const cloth = mesh.userData.cloth as ClothVert[]
-  spinHead.copy(frame.head)
-  const reach = Math.max(2.4, frame.tack.z - frame.head.z) * (0.2 + 0.8 * h)
-  const footY = frame.clew.y + (frame.head.y - frame.clew.y) * (1 - h)
-  const place = (angle: number, out: THREE.Vector3) => {
-    out.set(spinHead.x - Math.sin(angle) * reach, footY, spinHead.z + Math.cos(angle) * reach)
-  }
-  place(center - half, spinPort)
-  place(center + half, spinStbd)
-  const fullness = (1.15 + Math.min(Math.abs(half), 1.15) * 1.25) * h
-  const bx = -Math.sin(center)
-  const bz = Math.cos(center)
-
+  const { mast, head, reach } = frame
   const pos = mesh.geometry.attributes.position as THREE.BufferAttribute
+  const fullness = h * (1 - 0.85 * flap)
   for (let k = 0; k < cloth.length; k++) {
     const { u, v, skin } = cloth[k]
-    const vv = v * 0.97
-    spinLeft.lerpVectors(spinPort, spinHead, vv)
-    spinRight.lerpVectors(spinStbd, spinHead, vv)
-    spinLeft.lerpVectors(spinLeft, spinRight, u)
-    const belly = Math.sin(Math.PI * u) * Math.sin(Math.PI * vv)
-    const wag = flap * belly * (Math.sin(time * 6.4 + v * 3.2) * 0.22 + Math.sin(time * 13.5 + u * 4) * 0.08)
-    spinLeft.x += bx * (belly * fullness + wag) + skin * bx * 0.015
-    spinLeft.y -= belly * 0.42 * h
-    spinLeft.z += bz * (belly * fullness + wag) + skin * bz * 0.015
-    pos.setXYZ(k, spinLeft.x, spinLeft.y, spinLeft.z)
+    const edge = Math.sin(Math.PI * u)
+    const belly = edge * Math.sin(Math.PI * v)
+    const wag = flap * belly * Math.sin(time * 6.4 + v * 3.2) * 0.28
+    // Depower from the luff while keeping the loaded corners on their lines.
+    const spread = (1 - (1 - h) * Math.min(1, 4 * v)) * (1 - flap * 0.7 * Math.sin(Math.PI * v))
+    const angle = (center + (2 * u - 1) * half) * spread
+    const radius = (1 - v) * (reach + edge * 1.45 * fullness)
+      + belly * 1.6 * fullness + wag + skin * 0.015 * belly
+    const y = mast.y + v * (head.y - mast.y) + edge * (1 - v) * 0.32
+    pos.setXYZ(k, -Math.sin(angle) * radius, y, mast.z + v * (head.z - mast.z) + Math.cos(angle) * radius)
   }
   pos.needsUpdate = true
   mesh.geometry.computeVertexNormals()
@@ -1052,6 +1113,12 @@ export function buildSailboat(): THREE.Mesh {
   addCockpit(g)
   addKeel(g)
   addRig(g)
+  addSheetHardware(g)
+  // The legs are fixed to the hull. Only the propellers need their own draws.
+  const { portScrew, starboardScrew } = helmHardware()
+  for (const { x, y, z } of [portScrew, starboardScrew]) {
+    addCylinderBetween(g, x, y, z, x, y + 0.4, z + 0.06, 0.022, METAL_DARK)
+  }
   addRails(g)
   return toMesh(g)
 }

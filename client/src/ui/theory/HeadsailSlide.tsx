@@ -1,3 +1,5 @@
+import { jibAllowances } from '../../scene/boat/jibSheets'
+import { spinTrim } from '../../scene/boat/sail'
 import { Boat, Stage, type BadgeTone } from './diagram'
 import { PI, clamp, relativeWind, sailLook, track } from './math'
 import { cueAt, useLesson, useSeconds } from './useSeconds'
@@ -7,33 +9,33 @@ import { FigureCopy } from './widgets'
 const DUR = 16.4
 
 const CUES: { t: number; text: string; title: string; detail: string; tone: BadgeTone }[] = [
-  { t: 0, text: 'The main has one sheet, led to the middle.', title: 'Main', detail: 'One sheet', tone: 'tack' },
+  { t: 0, text: 'The mainsheet runs through the traveler at the stern.', title: 'Main', detail: 'One sheet', tone: 'tack' },
   {
     t: 3.4,
-    text: 'The jib works the same way, except two sheets, one on each side.',
+    text: 'Both sheets meet at the jib clew. Wind from port blows it to starboard.',
     title: 'Jib',
     detail: 'Two sheets',
     tone: 'ok',
   },
   {
     t: 6.8,
-    text: 'Haul one sheet. The clew comes to that side, and the other stays slack.',
+    text: 'Trim the starboard sheet until the jib stops luffing. Leave the port sheet slack.',
     title: 'Jib',
-    detail: 'Haul one side',
+    detail: 'Trim to leeward',
     tone: 'ok',
   },
   {
     t: 10.4,
-    text: 'The spinnaker is controlled in the same way. Eased, it fills on both sides.',
+    text: 'Set the spinnaker. The windward guy controls the pole. The leeward sheet trims the free corner.',
     title: 'Spinnaker',
-    detail: 'Both eased',
+    detail: 'Guy and sheet',
     tone: 'gybe',
   },
   {
     t: 13.6,
-    text: 'Haul one sheet and the sail comes across to that side.',
+    text: 'As you bear away, haul the guy to square the pole and ease the sheet. The crew swaps sides on a gybe.',
     title: 'Spinnaker',
-    detail: 'Hauled across',
+    detail: 'Square the pole',
     tone: 'gybe',
   },
 ]
@@ -51,7 +53,7 @@ function calloutAt(time: number, port: number, starboard: number): {
   if (time < 6.8) return { highlight: ['port', 'starboard'], sail: 'jib', port, starboard, main: 0.4 }
   if (time < 10.4) return { highlight: ['starboard'], sail: 'jib', port, starboard, main: 0.4 }
   if (time < 13.6) return { highlight: ['port', 'starboard'], sail: 'spin', port, starboard, main: 0.18 }
-  return { highlight: ['port'], sail: 'spin', port, starboard, main: 0.18 }
+  return { highlight: ['port', 'starboard'], sail: 'spin', port, starboard, main: 0.18 }
 }
 
 function poseAt(time: number) {
@@ -60,7 +62,9 @@ function poseAt(time: number) {
   const windFrom = track(t, [
     { t: 0, v: -1.05 },
     { t: 10.4, v: -1.05 },
-    { t: 12.2, v: -PI },
+    { t: 11.8, v: -2.05 },
+    { t: 13.6, v: -2.05 },
+    { t: 15.6, v: -PI },
     { t: DUR, v: -PI },
   ])
   const boom = track(t, [
@@ -69,6 +73,10 @@ function poseAt(time: number) {
     { t: 12.4, v: 1.22 },
     { t: DUR, v: 1.22 },
   ])
+  const jibStbd = track(t, [{ t: 0, v: 0.15 }, { t: 6.8, v: 0.18 }, { t: 8.8, v: 0.86 }])
+  const spinPort = track(t, [{ t: 0, v: 0.22 }, { t: 13.6, v: 0.22 }, { t: 15.6, v: 1 }])
+  const spinStbd = track(t, [{ t: 0, v: 0.72 }, { t: 13.6, v: 0.72 }, { t: 15.6, v: 0.35 }])
+  const kite = spinTrim(spinPort, spinStbd, -1)
   const look = sailLook(relativeWind(windFrom, 0), boom)
   return {
     t,
@@ -76,12 +84,7 @@ function poseAt(time: number) {
     boom,
     look,
     cue,
-    clew: track(t, [
-      { t: 0, v: 0.22 },
-      { t: 6.8, v: 0.28 },
-      { t: 8.8, v: 1.02 },
-      { t: DUR, v: 1.02 },
-    ]),
+    clew: Math.min(Math.abs(windFrom), jibAllowances(0, jibStbd).max),
     jibLuff: track(t, [
       { t: 0, v: 0.9 },
       { t: 6.8, v: 0.85 },
@@ -96,38 +99,18 @@ function poseAt(time: number) {
       { t: 11.3, v: 0 },
       { t: DUR, v: 0 },
     ]),
-    jibPort: 0.12,
-    jibStbd: track(t, [
-      { t: 0, v: 0.15 },
-      { t: 6.8, v: 0.18 },
-      { t: 8.8, v: 0.94 },
-      { t: DUR, v: 0.94 },
-    ]),
+    jibPort: 0,
+    jibStbd,
     spinSet: track(t, [
       { t: 0, v: 0 },
-      { t: 10.4, v: 0 },
-      { t: 11.4, v: 1 },
+      { t: 11.3, v: 0 },
+      { t: 12, v: 1 },
       { t: DUR, v: 1 },
     ]),
-    spinCenter: track(t, [
-      { t: 0, v: 0 },
-      { t: 13.6, v: 0 },
-      { t: 15.6, v: -0.95 },
-      { t: DUR, v: -0.95 },
-    ]),
-    spinHalf: track(t, [
-      { t: 0, v: 1.05 },
-      { t: 13.6, v: 1.05 },
-      { t: 15.6, v: 0.4 },
-      { t: DUR, v: 0.4 },
-    ]),
-    spinPort: track(t, [
-      { t: 0, v: 0.1 },
-      { t: 13.6, v: 0.12 },
-      { t: 15.6, v: 0.94 },
-      { t: DUR, v: 0.94 },
-    ]),
-    spinStbd: 0.1,
+    spinCenter: kite.center,
+    spinHalf: kite.half,
+    spinPort,
+    spinStbd,
     spinLuff: 0.06,
   }
 }

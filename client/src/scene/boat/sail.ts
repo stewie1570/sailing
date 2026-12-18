@@ -1,3 +1,7 @@
+import { JIB_SHEET_MAX, jibAllowances } from './jibSheets'
+
+export { JIB_SHEET_MAX } from './jibSheets'
+
 /**
  * Sails for the 14 m sloop: a mainsail on the boom, a jib on the forestay,
  * and a symmetric spinnaker.
@@ -8,21 +12,9 @@
  * weathercocks the cloth out until the sheet is taut, which is why an eased
  * sheet on a close-hauled heading luffs instead of driving.
  *
- * The jib has two sheets, one each side, and they share a single haul.
- * Hauling the starboard sheet pulls the clew to starboard, and hauling the
- * port sheet pulls it to port. Run from eased to tight, a sheet sweeps the
- * clew from full travel on the far side to full travel on its own side.
- * Slack left in the haul is play the wind uses to blow the clew to the
- * leeward edge of that window. If the window still reaches the wind, the
- * jib lines up with it and luffs. If the sheet holds it inside the wind,
- * the cloth takes an angle and drives.
- *
- * Wing-and-wing is the exception on a run. Hauling one sheet until the
- * window sits wholly on that side takes the clew across, opposite the main.
- * The breeze is from astern, so it blows the cloth out to the far end of
- * that window instead of leaving it pinched on the inboard edge, edge-on
- * to the wind. Out there the main is not in front of the jib, so the jib
- * keeps its full drive.
+ * The two jib sheets constrain the distance from one clew to two leads.
+ * Normally the leeward sheet carries the load. Holding the weather sheet
+ * through a tack backs the jib and pushes the bow away from the wind.
  *
  * Force is the usual wind-axis split. Drag follows the apparent wind, lift
  * is perpendicular to it, and the angle of attack is the angle between that
@@ -46,13 +38,9 @@
  * clear of the main keeps the free stream. Forward of the beam the main is
  * not upwind of the headsail, so that wake is not there.
  *
- * The spinnaker is the other headsail, and it is not a jib. A jib lives on
- * one side. A symmetric kite is a balloon ahead of the boat: with both sheets
- * eased it stands open across the bow, cloth to port and to starboard at
- * once. Hauling the port sheet pulls that balloon toward port, hauling the
- * starboard sheet pulls it toward starboard, and a hard haul takes the whole
- * sail onto that one side. While either headsail is out, the other furler
- * stays locked. The main can stay set with either.
+ * The symmetric kite has a windward guy and a leeward sheet. The crew
+ * changes the pole over on a gybe. The guy squares it aft on a run and
+ * lets it forward on a reach. The sheet trims the free corner separately.
  *
  * Downwind the kite is a parachute. Squared on a run, or rotated to leeward
  * on a broad reach, the wind blows into the belly and the drive is mostly
@@ -62,8 +50,6 @@
  */
 
 export const SHEET_MAX = (85 * Math.PI) / 180
-/** Full clew travel off the centreline, to port or to starboard. */
-export const JIB_SHEET_MAX = (78 * Math.PI) / 180
 /** Square metres. Generous for a main alone — see the note in sailForce. */
 export const SAIL_AREA = 86
 /** Working jib. Smaller than the main, and part of its value is the slot. */
@@ -74,15 +60,13 @@ export const JIB_AREA = 46
  * kite, in the same ballpark as the ORC offwind sail coefficients.
  */
 export const SPIN_AREA = 150
-/**
- * How far a full haul of one sheet, with the other eased, shifts the belly
- * off the centreline. Positive is starboard.
- */
-export const SPIN_SHEET_MAX = (74 * Math.PI) / 180
-/** Foot half-width with both sheets eased. The sail then covers both sides. */
-const SPIN_HALF_EASED = (64 * Math.PI) / 180
-/** Foot half-width with one sheet hauled hard. The sail is then all on that side. */
-const SPIN_HALF_HAULED = (20 * Math.PI) / 180
+const DEG = Math.PI / 180
+// Allow a little clearance from the headstay with the pole all the way forward.
+const POLE_FORWARD = 10 * DEG
+const POLE_SQUARE = 90 * DEG
+const SHEET_EASED = 45 * DEG
+const SHEET_HAULED = 132 * DEG
+export const SPIN_SHEET_MAX = (SHEET_HAULED - POLE_FORWARD) / 2
 const AIR_RHO = 1.225
 /**
  * How hard the apparent wind is allowed to push on the cloth. The areas above
@@ -110,10 +94,10 @@ export interface SailCommand {
   sheet: number
   /** 0 rolled onto the forestay, 1 fully set. This is the furler slider. */
   jibHoist: number
-  /** 0 eased, 1 tight. Port plus starboard is at most 1. Hauling one pulls the clew to that side. */
+  /** 0 eased, 1 hauled. The windward line is the guy when flying the spinnaker. */
   jibPort: number
   jibStarboard: number
-  /** 0 rolled up, 1 fully set. The spinnaker furler. Mutually exclusive with the jib. */
+  /** 0 doused, 1 fully set. Mutually exclusive with the jib. */
   spinHoist: number
 }
 
@@ -155,7 +139,14 @@ let spinHoist = 0
 let clew = 0
 let jibSide = 1
 /** Half the spinnaker's foot, radians. Wide when the sheets are eased. */
-let spinHalf = SPIN_HALF_EASED
+let spinHalf = 75 * DEG
+/** Port is −1, starboard +1, in the same convention as clew. */
+let poleSide = -1
+let kiteSet = false
+
+export function getPoleSide() {
+  return poleSide
+}
 
 export function getHoist() {
   return hoist
@@ -190,7 +181,9 @@ export function resetSail(nextHoist = 0, nextBoom = 0, nextJib = 0, nextClew = 0
   spinHoist = nextSpin
   clew = nextClew
   jibSide = nextClew === 0 ? 1 : Math.sign(nextClew)
-  spinHalf = SPIN_HALF_EASED
+  spinHalf = 75 * DEG
+  poleSide = -boomSide
+  kiteSet = false
 }
 
 /** The halyard slider is the cloth. More out is more of the main in the wind. */
@@ -205,7 +198,7 @@ export function stepJibHoist(command: number, dt: number) {
   jibHoist = Math.min(1, Math.max(0, command))
 }
 
-/** The spinnaker furler is the cloth, the same way the jib furler is. */
+/** How much cloth is exposed below the spinnaker sock. */
 export function stepSpinHoist(command: number, dt: number) {
   if (dt < 0) return
   spinHoist = Math.min(1, Math.max(0, command))
@@ -420,67 +413,18 @@ export interface RigForce {
   spin: JibForce
 }
 
-/**
- * Clew window in radians. Positive is starboard.
- *
- * Hauling the starboard sheet raises the portward limit, so a hard haul and
- * a loose port sheet hold the clew at full starboard travel. The port sheet
- * does the same toward port. With both sheets eased the window is the whole
- * arc, and the wind sets the clew inside whatever play is left.
- */
-function sheetWindow(portTight: number, stbdTight: number, travel: number) {
-  let port = Math.min(1, Math.max(0, portTight))
-  let stbd = Math.min(1, Math.max(0, stbdTight))
-  const sum = port + stbd
-  if (sum > 1) {
-    port /= sum
-    stbd /= sum
-  }
-  return {
-    /** Most portly angle. Rises toward starboard as that sheet is hauled. */
-    min: (2 * stbd - 1) * travel,
-    /** Most starboard angle. Falls toward port as the port sheet is hauled. */
-    max: (1 - 2 * port) * travel,
-  }
-}
-
-export function jibAllowances(portTight: number, stbdTight: number) {
-  return sheetWindow(portTight, stbdTight, JIB_SHEET_MAX)
-}
-
-/**
- * Side a winged jib should fill on, or 0 when the sheets have not taken it across.
- *
- * `weatherAngle` is where a free clew would weathercock, which on a run is the
- * main's side. A window hauled wholly onto the other side cannot reach it. The
- * following wind then presses the clew out to the far sheet — square, and clear
- * of the main — instead of holding the cloth on the inboard edge, where it
- * stands edge-on and adds almost no drive.
- */
-function wingedSide(allow: { min: number; max: number }, weatherAngle: number) {
-  if (weatherAngle > 0 && allow.max <= 0 && allow.min < 0) return -1
-  if (weatherAngle < 0 && allow.min >= 0 && allow.max > 0) return 1
-  return 0
-}
-
-function jibTarget(awa: number, portTight: number, stbdTight: number, sailHoist: number) {
+function jibTarget(awa: number, port: number, starboard: number, sailHoist: number) {
   if (sailHoist < 0.05) return 0
-  const allow = jibAllowances(portTight, stbdTight)
-  // Same rule as the boom: the clew stays on its side until the wind crosses
-  // the cloth. The sheet window then limits that swing.
-  let angle = sailTrimTarget(clew, awa, JIB_SHEET_MAX, jibSide)
-  // Only on a run. Closer to the wind, sheeting across backwinds the jib
-  // and the ordinary clamp (the inboard edge) is the trim the sailor set.
-  // On a run, a window hauled wholly onto the other side is wing-and-wing:
-  // the following wind blows the clew out to the far sheet.
-  if (Math.abs(awa) > RUN_AWA) {
-    const side = wingedSide(allow, angle)
-    if (side !== 0) angle = side * Math.abs(awa)
-  }
-  const next = Math.min(allow.max, Math.max(allow.min, angle))
-  const side = Math.sign(next) || Math.sign(clew)
-  if (side !== 0) jibSide = side
+  const { min, max } = jibAllowances(port, starboard)
+  const free = Math.abs(awa) < 1e-4 ? 0 : sailTrimTarget(clew, awa, JIB_SHEET_MAX, jibSide)
+  const next = Math.min(max, Math.max(min, free))
+  jibSide = Math.sign(next) || jibSide
   return next
+}
+
+/** A winged jib can still draw from astern until the wind passes its chord. */
+export function jibBacked(awa: number, angle: number) {
+  return Math.abs(angle) > 0.01 && angle * awa < 0 && angle * Math.sin(awa - angle) < 0
 }
 
 function aeroLoads(
@@ -596,6 +540,14 @@ function evaluateJib(
   // A touch more lift than the main, and it peaks a little earlier.
   const loads = aeroLoads(aw, clewAngle, JIB_AREA, exposed, 24, 1.55)
   let { fx, fy } = loads
+  if (jibBacked(aw.awa, clewAngle)) {
+    // A backed jib has pressure on the reverse face. Resolve the normal
+    // force into the boat axes instead of awarding forward lift.
+    const across = Math.sin(aw.awa - clewAngle)
+    const pressure = 0.5 * AIR_RHO * aw.aws ** 2 * JIB_AREA * exposed * WIND_ON_SAIL * across * Math.abs(across)
+    fx = pressure * Math.sin(clewAngle)
+    fy = -pressure * Math.cos(clewAngle)
+  }
   const shadow = headsailShadow(clewAngle, 0, mainBoom, mainHoist, aw.awa)
   fx *= shadow
   fy *= shadow
@@ -628,6 +580,7 @@ export function slotFactor(
   // A partly rolled jib only partly changes the air over the main.
   const set = Math.min(1, Math.max(0, jib.hoist))
   if (main.hoist < 0.5 || set < 0.12) return 1
+  if (jibBacked(main.awa, jib.clew)) return 1 - 0.2 * set
   const same =
     Math.sign(main.boom) === Math.sign(jib.clew) || Math.abs(main.boom) < 0.14 || Math.abs(jib.clew) < 0.14
   if (!same) {
@@ -697,83 +650,28 @@ const SPIN_CY: readonly (readonly [number, number])[] = [
   [180, 0.02],
 ]
 
-export interface SpinTrim {
-  /** Belly off the centreline. Positive is starboard. */
-  center: number
-  /** Half the foot, so the cloth runs from center−half to center+half. */
-  half: number
-  portEdge: number
-  stbdEdge: number
+/** The pole holds one corner. The sheet pulls the other aft around the bow. */
+export function spinTrim(port: number, starboard: number, side: number) {
+  const guy = clamp01(side < 0 ? port : starboard)
+  const sheet = clamp01(side < 0 ? starboard : port)
+  const pole = POLE_FORWARD + (POLE_SQUARE - POLE_FORWARD) * guy
+  const lee = SHEET_EASED + (SHEET_HAULED - SHEET_EASED) * sheet
+  return { center: side * (pole - lee) / 2, half: (pole + lee) / 2 }
 }
 
-/**
- * Where the two sheets hold the kite.
- *
- * Both eased: the belly is on the centreline and the foot reaches well out
- * to port and to starboard, so the sail covers both sides at once. Hauling
- * one sheet pulls the belly to that side and narrows the foot. A full haul,
- * with the other sheet eased, puts the whole sail on that one side.
- */
-export function spinTrim(portTight: number, stbdTight: number): SpinTrim {
-  let port = clamp01(portTight)
-  let stbd = clamp01(stbdTight)
-  const sum = port + stbd
-  if (sum > 1) {
-    port /= sum
-    stbd /= sum
-  }
-  const haul = Math.max(port, stbd)
-  const half = SPIN_HALF_EASED + (SPIN_HALF_HAULED - SPIN_HALF_EASED) * haul
-  const center = (stbd - port) * SPIN_SHEET_MAX
-  return { center, half, portEdge: center - half, stbdEdge: center + half }
-}
-
-/**
- * Foot half-width implied by a belly angle, for a boat that only publishes
- * the belly. A centred kite is spread across both sides; one hauled across
- * is narrower and all on that side.
- */
-export function spinHalfFromCenter(center: number) {
-  const haul = Math.min(1, Math.abs(center) / SPIN_SHEET_MAX)
-  return SPIN_HALF_EASED + (SPIN_HALF_HAULED - SPIN_HALF_EASED) * haul
-}
-
-/** Belly angle the wind wants. Dead aft that is the centreline; a reach rotates it to leeward. */
-function idealSpinCenter(awa: number) {
-  const fromAft = Math.PI - Math.abs(awa)
-  const rotate = Math.min(SPIN_SHEET_MAX, fromAft * 0.9)
-  const side = Math.abs(awa) > Math.PI - 0.2 ? 0 : Math.sign(awa)
-  return side * rotate
-}
-
-/**
- * Share of the kite that is actually working.
- * Cloth that contains the leeward angle pulls. Cloth hauled to weather, or
- * squared off when the wind is on the quarter, pulls less. A dead run wants
- * the sail centred; a broad reach wants it favored to leeward.
+/** Keep the pole roughly across the apparent wind. As the wind comes
+ * forward, bring the pole forward and trim the free clew farther aft.
+ * Undertrim curls the luff, overtrim chokes the sail. These response
+ * widths are gameplay approximations, not measured sail polars.
  */
 function spinWork(center: number, half: number, awa: number) {
-  const ideal = idealSpinCenter(awa)
-  const portEdge = center - half
-  const stbdEdge = center + half
-  const inside = ideal >= portEdge && ideal <= stbdEdge
-  const bellyErr = Math.abs(wrapPi(center - ideal))
-  let work: number
-  if (inside) {
-    const onBelly = Math.max(0, 1 - bellyErr / (half + 0.2))
-    // Any set that still holds the leeward angle draws. Hauling the belly
-    // onto that angle draws more than leaving it amidships.
-    work = 0.72 + 0.28 * onBelly
-  } else {
-    const outside = ideal < portEdge ? portEdge - ideal : ideal - stbdEdge
-    const fade = Math.exp(-outside / ((28 * Math.PI) / 180))
-    work = 0.18 + 0.5 * fade
-  }
-  // Pulled onto the weather side of a reach, the luff collapses.
-  const fromAft = Math.PI - Math.abs(awa)
-  const lee = fromAft < 0.35 ? 0 : Math.sign(awa)
-  if (lee !== 0 && Math.sign(center) === -lee && Math.abs(center) > 0.3) work *= 0.32
-  return work
+  const idealPole = Math.max(POLE_FORWARD, Math.abs(awa) - Math.PI / 2)
+  const idealLee = 75 * DEG + (POLE_SQUARE - idealPole) * 0.52
+  const poleError = half + poleSide * center - idealPole
+  const sheetError = half - poleSide * center - idealLee
+  const curl = Math.max(0, -sheetError) / (28 * DEG)
+  const choke = Math.max(0, sheetError) / (38 * DEG)
+  return 1 / (1 + (poleError / (38 * DEG)) ** 2 + curl ** 2 + choke ** 2)
 }
 
 /** A kite collapses once the apparent wind is forward of a beam reach. */
@@ -806,7 +704,7 @@ function evaluateSpin(
   const exposed = SPIN_FURL_FRACTION + (1 - SPIN_FURL_FRACTION) * set
   const fill = spinFill(aw.awa)
   const work = spinWork(center, spinHalf, aw.awa)
-  const span = 0.8 + 0.2 * (spinHalf / SPIN_HALF_EASED)
+  const span = 0.8 + 0.2 * Math.sin(spinHalf)
   const q = 0.5 * AIR_RHO * aw.aws * aw.aws
   const scale = q * SPIN_AREA * exposed * WIND_ON_SAIL * span * work * fill
   const shadow = headsailShadow(center, spinHalf, mainBoom, mainHoist, aw.awa)
@@ -835,21 +733,29 @@ function resolveHeadsails(command: SailCommand) {
   return { jibH, spinH }
 }
 
-function stepHeadsails(pose: BodyMotion, wind: Air, command: SailCommand, dt: number, mainBoom: number) {
+function stepHeadsails(pose: BodyMotion, wind: Air, command: SailCommand, dt: number, main: SailForce) {
   const { jibH, spinH } = resolveHeadsails(command)
-  const flyingSpin = spinH >= 0.05
-  const shape = spinTrim(command.jibPort, command.jibStarboard)
-  spinHalf = shape.half
-  const target = flyingSpin
-    ? shape.center
-    : jibTarget(apparentWind(pose, wind).awa, command.jibPort, command.jibStarboard, jibH)
+  const flyingSpin = spinH > 0.02
+  const { awa, aws } = main
   if (dt > 0) {
     const k = 1 - Math.exp(-Math.min(dt, 0.5) / (flyingSpin ? SPIN_TAU : JIB_TAU))
-    clew += (target - clew) * k
+    if (flyingSpin) {
+      // Hold the previous guy through small wind shifts around dead aft.
+      if (!kiteSet) poleSide = -boomSide
+      if (aws > 0.1 && Math.abs(Math.sin(awa)) > 0.09) poleSide = -Math.sign(awa)
+      const trim = spinTrim(command.jibPort, command.jibStarboard, poleSide)
+      clew += (trim.center - clew) * (kiteSet ? k : 1)
+      spinHalf += (trim.half - spinHalf) * (kiteSet ? k : 1)
+    } else {
+      if (kiteSet) clew = 0
+      const target = jibTarget(awa, command.jibPort, command.jibStarboard, jibH)
+      clew += (target - clew) * k
+    }
+    kiteSet = flyingSpin
   }
   return {
-    jib: evaluateJib(pose, wind, clew, jibH, mainBoom, command.hoist),
-    spin: evaluateSpin(pose, wind, flyingSpin ? clew : 0, spinH, mainBoom, command.hoist),
+    jib: evaluateJib(pose, wind, clew, jibH, main.boom, command.hoist),
+    spin: evaluateSpin(pose, wind, flyingSpin ? clew : 0, spinH, main.boom, command.hoist),
   }
 }
 
@@ -877,7 +783,7 @@ function mainKeptWithSpin(mainBoom: number, spin: JibForce) {
  */
 export function rigForce(pose: BodyMotion, wind: Air, command: SailCommand, dt: number): RigForce {
   const main = sailForce(pose, wind, command, dt)
-  const heads = stepHeadsails(pose, wind, command, dt, main.boom)
+  const heads = stepHeadsails(pose, wind, command, dt, main)
   const slot = slotFactor(main, heads.jib)
   const keep = mainKeptWithSpin(main.boom, heads.spin)
   return {
@@ -895,7 +801,7 @@ export function rigForce(pose: BodyMotion, wind: Air, command: SailCommand, dt: 
 export function readRig(pose: BodyMotion, wind: Air): RigForce {
   const main = evaluateMain(pose, wind, boom, hoist)
   const jib = evaluateJib(pose, wind, clew, jibHoist, main.boom, main.hoist)
-  const spin = evaluateSpin(pose, wind, spinHoist >= 0.05 ? clew : 0, spinHoist, main.boom, main.hoist)
+  const spin = evaluateSpin(pose, wind, spinHoist > 0.02 ? clew : 0, spinHoist, main.boom, main.hoist)
   const slot = slotFactor(main, jib)
   const keep = mainKeptWithSpin(main.boom, spin)
   return {

@@ -51,6 +51,11 @@ export interface ShipVisual {
   boom: number
   jibHoist: number
   clew: number
+  /** Winch travel and kite pose. Older senders publish only the clew. */
+  jibPort?: number
+  jibStarboard?: number
+  spinHalf?: number
+  poleSide?: number
   vane: number
   luff: number
   jibLuff: number
