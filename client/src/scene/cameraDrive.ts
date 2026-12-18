@@ -25,6 +25,31 @@ function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value))
 }
 
+/**
+ * Usual chase sits farther out than this, so drag and look stay at full speed.
+ * Closer in, the same motion covers less of the hull and is easier to place.
+ */
+export const CAMERA_GAIN_FAR = 10
+
+/** Helm-close and nearer. Orbit, zoom, and look sit at {@link CAMERA_GAIN_MIN}. */
+export const CAMERA_GAIN_NEAR = 2
+
+/** Floor so a close camera still moves, just slowly enough to fine-tune. */
+export const CAMERA_GAIN_MIN = 0.32
+
+/**
+ * How much of a camera reposition to apply at this range.
+ * 1 from {@link CAMERA_GAIN_FAR} outward. Eases down to {@link CAMERA_GAIN_MIN}
+ * at {@link CAMERA_GAIN_NEAR} so a close view can be nudged without jumping.
+ */
+export function cameraControlGain(distance: number) {
+  if (!(distance < CAMERA_GAIN_FAR)) return 1
+  if (distance <= CAMERA_GAIN_NEAR) return CAMERA_GAIN_MIN
+  const t = (distance - CAMERA_GAIN_NEAR) / (CAMERA_GAIN_FAR - CAMERA_GAIN_NEAR)
+  const eased = t * t * (3 - 2 * t)
+  return CAMERA_GAIN_MIN + (1 - CAMERA_GAIN_MIN) * eased
+}
+
 export function nudgeCamera(part: { yaw?: number; height?: number; distance?: number }) {
   if (part.yaw) nudge.yaw = clamp(nudge.yaw + part.yaw, -1.4, 1.4)
   if (part.height) nudge.height = clamp(nudge.height + part.height, -10, 10)
@@ -46,8 +71,18 @@ export function consumeCameraNudge(): Nudge {
 export function applyNudge(camera: Movable, target: { x: number; y: number; z: number }, next: Nudge, minDistance = 4.5) {
   if (next.yaw === 0 && next.height === 0 && next.distance === 1) return
 
-  if (next.yaw !== 0) {
-    const spun = rotateYaw(camera.position.x - target.x, camera.position.z - target.z, next.yaw)
+  const range = Math.hypot(
+    camera.position.x - target.x,
+    camera.position.y - target.y,
+    camera.position.z - target.z,
+  ) || 1
+  const gain = cameraControlGain(range)
+  const yaw = next.yaw * gain
+  const height = next.height * gain
+  const distance = next.distance === 1 ? 1 : next.distance ** gain
+
+  if (yaw !== 0) {
+    const spun = rotateYaw(camera.position.x - target.x, camera.position.z - target.z, yaw)
     camera.position.x = target.x + spun.x
     camera.position.z = target.z + spun.z
   }
@@ -55,15 +90,15 @@ export function applyNudge(camera: Movable, target: { x: number; y: number; z: n
   let dx = camera.position.x - target.x
   let dy = camera.position.y - target.y
   let dz = camera.position.z - target.z
-  if (next.distance !== 1) {
+  if (distance !== 1) {
     const dist = Math.hypot(dx, dy, dz) || 1
-    const scaled = clamp(dist * next.distance, minDistance, 9000)
-    const gain = scaled / dist
-    dx *= gain
-    dy *= gain
-    dz *= gain
+    const scaled = clamp(dist * distance, minDistance, 9000)
+    const zoom = scaled / dist
+    dx *= zoom
+    dy *= zoom
+    dz *= zoom
   }
-  const y = clamp(target.y + dy + next.height, target.y + 0.2, target.y + 48)
+  const y = clamp(target.y + dy + height, target.y + 0.2, target.y + 48)
   camera.position.set(target.x + dx, y, target.z + dz)
 }
 
