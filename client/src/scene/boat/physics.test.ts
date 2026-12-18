@@ -394,7 +394,7 @@ describe('one sail blanketing another', () => {
   it('lets the main keep its air on a run and blankets the kite that sits in its wake', () => {
     const pose = stopped()
     const wind = air(run, 18)
-    const set = { ...mainOnly(), spinHoist: 1, jibPort: 0.85, jibStarboard: 0.42 }
+    const set = { ...mainOnly(), spinHoist: 1, jibPort: 0.85, jibStarboard: 1 }
     resetSail(1, deg(70))
     const behind = rigForce(pose, wind, set, 0.05)
     const clear = rigForce(pose, wind, { ...set, hoist: 0 }, 0)

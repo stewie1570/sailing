@@ -64,8 +64,12 @@ const DEG = Math.PI / 180
 // Allow a little clearance from the headstay with the pole all the way forward.
 const POLE_FORWARD = 10 * DEG
 const POLE_SQUARE = 90 * DEG
-const SHEET_EASED = 45 * DEG
-const SHEET_HAULED = 132 * DEG
+// The free corner stays ahead of a main eased to the stops. Easing sets the
+// kite nearer the headstay; hauling brings the clew aft only as far as the shrouds.
+const SHEET_EASED = 22 * DEG
+const SHEET_HAULED = 64 * DEG
+/** Previous sheet window, kept so a given slider still means the same trim. */
+const SHEET_WINDOW = (132 - 45) * DEG
 export const SPIN_SHEET_MAX = (SHEET_HAULED - POLE_FORWARD) / 2
 const AIR_RHO = 1.225
 /**
@@ -666,11 +670,16 @@ export function spinTrim(port: number, starboard: number, side: number) {
  */
 function spinWork(center: number, half: number, awa: number) {
   const idealPole = Math.max(POLE_FORWARD, Math.abs(awa) - Math.PI / 2)
-  const idealLee = 75 * DEG + (POLE_SQUARE - idealPole) * 0.52
+  // A run wants the sheet about a third eased. A reach hauls it most of the
+  // way. The fractions match the old 45°–132° window.
+  const along = (POLE_SQUARE - idealPole) / (POLE_SQUARE - POLE_FORWARD)
+  const fraction = 0.345 + (0.823 - 0.345) * along
+  const idealLee = SHEET_EASED + (SHEET_HAULED - SHEET_EASED) * fraction
   const poleError = half + poleSide * center - idealPole
   const sheetError = half - poleSide * center - idealLee
-  const curl = Math.max(0, -sheetError) / (28 * DEG)
-  const choke = Math.max(0, sheetError) / (38 * DEG)
+  const sheetScale = (SHEET_HAULED - SHEET_EASED) / SHEET_WINDOW
+  const curl = Math.max(0, -sheetError) / (28 * DEG * sheetScale)
+  const choke = Math.max(0, sheetError) / (38 * DEG * sheetScale)
   return 1 / (1 + (poleError / (38 * DEG)) ** 2 + curl ** 2 + choke ** 2)
 }
 
