@@ -16,7 +16,8 @@ import { addCylinderBetween } from './meshParts'
 const MAST_Z = 2.15
 const MAST_H = 16.4
 const MAST_R = 0.13
-const BOOM_DROP = 1.45
+/** Boom and spinnaker-pole height above the deck at the mast. */
+const BOOM_DROP = 1.95
 const BOOM_R = 0.055
 const SPREADERS: readonly (readonly [number, number])[] = [[0.38, 1.15], [0.62, 0.72]]
 const RAIL_H = 0.62
@@ -886,7 +887,7 @@ export function jibFrame(): JibFrame {
 /** Mast track, pole length (about J) and masthead halyard exit. */
 export function spinFrame() {
   const deckY = hullPoint(0.7, 1).y
-  const mast = new THREE.Vector3(0, deckY + 1.95, MAST_Z + MAST_R)
+  const mast = new THREE.Vector3(0, deckY + BOOM_DROP, MAST_Z + MAST_R)
   const head = new THREE.Vector3(0, deckY + MAST_H + 0.05, mast.z + 0.16)
   const liftExit = new THREE.Vector3(0, mast.y + 6.5, mast.z)
   const anchor = hullPoint(0.87, 1)

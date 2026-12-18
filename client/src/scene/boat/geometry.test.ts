@@ -1,6 +1,7 @@
-import { Raycaster, Vector3 } from 'three'
+import { Matrix4, Ray, Raycaster, Triangle, Vector3 } from 'three'
 import { expect, it } from 'vitest'
-import { buildSailboat, buildWheel } from './geometry'
+import { buildMainsail, buildSailboat, buildSpin, buildWheel, poseSpin, rigFrame, spinFrame } from './geometry'
+import { SHEET_MAX, spinTrim } from './sail'
 import { RUDDER_LOCK } from './dynamics'
 import { MOTOR_Z } from './motorDynamics'
 import { buildMotorboat, buildOutboard, MOTOR_WHEEL } from './motorGeometry'
@@ -104,4 +105,76 @@ it('fits the motorboat deck to its hull and keeps the outboard inside the collis
     mesh.geometry.dispose()
     mesh.material.dispose()
   }
+})
+
+it('keeps a fully trimmed spinnaker forward of the eased main', () => {
+  const rig = rigFrame()
+  const frame = spinFrame()
+  const main = buildMainsail()
+  const spin = buildSpin()
+  const ray = new Ray()
+  const hit = new Vector3()
+  function pierces(boom: number, center: number, half: number) {
+    poseSpin(spin, frame, center, half, 1, 0, 0)
+    const deck = new Matrix4().makeRotationY(boom).setPosition(rig.boomX, rig.boomY, rig.boomZ)
+    const pos = main.geometry.attributes.position
+    const index = main.geometry.index
+    if (!index) return 0
+    const tris: Triangle[] = []
+    for (let i = 0; i < index.count; i += 3) {
+      tris.push(new Triangle(
+        new Vector3().fromBufferAttribute(pos, index.getX(i)).applyMatrix4(deck),
+        new Vector3().fromBufferAttribute(pos, index.getX(i + 1)).applyMatrix4(deck),
+        new Vector3().fromBufferAttribute(pos, index.getX(i + 2)).applyMatrix4(deck),
+      ))
+    }
+    const cloth = spin.geometry.attributes.position
+    const clothIndex = spin.geometry.index
+    if (!clothIndex) return 0
+    let crossings = 0
+    for (let i = 0; i < clothIndex.count; i += 3) {
+      const ids = [clothIndex.getX(i), clothIndex.getX(i + 1), clothIndex.getX(i + 2)]
+      for (let k = 0; k < 3; k++) {
+        const a = new Vector3().fromBufferAttribute(cloth, ids[k])
+        const b = new Vector3().fromBufferAttribute(cloth, ids[(k + 1) % 3])
+        const span = b.clone().sub(a)
+        const length = span.length()
+        ray.origin.copy(a)
+        ray.direction.copy(span).multiplyScalar(1 / length)
+        for (const tri of tris) {
+          const point = ray.intersectTriangle(tri.a, tri.b, tri.c, false, hit)
+          if (!point) continue
+          const along = point.distanceTo(a)
+          if (along > 0.08 && along < length - 0.08 && Math.hypot(point.x, point.z - frame.mast.z) > 1) crossings++
+        }
+      }
+    }
+    return crossings
+  }
+  for (const side of [-1, 1]) {
+    const trim = spinTrim(1, 1, side)
+    for (const boom of [SHEET_MAX, -SHEET_MAX]) {
+      expect(pierces(boom, trim.center, trim.half)).toBe(0)
+    }
+  }
+  main.geometry.dispose()
+  spin.geometry.dispose()
+  if (!Array.isArray(main.material)) main.material.dispose()
+  if (!Array.isArray(spin.material)) spin.material.dispose()
+})
+
+it('sets the boom at the spinnaker pole and shortens the main by the rise', () => {
+  const rig = rigFrame()
+  const pole = spinFrame()
+  expect(rig.boomY).toBeCloseTo(pole.mast.y)
+  const sail = buildMainsail()
+  sail.geometry.computeBoundingBox()
+  const box = sail.geometry.boundingBox
+  expect(box).toBeTruthy()
+  if (!box) return
+  expect(box.min.y).toBeCloseTo(0)
+  // The head stays at the same mast station after the foot rises with the boom.
+  expect(rig.boomY + box.max.y).toBeCloseTo(pole.head.y - 0.6)
+  sail.geometry.dispose()
+  if (!Array.isArray(sail.material)) sail.material.dispose()
 })
