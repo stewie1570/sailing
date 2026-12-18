@@ -14,7 +14,7 @@ import { helmHardware, WHEEL_RADIUS } from './boat/geometry'
 import { chaseOffset, MOTION, spawnPose } from './boat/physics'
 import { stepWind } from './boat/wind'
 import { useVessel, vesselView } from './boat/vessel'
-import { helmLookLocal, helmMinDistance, PHONE_HELM } from './cameraDrive'
+import { cameraControlGain, helmLookLocal, helmMinDistance, PHONE_HELM } from './cameraDrive'
 import { Buoys } from './Buoys'
 import { gameMinutes } from './dayClock'
 import { environment, updateEnvironment } from './environment'
@@ -76,6 +76,32 @@ function FrameCap() {
       clock.getDelta = previousGetDelta
     }
   }, [advance, clock])
+  return null
+}
+
+/** Orbit drag and wheel zoom at the usual chase distance. Close in, {@link ChaseControlGain} lowers both. */
+const ORBIT_ROTATE_SPEED = 0.6
+const ORBIT_ZOOM_SPEED = 0.8
+
+/**
+ * Runs before OrbitControls so this frame's drag uses the current range.
+ * CameraGuard restores the aim at -2; the orbit itself updates at -1.
+ */
+function ChaseControlGain() {
+  const camera = useThree((s) => s.camera)
+  const controls = useThree((s) => s.controls)
+  useFrame(() => {
+    const orbit = controls as {
+      enabled?: boolean
+      target?: THREE.Vector3
+      rotateSpeed?: number
+      zoomSpeed?: number
+    } | null
+    if (!orbit?.target || orbit.rotateSpeed == null || orbit.enabled === false) return
+    const gain = cameraControlGain(camera.position.distanceTo(orbit.target))
+    orbit.rotateSpeed = ORBIT_ROTATE_SPEED * gain
+    if (orbit.zoomSpeed != null) orbit.zoomSpeed = ORBIT_ZOOM_SPEED * gain
+  }, -1.5)
   return null
 }
 
@@ -204,8 +230,8 @@ function World({ mapPromise }: { mapPromise: Promise<MapData> }) {
         target={target}
         enableDamping
         dampingFactor={0.08}
-        rotateSpeed={0.6}
-        zoomSpeed={0.8}
+        rotateSpeed={ORBIT_ROTATE_SPEED}
+        zoomSpeed={ORBIT_ZOOM_SPEED}
         minDistance={minDistance}
         maxDistance={9000}
         // keep the camera above the surface
@@ -213,6 +239,7 @@ function World({ mapPromise }: { mapPromise: Promise<MapData> }) {
         screenSpacePanning={false}
         touches={{ ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN }}
       />
+      <ChaseControlGain />
       <CameraGuard />
     </>
   )

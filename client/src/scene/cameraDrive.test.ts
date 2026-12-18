@@ -3,9 +3,13 @@ import * as THREE from 'three'
 import { helmHardware, WHEEL_RADIUS } from './boat/geometry'
 import { chaseOffset, rotateYaw } from './boat/physics'
 import {
+  CAMERA_GAIN_FAR,
+  CAMERA_GAIN_MIN,
+  CAMERA_GAIN_NEAR,
   DECK_LOOK,
   HELM_LOOK_CLEARANCE,
   applyNudge,
+  cameraControlGain,
   chaseAim,
   facingForward,
   helmLookLocal,
@@ -32,8 +36,78 @@ it('lets a controller zoom as close as the motorboat orbit controls', () => {
   const view = vesselView('motor')
   const camera = { position: new THREE.Vector3(0, 2, -2.5) }
   const target = new THREE.Vector3(0, view.look, 0)
-  applyNudge(camera, target, { distance: 0.45, height: 0, yaw: 0 }, view.minDistance)
+  for (let i = 0; i < 12; i++) {
+    applyNudge(camera, target, { distance: 0.45, height: 0, yaw: 0 }, view.minDistance)
+  }
   expect(camera.position.distanceTo(target)).toBeCloseTo(view.minDistance)
+})
+
+describe('cameraControlGain', () => {
+  it('leaves the usual chase and farther views at full speed', () => {
+    expect(cameraControlGain(CAMERA_GAIN_FAR)).toBe(1)
+    expect(cameraControlGain(12.7)).toBe(1)
+    expect(cameraControlGain(40)).toBe(1)
+  })
+
+  it('drops to the fine-adjust floor when the lens is very close', () => {
+    expect(cameraControlGain(CAMERA_GAIN_NEAR)).toBe(CAMERA_GAIN_MIN)
+    expect(cameraControlGain(1.4)).toBe(CAMERA_GAIN_MIN)
+    expect(cameraControlGain(0)).toBe(CAMERA_GAIN_MIN)
+  })
+
+  it('eases between the close floor and the usual chase', () => {
+    const mid = cameraControlGain((CAMERA_GAIN_NEAR + CAMERA_GAIN_FAR) / 2)
+    expect(mid).toBeGreaterThan(CAMERA_GAIN_MIN)
+    expect(mid).toBeLessThan(1)
+    expect(cameraControlGain(4.5)).toBeGreaterThan(cameraControlGain(3))
+    expect(cameraControlGain(8)).toBeGreaterThan(cameraControlGain(4.5))
+  })
+})
+
+describe('close camera nudges', () => {
+  const yawOf = (camera: THREE.Vector3, target: THREE.Vector3) =>
+    Math.atan2(camera.x - target.x, camera.z - target.z)
+  const yawDelta = (from: number, to: number) => {
+    let delta = to - from
+    while (delta > Math.PI) delta -= 2 * Math.PI
+    while (delta < -Math.PI) delta += 2 * Math.PI
+    return Math.abs(delta)
+  }
+
+  it('yaws, lifts, and zooms less when the camera is close to the boat', () => {
+    const target = new THREE.Vector3(0, 1.15, 0)
+    const far = new THREE.Vector3(0, 3.4, -16)
+    const close = new THREE.Vector3(0, 1.5, -1.85)
+    expect(far.distanceTo(target)).toBeGreaterThan(CAMERA_GAIN_FAR)
+    expect(close.distanceTo(target)).toBeLessThan(CAMERA_GAIN_NEAR)
+
+    const farYawCam = { position: far.clone() }
+    const closeYawCam = { position: close.clone() }
+    applyNudge(farYawCam, target, { yaw: 0.4, height: 0, distance: 1 }, 1.4)
+    applyNudge(closeYawCam, target, { yaw: 0.4, height: 0, distance: 1 }, 1.4)
+    const farYaw = yawDelta(yawOf(far, target), yawOf(farYawCam.position, target))
+    const closeYaw = yawDelta(yawOf(close, target), yawOf(closeYawCam.position, target))
+    expect(farYaw).toBeCloseTo(0.4)
+    expect(closeYaw).toBeCloseTo(0.4 * CAMERA_GAIN_MIN)
+    expect(closeYaw).toBeLessThan(farYaw)
+
+    const farLiftCam = { position: far.clone() }
+    const closeLiftCam = { position: close.clone() }
+    applyNudge(farLiftCam, target, { yaw: 0, height: 1.2, distance: 1 }, 1.4)
+    applyNudge(closeLiftCam, target, { yaw: 0, height: 1.2, distance: 1 }, 1.4)
+    expect(farLiftCam.position.y - far.y).toBeCloseTo(1.2)
+    expect(closeLiftCam.position.y - close.y).toBeCloseTo(1.2 * CAMERA_GAIN_MIN)
+
+    const farZoomCam = { position: far.clone() }
+    const closeZoomCam = { position: close.clone() }
+    applyNudge(farZoomCam, target, { yaw: 0, height: 0, distance: 0.8 }, 1.4)
+    applyNudge(closeZoomCam, target, { yaw: 0, height: 0, distance: 0.8 }, 1.4)
+    const farZoom = farZoomCam.position.distanceTo(target) / far.distanceTo(target)
+    const closeZoom = closeZoomCam.position.distanceTo(target) / close.distanceTo(target)
+    expect(farZoom).toBeCloseTo(0.8)
+    expect(closeZoom).toBeCloseTo(0.8 ** CAMERA_GAIN_MIN)
+    expect(closeZoom).toBeGreaterThan(farZoom)
+  })
 })
 
 describe('helmLookLocal', () => {
