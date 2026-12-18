@@ -1,12 +1,7 @@
 /**
- * Paces the 3D render loop and notifies HUD subscribers once per rendered frame.
- *
- * A naive `now - last < 1000 / 30` gate sits right on two 60 Hz vsyncs
- * (33.33 ms), so sub-millisecond timer jitter drops every other frame to
- * 50 ms (20 FPS) and causes rapid 30/20/15 FPS oscillation. Allowing a small
- * tolerance locks smoothly to 2 vsyncs at 60 Hz (or 3 at 90 Hz, 4 at 120 Hz),
- * and re-anchoring whenever a frame arrives late prevents catch-up bursts on
- * slower tablets.
+ * Keep a 30 FPS schedule through uneven requestAnimationFrame timestamps.
+ * A little early tolerance handles fractional vsyncs. Starting a new schedule
+ * on every late tick, though, turns ordinary jitter into missed frames.
  */
 export interface FramePacer {
   shouldAdvance: (now: number) => boolean
@@ -15,19 +10,20 @@ export interface FramePacer {
 
 export function createFramePacer(maxFps: number, toleranceMs = 2): FramePacer {
   const stepMs = 1000 / Math.max(1, maxFps)
+  // Recover at most a third of a frame, including early tolerance. At 30 FPS
+  // that leaves at least 22 ms between draws, so we skip the next 60 Hz tick.
+  const minGapMs = (2 * stepMs) / 3
   let nextDue = Number.NEGATIVE_INFINITY
 
   return {
     shouldAdvance(now: number) {
-      if (nextDue === Number.NEGATIVE_INFINITY) {
-        nextDue = now + stepMs
-        return true
-      }
       if (now + toleranceMs < nextDue) return false
-      if (now > nextDue + toleranceMs) {
+      if (now >= nextDue + stepMs) {
+        // First frame or an entire slot missed. Drop all accumulated delay.
         nextDue = now + stepMs
       } else {
-        nextDue += stepMs
+        // Keep the original cadence unless that would put two draws too close.
+        nextDue = Math.max(nextDue + stepMs, now + minGapMs + toleranceMs)
       }
       return true
     },

@@ -59,10 +59,10 @@ Unity-WebGL because:
 
 | Element | Technique | Cost |
 | --- | --- | --- |
-| Terrain | One static mesh displaced on the CPU from a 16-bit heightmap; Lambert + hemisphere lighting; painted colour texture + tiling detail noise; slope-based rock tint | 1 draw, 100k–400k tris by quality |
+| Terrain | A 16-bit heightmap displaces a static grid. Twelve tiles share the grid's vertices, normals and UVs so the renderer can skip offscreen tiles without seams. | 1 draw per visible tile, 8,192 triangles each on low |
 | Water | One grid with a dense centre. Vertices follow the swell and nearby wind waves. Two normal-map samples add ripples to the sky reflection, sun glitter and occasional whitecaps. An 8-bit depth texture controls colour, transparency, wave shelter and shoreline foam. | 1 draw, 8,192 triangles on low |
 | Sky | Analytic gradient dome shared with the water reflection + a 2-tap cloud layer | 1 draw |
-| Trees | Two instanced meshes, ~7k instances along shorelines. Full palm (58 tris) within 650 m, simple palm (22 tris) beyond it | 2 draws |
+| Trees | Instanced palms grouped in 2 km cells. Palms switch to full detail within 650 m and back to simplified geometry beyond 800 m. | Up to 2 draws per visible cell |
 | Buoys / harbours | Instanced primitives; buoys bob with the swell | 5 draws |
 
 Other decisions aimed at old hardware:
@@ -70,8 +70,8 @@ Other decisions aimed at old hardware:
 - No MSAA; device pixel ratio capped per quality level (1 / 1.5 / 2) — the biggest lever on tile-based GPUs.
 - No shadow maps, no post-processing, no reflection/refraction render targets.
 - Exponential fog hides distant detail and gives the haze that a 24 km lake actually has.
-- Three quality presets (`client/src/scene/quality.ts`). The HUD exposes them; sustained < 24 fps steps the
-  level down automatically.
+- The game uses the low preset in `client/src/scene/quality.ts`. The 30 FPS limiter keeps its schedule
+  through small timing fluctuations and starts fresh after a missed frame interval or a long pause.
 
 ## Map pipeline (`tools/mapgen`)
 
