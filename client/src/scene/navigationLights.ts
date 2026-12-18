@@ -31,10 +31,51 @@ const starboard = new THREE.Color(0.005, 1, 0.12)
 const white = new THREE.Color(1, 0.96, 0.85)
 const warm = new THREE.Color(1, 0.54, 0.19)
 
+const lanternSize = 0.4
+
+// One box per lit post, with the frame painted directly on the faces.
+function createLanterns(caps: DockPile[], intensity: THREE.IUniform<number>) {
+  const geometry = new THREE.BoxGeometry(lanternSize, lanternSize, lanternSize)
+  const material = new THREE.ShaderMaterial({
+    uniforms: { intensity },
+    vertexShader: /* glsl */ `
+      varying vec2 panel;
+      varying float shade;
+      void main() {
+        panel = uv;
+        shade = 0.78 + 0.22 * abs(normal.x);
+        if (normal.y != 0.0) panel = vec2(0.0);
+        gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float intensity;
+      varying vec2 panel;
+      varying float shade;
+      void main() {
+        vec2 edge = min(panel, 1.0 - panel);
+        float glass = smoothstep(0.07, 0.10, min(edge.x, edge.y));
+        vec3 pane = mix(vec3(0.36, 0.28, 0.17), vec3(1.0, 0.57, 0.16), intensity);
+        gl_FragColor = vec4(shade * mix(vec3(0.035, 0.027, 0.021), pane, glass), 1.0);
+        #include <colorspace_fragment>
+      }
+    `,
+  })
+  const lanterns = new THREE.InstancedMesh(geometry, material, caps.length)
+  const matrix = new THREE.Matrix4()
+  caps.forEach((p, i) => {
+    matrix.makeRotationY(p.rotationY).setPosition(p.x, p.y + p.height + lanternSize / 2, p.z)
+    lanterns.setMatrixAt(i, matrix)
+  })
+  return lanterns
+}
+
 // Small, depth-tested points give the lens a bright core and soft edge.
 // They light no other surfaces and require no shadow map or bloom pass.
 export function createLampBatch(posts: DockPile[]) {
   const caps = posts.filter(p => p.lamp)
+  const intensityUniform = { value: 0 }
+  const lanterns = createLanterns(caps, intensityUniform)
   const capacity = caps.length + 3 * MAX_SAILORS
   const geometry = new THREE.BufferGeometry()
   const positions = new THREE.BufferAttribute(new Float32Array(capacity * 3), 3)
@@ -42,7 +83,7 @@ export function createLampBatch(posts: DockPile[]) {
   geometry.setAttribute('position', positions.setUsage(THREE.DynamicDrawUsage))
   geometry.setAttribute('color', colors.setUsage(THREE.DynamicDrawUsage))
   caps.forEach((p, i) => {
-    positions.setXYZ(i, p.x, p.y + p.height + 0.1, p.z)
+    positions.setXYZ(i, p.x, p.y + p.height + lanternSize / 2, p.z)
     colors.setXYZ(i, warm.r, warm.g, warm.b)
   })
 
@@ -51,15 +92,18 @@ export function createLampBatch(posts: DockPile[]) {
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     vertexColors: true,
-    uniforms: { intensity: { value: 0 } },
+    uniforms: { intensity: intensityUniform, dockCount: { value: caps.length } },
     vertexShader: /* glsl */ `
       uniform float intensity;
+      uniform int dockCount;
       varying vec3 lamp;
       void main() {
         vec4 view = modelViewMatrix * vec4(position, 1.0);
         float range = length(view.xyz);
         lamp = color * intensity * (1.0 - smoothstep(220.0, 750.0, range));
         gl_PointSize = clamp(5.0 + 340.0 / max(range, 1.0), 5.0, 38.0);
+        // Keep dock halos just in front of the opaque casing.
+        if (gl_VertexID < dockCount) view.xyz *= 1.0 - ${lanternSize * 0.875} / max(range, 1.0);
         gl_Position = projectionMatrix * view;
       }
     `,
@@ -93,9 +137,9 @@ export function createLampBatch(posts: DockPile[]) {
   }
 
   function update(camera: THREE.Camera, intensity: number) {
+    intensityUniform.value = intensity
     points.visible = intensity > 0
     if (!points.visible) return
-    material.uniforms.intensity.value = intensity
     count = caps.length
     for (const { hull, mounts, mode } of fleet) {
       if (mode.current === 'off') continue
@@ -122,5 +166,5 @@ export function createLampBatch(posts: DockPile[]) {
       }
     }
   }
-  return { points, fleet, update }
+  return { points, lanterns, fleet, update }
 }

@@ -11,7 +11,34 @@ import { createLampBatch } from './navigationLights'
 const map = { width: 1024, height: 768, metersPerPixel: CHART_MPP } as MapData
 
 describe('navigation lights', () => {
-  it('fades the lights through twilight and skips drawing them in daylight', () => {
+  it('seats one static cube on each lamp post and centers its halo', () => {
+    const posts = dockPiles(dockBoxes(map))
+    const caps = posts.filter(p => p.lamp)
+    const { lanterns, points, update } = createLampBatch(posts)
+    const { width, height, depth } = lanterns.geometry.parameters
+    expect(width).toBe(height)
+    expect(depth).toBe(height)
+    expect(lanterns.count).toBe(caps.length)
+    const matrix = new THREE.Matrix4()
+    const centers = points.geometry.getAttribute('position')
+    caps.forEach((post, i) => {
+      lanterns.getMatrixAt(i, matrix)
+      const center = new THREE.Vector3().setFromMatrixPosition(matrix)
+      expect(center.y - height / 2).toBeCloseTo(post.y + post.height)
+      expect(center.x).toBeCloseTo(post.x)
+      expect(center.z).toBeCloseTo(post.z)
+      expect(center).toEqual(new THREE.Vector3().fromBufferAttribute(centers, i))
+    })
+    const version = lanterns.instanceMatrix.version
+    const camera = new THREE.Camera()
+    for (const intensity of [1, 0.5, 0]) {
+      update(camera, intensity)
+      expect(lanterns.material.uniforms.intensity.value).toBe(intensity)
+      expect(lanterns.instanceMatrix.version).toBe(version)
+    }
+  })
+
+  it('fades the lights through twilight and skips drawing halos in daylight', () => {
     const batch = createLampBatch(dockPiles(dockBoxes(map)))
     const camera = new THREE.Camera()
     updateEnvironment(12 * 60)
