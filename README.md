@@ -3,8 +3,9 @@
 Browser-based 3D sailing game targeting older tablets (≈5-year-old iPad) as the performance floor.
 Multiplayer-ready from the start: ASP.NET Core + SignalR on the server, Vite + React + three.js on the client.
 
-<img width="1993" height="1363" alt="image" src="https://github.com/user-attachments/assets/9b4c2c51-f1c9-434b-a8f4-1e2926ec8794" />
-<img width="1993" height="1363" alt="image" src="https://github.com/user-attachments/assets/b10a23a8-6853-4c36-8f4c-457a2305b33b" />
+<img width="2880" height="1800" alt="image" src="https://github.com/user-attachments/assets/400caf46-e277-468a-9a4d-5e5339e2e0c9" />
+
+<img width="2880" height="1800" alt="image" src="https://github.com/user-attachments/assets/5de1916d-21a9-49c2-80a6-9f033f911814" />
 
 
 
