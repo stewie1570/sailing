@@ -61,6 +61,7 @@ function samples(berth: Slip) {
 describe('inHarbor', () => {
   it.each([
     [116, 211], [144, 265], // West north and south arms
+    [59, 246], [68, 253], [78, 259], // West southwest cove and its approach
     [832, 514], [868, 501], [849, 565], // East hook, north and south arms
   ])('includes sheltered water at chart pixel (%i, %i)', (px, py) => {
     const { x, z } = worldOf(px, py)

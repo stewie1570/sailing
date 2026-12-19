@@ -79,7 +79,11 @@ export const HARBOR_BASINS: [number, number][][] = [
 // stop short of the walls and would stow fenders while still alongside.
 const HARBOR_LIMITS = [
   // West entrance runs from the north hook to the south arm.
-  [[73, 207], [136, 207], [134, 224], [146, 252], [150, 266], [124, 278], [98, 274], [73, 242]],
+  [
+    [73, 207], [136, 207], [134, 224], [146, 252], [150, 266], [124, 278], [98, 274],
+    // The southwest cove extends behind the ferry quay.
+    [56, 256], [55, 240], [70, 238],
+  ],
   // East entrance runs from the hook to the south quay.
   [[816, 498], [904, 498], [914, 508], [914, 556], [904, 566], [844, 568], [828, 516]],
 ] as const
