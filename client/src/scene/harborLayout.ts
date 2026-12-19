@@ -75,6 +75,15 @@ export const HARBOR_BASINS: [number, number][][] = [
   [[834, 512], [848, 504], [902, 502], [914, 508], [914, 532], [908, 556], [900, 566], [844, 564], [828, 520]],
 ]
 
+// Follow the breakwaters across the full sheltered area. The painted basins
+// stop short of the walls and would stow fenders while still alongside.
+const HARBOR_LIMITS = [
+  // West entrance runs from the north hook to the south arm.
+  [[73, 207], [136, 207], [134, 224], [146, 252], [150, 266], [124, 278], [98, 274], [73, 242]],
+  // East entrance runs from the hook to the south quay.
+  [[816, 498], [904, 498], [914, 508], [914, 556], [904, 566], [844, 568], [828, 516]],
+] as const
+
 function insidePolygon(x: number, y: number, poly: readonly (readonly [number, number])[]) {
   let inside = false
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
@@ -91,7 +100,7 @@ function insidePolygon(x: number, y: number, poly: readonly (readonly [number, n
 /** True when this world position is in a marina basin. The open lake is not a harbor. */
 export function inHarbor(map: MapData, x: number, z: number) {
   const [px, py] = map.toPixel(x, z)
-  for (const basin of HARBOR_BASINS) {
+  for (const basin of HARBOR_LIMITS) {
     if (insidePolygon(px, py, basin)) return true
   }
   return false
