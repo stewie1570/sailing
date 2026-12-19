@@ -13,6 +13,7 @@ export function NightLights({ posts, children }: { posts: DockPile[]; children: 
   return (
     <FleetLights value={batch.fleet}>
       {children}
+      <primitive object={batch.lanterns} />
       <primitive object={batch.points} />
     </FleetLights>
   )
@@ -28,6 +29,9 @@ function attachLamps(scene: Scene, batch: ReturnType<typeof createLampBatch>) {
   }
   return () => {
     scene.onBeforeRender = previous
+    batch.lanterns.dispose()
+    batch.lanterns.geometry.dispose()
+    batch.lanterns.material.dispose()
     batch.points.geometry.dispose()
     batch.points.material.dispose()
   }
