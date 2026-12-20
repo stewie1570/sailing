@@ -39,5 +39,5 @@ export function useHullMotion(map: MapData, kind: VesselKind) {
     if (group.current) group.current.visible = visible
   }
 
-  return { group, attitude, lines, rideWaves, setVisible }
+  return { group, attitude, lines, rideWaves, setVisible, wash: wake.wash }
 }

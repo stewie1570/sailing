@@ -1,6 +1,8 @@
 import { createContext, useContext, useLayoutEffect, useMemo } from 'react'
 import * as THREE from 'three'
 import { MAX_SAILORS } from '../net/protocol'
+import { WATERLINE } from './boat/drift'
+import { createEngineWash, createWashBatch } from './boat/wash'
 import type { VesselKind } from './boat/vessel'
 import type { WavePose } from './boat/waves'
 import { MS_TO_KN } from './boat/wind'
@@ -18,6 +20,15 @@ const ROWS = Object.keys(profiles).length
 const STEP = 0.18 // metres per texel before scaling
 const smooth = THREE.MathUtils.smoothstep
 
+// Slope of the dominant deep-water wake arm. Rabaud & Moisy (2013),
+// eq. 3. The Kelvin envelope stays fixed while fast boats concentrate
+// the visible waves inside it. q is 2π times the squared Froude number.
+const KELVIN = 1 / Math.sqrt(8)
+export function wakeSpread(speed: number, length: number) {
+  const q = 2 * Math.PI * speed * speed / (9.81 * length)
+  return q <= 1.5 ? KELVIN : Math.sqrt(q - 1) / (2 * q - 1)
+}
+
 // A raised crest with a trough on either side. The next, weaker crest
 // peels away inside the first one as the wake opens.
 function ridge(x: number) {
@@ -29,7 +40,7 @@ function waveTrain(across: number, aft: number, start: number) {
   if (aft < -1) return 0
   const run = Math.max(0, aft)
   const width = 0.86 + 0.034 * run
-  const offset = across - start - 0.35 * run - 0.48 * (1 - Math.exp(-run))
+  const offset = across - start - KELVIN * run - 0.48 * (1 - Math.exp(-run))
   // The outer wave separates into short curved crests. As one falls
   // away, the next builds closer to the centre of the track.
   const phase = 1.06 * run + 0.85 * offset
@@ -94,13 +105,22 @@ export function createHullWake(kind: VesselKind) {
   let lastYaw = 0, lastTime = -1, turn = 0
   return {
     profile: profiles[kind],
+    wash: createEngineWash(),
+    spread: 1,
     x: 0, z: 0, yaw: 0, strength: 0, reach: 0, bend: 0,
-    hide() { this.strength = 0 },
+    hide() {
+      this.strength = 0
+      this.wash.hide()
+    },
     update(pose: WavePose, time: number, hidden: boolean) {
       const { x, z, yaw, speed } = pose
       const reverse = kind === 'ferry' && speed < 0
       const kn = (reverse ? -speed : speed) * MS_TO_KN
-      if (hidden || !(kn > 0.7) || !Number.isFinite(kn + x + z + yaw)) {
+      if (hidden || !Number.isFinite(kn + x + z + yaw)) {
+        this.hide()
+        return
+      }
+      if (kn <= 0.7) {
         this.strength = 0
         return
       }
@@ -119,6 +139,7 @@ export function createHullWake(kind: VesselKind) {
       this.yaw = reverse ? yaw + Math.PI : yaw
       this.strength = smooth(kn, 0.7, 7)
       this.reach = smooth(kn, 1, 14)
+      this.spread = wakeSpread(speed, WATERLINE[kind].waterlineLength) / KELVIN
       this.bend = THREE.MathUtils.clamp(0.5 * turn / Math.abs(speed), -0.014, 0.014)
     },
   }
@@ -139,17 +160,20 @@ export function useHullWake(kind: VesselKind) {
 
 export function createWakeBatch() {
   const fleet = new Set<HullWake>()
+  const wash = createWashBatch()
   const vectors = () => Array.from({ length: MAX_SAILORS }, () => new THREE.Vector4())
   // Per hull, three vec4s describe the horizontal frame, the atlas
   // placement, and the strength, trailing length and curvature.
   const frames = vectors(), shapes = vectors(), motion = vectors()
   const uniforms = {
+    ...wash.uniforms,
     uWakeCount: { value: 0 },
     uWakeFrames: { value: frames },
     uWakeShapes: { value: shapes },
     uWakeMotion: { value: motion },
   }
   function update(camera: THREE.Vector3) {
+    wash.update(fleet, camera)
     let count = 0, nearest = Infinity
     for (const wake of fleet) {
       if (!wake.strength || count === MAX_SAILORS) continue
@@ -168,7 +192,7 @@ export function createWakeBatch() {
       frames[i].set(wake.x, wake.z, Math.sin(wake.yaw), Math.cos(wake.yaw))
       shapes[i].set(bow, stern, row, 1 / scale)
       const strength = wake.strength * (1 - smooth(distance, 65, 100))
-      motion[i].set(strength, 5 + 17 * wake.reach, wake.bend, 0)
+      motion[i].set(strength, 5 + 17 * wake.reach, wake.bend, wake.spread)
     }
     uniforms.uWakeCount.value = count
   }
@@ -187,14 +211,16 @@ export const wakeGlsl = /* glsl */ `
   vec3 wakeCoords(vec2 p, int i) {
     vec4 frame = uWakeFrames[i];
     vec4 shape = uWakeShapes[i];
-    vec3 motion = uWakeMotion[i].xyz;
+    vec4 motion = uWakeMotion[i];
     vec2 forward = frame.zw;
     vec2 port = vec2(forward.y, -forward.x);
     vec2 offset = p - frame.xy;
     float z = dot(offset, forward);
     float aft = max(shape.y - z, 0.0);
     float x = dot(offset, port) - motion.z * aft * aft;
-    vec2 texel = vec2(x, shape.x - z) * (shape.w / ${STEP}) + vec2(0.0, 8.5);
+    // Stretch only the run aft of the stern so neither end detaches.
+    float run = shape.x - z - aft * (1.0 - motion.w);
+    vec2 texel = vec2(x, run) * (shape.w / ${STEP}) + vec2(0.0, 8.5);
     float fade = 1.0 - smoothstep(0.0, motion.y, aft * shape.w);
     return vec3(texel / vec2(${WIDTH}.0, ${HEIGHT}.0), motion.x * fade);
   }

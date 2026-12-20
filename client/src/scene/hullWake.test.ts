@@ -1,11 +1,19 @@
 import { Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 import { MS_TO_KN } from './boat/wind'
-import { createHullWake, createWakeBatch, createWakeMap } from './hullWake'
+import { createHullWake, createWakeBatch, createWakeMap, wakeSpread } from './hullWake'
 
 const pose = { x: 5, z: 10, yaw: 0, speed: 5, sway: 0 }
 
 describe('hull waves', () => {
+  it('keeps the Kelvin angle at moderate speeds and narrows the dominant crests at planing speeds', () => {
+    const degrees = (speed: number, length: number) => Math.atan(wakeSpread(speed, length)) * 180 / Math.PI
+    expect(degrees(5, 12)).toBeCloseTo(19.47, 2)
+    expect(degrees(8, 40)).toBeCloseTo(19.47, 2)
+    expect(degrees(16, 6.8)).toBeCloseTo(5.8, 1)
+    expect(degrees(25, 6.8)).toBeLessThan(degrees(16, 6.8))
+  })
+
   it('builds with way on, including at low sailing speeds, without any engine command', () => {
     const wake = createHullWake('sail')
     wake.update({ ...pose, speed: 2 / MS_TO_KN }, 0, false)

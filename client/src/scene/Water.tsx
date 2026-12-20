@@ -3,6 +3,7 @@ import { useEffect, useMemo, type ReactNode } from 'react'
 import * as THREE from 'three'
 import type { MapData } from '../map/mapData'
 import { environment, skyGlsl, skyUniforms } from './environment'
+import { WASH_REPEAT, washGlsl } from './boat/wash'
 import { getWind } from './boat/wind'
 import { createWakeBatch, createWakeMap, FleetWakes, wakeGlsl } from './hullWake'
 import { QUALITY_PRESETS, useQuality } from './quality'
@@ -12,6 +13,7 @@ const RIPPLE_STRENGTH = 0.57
 
 const waterGlsl = /* glsl */ `
   ${wakeGlsl}
+  ${washGlsl}
   uniform sampler2D uDepthMap;
   uniform sampler2D uDetailMap;
   uniform vec2 uMapOrigin;
@@ -88,6 +90,17 @@ const vertexShader = /* glsl */ `
         vWave += weight * wakes.xyz;
       }
     }
+    // The two nearest jets can be narrower than a grid cell. Project
+    // their axes here, then resolve the spreading sides in the fragment.
+    vJets = vec4(0.0);
+    vDistantWash = 0.0;
+    if (uJetCount > 0) vJets.xy = jetCoords(wp.xz, uJetFrames[0]);
+    if (uJetCount > 1) vJets.zw = jetCoords(wp.xz, uJetFrames[1]);
+    if (weight > 0.0) {
+      for (int i = 2; i < uJetCount; i++) {
+        vDistantWash += weight * jetStrength(jetCoords(wp.xz, uJetFrames[i]), uJetShapes[i]);
+      }
+    }
     vWorldPos = wp.xyz;
     vec4 mvPosition = viewMatrix * wp;
     gl_Position = projectionMatrix * mvPosition;
@@ -133,6 +146,7 @@ const fragmentShader = /* glsl */ `
     if (uWakeCount > 0) wave += hullWave(vWake, 0).xyz;
     vec2 slope = 1.4 * wave.xy;
     float whitecap = 0.0;
+    float aeration = 0.0;
     if (rippleFade > 0.001) {
       // Rock fine detail with the passing crest. A little froth catches on
       // rough patches at the highest crests, using the same ripple samples.
@@ -140,6 +154,24 @@ const fragmentShader = /* glsl */ `
       float crest = smoothstep(0.075, 0.19, wave.z);
       whitecap = crest * smoothstep(0.008, 0.055, dot(ripples, ripples));
       slope += ripples * uRippleStrength * rippleFade * mix(0.7, 1.4, vGust) * shelter(depth);
+    }
+    // Unlike wave crests, propeller turbulence breaks up the surface
+    // even in flat water. Advect one patch of the existing ripple map
+    // along the stronger stream where the twin jets mix.
+    if (uJetCount > 0) {
+      float a = jetStrength(vJets.xy, uJetShapes[0]);
+      float b = uJetCount > 1 ? jetStrength(vJets.zw, uJetShapes[1]) : 0.0;
+      float wash = min(1.0, a + b);
+      aeration = min(1.0, wash + vDistantWash);
+      if (wash > 0.001) {
+        vec2 p = a >= b ? vJets.xy : vJets.zw;
+        p.x -= a >= b ? uJetShapes[0].w : uJetShapes[1].w;
+        vec2 churn = texture2D(uNormalMap, p / ${WASH_REPEAT}.0).xy * 2.0 - 1.0;
+        vec2 axis = a >= b ? uJetFrames[0].zw : uJetFrames[1].zw;
+        slope += (axis * churn.x + vec2(axis.y, -axis.x) * churn.y) * (0.45 * wash);
+        float bubbles = smoothstep(0.008, 0.18, dot(churn, churn));
+        whitecap = max(whitecap, wash * (0.25 + 1.05 * bubbles));
+      }
     }
     // Where ripples are no longer resolved the surface should still read as rough, not mirror-flat:
     // broaden the specular lobe instead (see below).
@@ -191,12 +223,14 @@ const fragmentShader = /* glsl */ `
     // signed height so troughs darken and the contrast dies away in a lull.
     body *= 1.0 + 2.4 * wave.z;
     body += max(wave.z, 0.0) * vec3(0.15, 0.42, 0.52);
+    // Entrained air lightens the water between patches of breaking foam.
+    body = mix(body, vec3(0.24, 0.65, 0.68), aeration);
     vec3 col = mix(body * uTint, reflection, F * mix(1.0, 0.65, window));
     col = mix(col, vec3(0.85, 0.88, 0.9) * uTint, foam);
     float solidAlpha = max(shoreAlpha, F * 0.9);
     float openAlpha = min(shoreAlpha, 0.36 + 0.9 * max(wave.z, 0.0) + F * 0.24);
     float alpha = mix(solidAlpha, openAlpha, window);
-    alpha = max(alpha, foam);
+    alpha = max(alpha, max(foam, 0.84 * aeration));
     alpha *= smoothstep(-0.6, -0.2, depth); // fully hidden over land
 
     gl_FragColor = vec4(col, alpha);

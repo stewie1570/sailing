@@ -4,6 +4,7 @@ import * as THREE from 'three'
 import { useRunningLights } from '../navigationLights'
 import type { MapData } from '../../map/mapData'
 import { createFerryDockingTimer } from './docking'
+import { POD_SCREW_OFFSET } from './wash'
 import { useHullMotion } from './useHullMotion'
 import { noteLocalShip } from '../../net/session'
 import { applyNudge, consumeCameraNudge } from '../cameraDrive'
@@ -45,7 +46,7 @@ function disposeMesh(mesh: THREE.Mesh) {
  */
 export function Ferry({ map, slot = 0 }: { map: MapData; slot?: number }) {
   const cargoOnDeck = useChallenge().cargo === 'deck'
-  const { group, attitude, lines, rideWaves } = useHullMotion(map, 'ferry')
+  const { group, attitude, lines, wash, rideWaves } = useHullMotion(map, 'ferry')
   const stepDocking = useMemo(() => createFerryDockingTimer(), [])
   const hull = useMemo(() => buildFerry(), [])
   const showLights = useRunningLights(hull, FERRY_LIGHTS)
@@ -230,6 +231,7 @@ export function Ferry({ map, slot = 0 }: { map: MapData; slot?: number }) {
 
     showLights(docking?.state === 'moored' || wreck.phase !== 'sail' ? 'off' : 'power')
     const dock = docking?.state === 'moored' ? docking.dock : null
+    wash.pods(pose, time, bowAim, command.bowThrust, sternAim, command.sternThrust)
     const y = rideWaves(pose, time, wreck.depth, dock)
     const orbit = controls as OrbitLike | null
     if (orbit?.target) {
@@ -325,13 +327,13 @@ export function Ferry({ map, slot = 0 }: { map: MapData; slot?: number }) {
         )}
         <group ref={bowRef} position={[0, POD_Y, POD_Z]}>
           <primitive object={bowPod} />
-          <group ref={bowSpinRef} position={[0, 0, 1.05]}>
+          <group ref={bowSpinRef} position={[0, 0, POD_SCREW_OFFSET]}>
             <primitive object={bowScrew} />
           </group>
         </group>
         <group ref={sternRef} position={[0, POD_Y, -POD_Z]}>
           <primitive object={sternPod} />
-          <group ref={sternSpinRef} position={[0, 0, 1.05]}>
+          <group ref={sternSpinRef} position={[0, 0, POD_SCREW_OFFSET]}>
             <primitive object={sternScrew} />
           </group>
         </group>

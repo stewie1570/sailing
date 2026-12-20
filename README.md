@@ -63,6 +63,7 @@ Unity-WebGL because:
 | Terrain | A 16-bit heightmap displaces a static grid. Twelve tiles share the grid's vertices, normals and UVs so the renderer can skip offscreen tiles without seams. | 1 draw per visible tile, 8,192 triangles each on low |
 | Water | One grid with a dense centre. Vertices follow the swell and nearby wind waves. Two normal-map samples add ripples to the sky reflection, sun glitter and occasional whitecaps. An 8-bit depth texture controls colour, transparency, wave shelter and shoreline foam. | 1 draw, 8,192 triangles on low |
 | Hull wakes | Bow and stern waves use the lake's lighting, ripples and whitecaps. The nearest moving hull gets fine detail per pixel. Other nearby wakes use the water vertices. | No extra draws or triangles. One shared 288 KiB texture, at most one extra sample per water pixel |
+| Propeller wash | The nearest two jets use the existing ripple map for churning water. Other nearby jets use the water vertices. | No extra draws or textures. At most one additional sample inside the detailed jets |
 | Sky | Analytic gradient dome shared with the water reflection + a 2-tap cloud layer | 1 draw |
 | Trees | Instanced palms grouped in 2 km cells. Palms switch to full detail within 650 m and back to simplified geometry beyond 800 m. | Up to 2 draws per visible cell |
 | Buoys / harbours | Instanced primitives; buoys bob with the swell | 5 draws |
@@ -139,7 +140,9 @@ As speed builds, flow along the hull damps short-wave motion. The model scales s
 
 The [water surface](client/src/scene/Water.tsx) uses the same wave directions, phases and amplitudes as the hulls. Its grid follows the camera in whole 2 m steps so the waves stay anchored in world space. The shader calculates height and slope at nearby vertices. Short waves fade between 38 and 54 m from the camera as grid spacing increases. The long swell, reflections and fine ripples continue beyond that range.
 
-The bow wave builds as the boat picks up speed, even under sail or coasting. Waves spread from both stern quarters and bend with the turn. On the double-ended ferry the pattern reverses with travel. These waves are visual only. Propeller wash still follows the individual throttles.
+The bow wave builds as the boat picks up speed, even under sail or coasting. Waves spread from both stern quarters and bend with the turn. On the double-ended ferry the pattern reverses with travel. The dominant crests narrow behind fast boats according to the deep-water model in [Rabaud & Moisy, equation 3](https://arxiv.org/abs/1304.2653). This approximation uses speed and waterline length. It keeps the bow and stern attached to the hull and does not model shallow-water changes in wave angle.
+
+Propeller wash can appear even at a standstill. Each jet points against the thrust, spreads and weakens as it mixes with the lake. The sloop’s rudder deflects forward-gear wash. A backing screw pushes water forward along its side. The outboard and ferry jets follow the actual leg and pod angles. The widening and overlap approximate the [mixing of twin propeller jets](https://doi.org/10.1007/s12205-019-1370-x). Foam coverage, spill angles and visible lengths are visual estimates. Neither effect adds forces or stores a persistent trail.
 
 Each player's device animates the surface, hulls and fittings locally. Hull size, speed and sail trim affect how the boat rides those waves. The collision waterline and steering forces stay unchanged. The longer swell still drives drift. Mooring lines follow the moving cleats while their other ends stay fixed to the piles.
 

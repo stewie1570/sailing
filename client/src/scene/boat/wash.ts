@@ -1,239 +1,121 @@
-/**
- * Foam on the water around the hull.
- *
- * Prop wash: one ribbon per screw, parented to the hull, so a turn carries
- * it. The run from the screw to the rudder stays straight. Past the blade
- * the ribbon yaws with the helm, and astern wash reverses that bend.
- * Length, brightness, and scroll follow that screw's own lever. A stopped
- * screw hides its ribbon.
- *
- * Hull waves are part of the water surface (see ../hullWake.ts).
- */
-
 import * as THREE from 'three'
-import { environment } from '../environment'
+import { MAX_SAILORS } from '../../net/protocol'
 import { RUDDER_LOCK } from './dynamics'
+import { POD_Z } from './ferryDynamics'
+import { helmHardware } from './geometry'
+import { MOTOR_Z } from './motorDynamics'
+import type { WavePose } from './waves'
 
-/** Below this the lever is in the stop notch and the ribbon is not drawn. */
-export const WASH_ON = 0.02
+export const PROP_Z = -0.34
+export const POD_SCREW_OFFSET = 1.05
+export const WASH_REPEAT = 22
+const MAX_JETS = 2 * MAX_SAILORS
 
-const SCREW = { x: 0.72, y: 0.14, z: -4.48 }
-/**
- * Where that screw's stream meets the blade. The tail hinges here.
- * The ribbon sits just above the swell. The lake surface is opaque from the
- * chase camera, so a streak left down at the screw never shows.
- */
-const HINGE = { x: 0.34, y: 0.16, z: -6.45 }
-/** Metres of tail aft of the hinge at full ahead. The transom is near z = -6.55. */
-const TAIL = 5.2
-const APPROACH = 4
-const TAIL_SEGS = 12
-
-export interface WashMotion {
-  on: boolean
-  /** 0 off, 1 full ahead or full astern. */
-  strength: number
-  /** +1 ahead, −1 astern, 0 stopped. */
-  scrollSign: number
-  /**
-   * Yaw of the tail, radians. Positive swings the aft end to starboard,
-   * which is where ahead wash goes on starboard helm.
-   */
-  kick: number
+// A surface footprint for each submerged jet. The screw accelerates water
+// opposite the thrust, even before the hull starts moving.
+function createJet(phase = 0) {
+  const frame = new THREE.Vector4() // world origin xz and downstream unit vector
+  const shape = new THREE.Vector4(0, 0, 0, phase) // inverse reach, radius, strength, travel
+  let previous = 0
+  function set(pose: WavePose, time: number, throttle: number, x: number, z: number,
+               angle: number, offset: number, radius: number, reach: number) {
+    const dt = Math.min(0.1, Math.max(0, time - previous))
+    previous = time
+    const power = Math.min(1, Math.abs(throttle))
+    if (power <= 0.02 || !Number.isFinite(throttle + angle + pose.x + pose.z + pose.yaw + pose.speed + pose.sway)) {
+      shape.z = 0
+      return
+    }
+    const s = Math.sin(pose.yaw), c = Math.cos(pose.yaw)
+    const dx = Math.sin(pose.yaw + angle), dz = Math.cos(pose.yaw + angle)
+    const sign = -Math.sign(throttle)
+    frame.set(pose.x + c * x + s * z + offset * dx, pose.z - s * x + c * z + offset * dz, sign * dx, sign * dz)
+    // Integrate travel so changing the throttle cannot jump the foam phase.
+    // Passing water also carries bubbles downstream relative to the boat.
+    const flow = Math.max(0, -sign * (pose.speed * Math.cos(angle) + pose.sway * Math.sin(angle)))
+    const travel = (shape.w + dt * (0.6 + 2.8 * power + flow)) % WASH_REPEAT
+    const length = reach * (0.44 + 0.56 * power) + 0.55 * flow
+    shape.set(1 / length, radius, power, travel)
+  }
+  return { frame, shape, set }
 }
 
-/** How one screw's wash should look this frame. The two screws do not share it. */
-export function washMotion(throttle: number, rudder: number): WashMotion {
-  const command = Number.isFinite(throttle) ? Math.min(1, Math.max(-1, throttle)) : 0
-  const helm = Number.isFinite(rudder) ? Math.min(1, Math.max(-1, rudder)) : 0
-  const mag = Math.abs(command)
-  const on = mag > WASH_ON
-  const scrollSign = command > 0 ? 1 : command < 0 ? -1 : 0
+export function createEngineWash() {
+  const first = createJet(), second = createJet(7)
   return {
-    on,
-    strength: on ? mag : 0,
-    scrollSign,
-    kick: scrollSign * helm * RUDDER_LOCK,
-  }
-}
-
-const vertexShader = /* glsl */ `
-  attribute float aAlong;
-  attribute float aSide;
-  uniform float uScroll;
-  uniform float uPhase;
-  uniform float uKick;
-  uniform float uStrength;
-  uniform float uHinge;
-  uniform float uHingeX;
-  uniform float uHingeZ;
-  varying float vAlong;
-  varying float vSide;
-  #include <fog_pars_vertex>
-
-  void main() {
-    vAlong = aAlong;
-    vSide = aSide;
-    // The bend builds along the whole tail, so the stream curves off the
-    // blade instead of kinking. A small wander, growing toward the tip and
-    // travelling with the scroll, keeps the two sides from looking ruled.
-    float t = smoothstep(uHinge, 0.92, aAlong);
-    float reach = mix(0.18, 1.0, uStrength);
-    float dx = position.x - uHingeX;
-    float dz = position.z - uHingeZ;
-    dx *= mix(1.0, reach, t);
-    dz *= mix(1.0, reach, t);
-    float ang = uKick * t;
-    float c = cos(ang);
-    float s = sin(ang);
-    float wander = sin(aAlong * 8.0 + uScroll * 0.2 + uPhase) * 0.18
-      + sin(aAlong * 14.0 - uScroll * 0.09 + uPhase * 1.7) * 0.07;
-    wander *= t * (0.4 + 0.6 * uStrength);
-    vec3 pos = position;
-    pos.x = uHingeX + dx * c + dz * s + wander * c;
-    pos.z = uHingeZ - dx * s + dz * c - wander * s;
-    vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
-    gl_Position = projectionMatrix * mvPosition;
-    #include <fog_vertex>
-  }
-`
-
-const fragmentShader = /* glsl */ `
-  uniform float uScroll;
-  uniform float uPhase;
-  uniform float uStrength;
-  varying float vAlong;
-  varying float vSide;
-  uniform vec3 uTint;
-  #include <fog_pars_fragment>
-
-  void main() {
-    // Two stretches of boil, not one even stripe. They do not share a period,
-    // and each screw has its own phase, so the pair does not pulse together.
-    float boil = sin(vAlong * 18.0 - uScroll + uPhase);
-    float boil2 = sin(vAlong * 7.3 - uScroll * 0.53 + uPhase * 2.1);
-    float streak = clamp(0.55 + 0.28 * boil + 0.17 * boil2, 0.0, 1.0);
-    float edgeAt = 0.48 + 0.22 * boil2;
-    float edge = 1.0 - smoothstep(edgeAt, 1.05, abs(vSide));
-    float core = 1.0 - smoothstep(0.0, 0.8, abs(vSide));
-    float head = smoothstep(0.0, 0.07, vAlong);
-    float tip = 1.0 - smoothstep(0.4, 1.0, vAlong);
-    float alpha = uStrength * (0.4 + 0.6 * streak) * edge * (0.5 + 0.5 * core) * head * tip;
-    vec3 col = mix(vec3(0.58, 0.78, 0.84), vec3(0.97, 0.98, 0.99), streak);
-    gl_FragColor = vec4(col * uTint, alpha);
-    #include <fog_fragment>
-    #include <tonemapping_fragment>
-    #include <colorspace_fragment>
-  }
-`
-
-export interface EngineWash {
-  mesh: THREE.Mesh
-  material: THREE.ShaderMaterial
-  hingeAlong: number
-}
-
-/** Ribbon for one screw. `side` is +1 port, −1 starboard, 0 centreline. */
-export function createEngineWash(side: 1 | -1 | 0, screwZ = SCREW.z): EngineWash {
-  const stations = APPROACH + TAIL_SEGS
-  const hingeAlong = APPROACH / stations
-  const center: { x: number; y: number; z: number; along: number; width: number }[] = []
-  for (let i = 0; i <= stations; i++) {
-    const along = i / stations
-    let x: number
-    let y: number
-    let z: number
-    let width: number
-    if (i <= APPROACH) {
-      const u = i / APPROACH
-      x = side * (SCREW.x + (HINGE.x - SCREW.x) * u)
-      y = SCREW.y + (HINGE.y - SCREW.y) * u
-      z = SCREW.z + (HINGE.z - SCREW.z) * u
-      width = 0.28 + 0.36 * u
-    } else {
-      const u = (i - APPROACH) / TAIL_SEGS
-      x = side * HINGE.x
-      y = HINGE.y
-      z = HINGE.z - TAIL * u
-      width = 0.5 + 1.15 * u
-    }
-    center.push({ x, y, z, along, width })
-  }
-
-  const positions: number[] = []
-  const along: number[] = []
-  const across: number[] = []
-  const indices: number[] = []
-  for (let i = 0; i < center.length; i++) {
-    const prev = center[Math.max(0, i - 1)]
-    const next = center[Math.min(center.length - 1, i + 1)]
-    let px = next.x - prev.x
-    let pz = next.z - prev.z
-    const len = Math.hypot(px, pz) || 1
-    px /= len
-    pz /= len
-    const half = center[i].width * 0.5
-    // Perpendicular in the horizontal plane, port side of the run first.
-    positions.push(center[i].x - pz * half, center[i].y, center[i].z + px * half)
-    along.push(center[i].along)
-    across.push(-1)
-    positions.push(center[i].x + pz * half, center[i].y, center[i].z - px * half)
-    along.push(center[i].along)
-    across.push(1)
-    if (i > 0) {
-      const a = (i - 1) * 2
-      indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2)
-    }
-  }
-
-  const geometry = new THREE.BufferGeometry()
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
-  geometry.setAttribute('aAlong', new THREE.Float32BufferAttribute(along, 1))
-  geometry.setAttribute('aSide', new THREE.Float32BufferAttribute(across, 1))
-  geometry.setIndex(indices)
-  geometry.computeBoundingSphere()
-
-  const material = new THREE.ShaderMaterial({
-    vertexShader,
-    fragmentShader,
-    transparent: true,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-    fog: true,
-    uniforms: {
-      ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
-      uTint: { value: environment.tint },
-      uScroll: { value: 0 },
-      uPhase: { value: side > 0 ? 0.4 : 2.15 },
-      uStrength: { value: 0 },
-      uKick: { value: 0 },
-      uHinge: { value: hingeAlong },
-      uHingeX: { value: side * HINGE.x },
-      uHingeZ: { value: HINGE.z },
+    jets: [first, second],
+    hide() { first.shape.z = second.shape.z = 0 },
+    screws(pose: WavePose, time: number, port: number, starboard: number, rudder: number) {
+      const { portScrew, starboardScrew, rudder: blade } = helmHardware()
+      const helm = THREE.MathUtils.clamp(Number.isFinite(rudder) ? rudder : 0, -1, 1) * RUDDER_LOCK
+      // Ahead, steer the discharge where it crosses the blade. In reverse
+      // the jet misses the blade and spills forward around the hull.
+      first.set(pose, time, port, portScrew.x, port < 0 ? portScrew.z : blade.z, port < 0 ? 0.35 : helm, 0, 0.56, 11)
+      second.set(pose, time, starboard, starboardScrew.x, starboard < 0 ? starboardScrew.z : blade.z, starboard < 0 ? -0.35 : helm, 0, 0.56, 11)
     },
-  })
-
-  const mesh = new THREE.Mesh(geometry, material)
-  mesh.position.z = screwZ - SCREW.z
-  mesh.name = side === 0 ? 'outboard-wash' : side > 0 ? 'port-wash' : 'starboard-wash'
-  mesh.frustumCulled = false
-  mesh.renderOrder = 3
-  mesh.visible = false
-  return { mesh, material, hingeAlong }
+    outboard(pose: WavePose, time: number, rpm: number, steering: number) {
+      first.set(pose, time, rpm, 0, MOTOR_Z, steering * RUDDER_LOCK, PROP_Z, rpm < 0 ? 1.1 : 0.76, 14)
+    },
+    pods(pose: WavePose, time: number, bowAim: number, bow: number, sternAim: number, stern: number) {
+      first.set(pose, time, bow, 0, POD_Z, bowAim, -POD_SCREW_OFFSET, 1.6, 25)
+      second.set(pose, time, stern, 0, -POD_Z, sternAim, -POD_SCREW_OFFSET, 1.6, 25)
+    },
+  }
 }
 
-/** Scroll and bend one ribbon. Hidden while that screw is in the stop notch. */
-export function poseEngineWash(wash: EngineWash, throttle: number, rudder: number, time: number) {
-  const motion = washMotion(throttle, rudder)
-  wash.mesh.visible = motion.on
-  if (!motion.on) return
-  const uniforms = wash.material.uniforms
-  uniforms.uStrength.value = motion.strength
-  uniforms.uKick.value = motion.kick
-  uniforms.uScroll.value = time * motion.scrollSign * (6 + 18 * motion.strength)
+export function createWashBatch() {
+  const frames = Array.from({ length: MAX_JETS }, () => new THREE.Vector4())
+  const shapes = Array.from({ length: MAX_JETS }, () => new THREE.Vector4())
+  const uniforms = {
+    uJetCount: { value: 0 },
+    uJetFrames: { value: frames },
+    uJetShapes: { value: shapes },
+  }
+  const distances = new Float64Array(MAX_JETS)
+  function update(fleet: Set<{ wash: ReturnType<typeof createEngineWash> }>, camera: THREE.Vector3) {
+    let count = 0
+    for (const { wash } of fleet) {
+      for (const { frame, shape } of wash.jets) {
+        if (!shape.z || count === MAX_JETS) continue
+        const distance = Math.hypot(camera.x - frame.x, camera.z - frame.y, camera.y)
+        if (distance >= 65) continue
+        // Keep only the two nearest jets at pixel resolution.
+        let i = count++
+        while (i > 0 && distance < distances[i - 1]) {
+          distances[i] = distances[i - 1]
+          frames[i].copy(frames[i - 1])
+          shapes[i].copy(shapes[i - 1])
+          i--
+        }
+        distances[i] = distance
+        frames[i].copy(frame)
+        shapes[i].copy(shape)
+        shapes[i].z *= 1 - THREE.MathUtils.smoothstep(distance, 45, 65)
+      }
+    }
+    uniforms.uJetCount.value = count
+  }
+  return { uniforms, update }
 }
 
-export function disposeEngineWash(wash: EngineWash) {
-  wash.mesh.geometry.dispose()
-  wash.material.dispose()
-}
+export const washGlsl = /* glsl */ `
+  uniform int uJetCount;
+  uniform vec4 uJetFrames[${MAX_JETS}];
+  uniform vec4 uJetShapes[${MAX_JETS}];
+  varying vec4 vJets;
+  varying float vDistantWash;
+
+  vec2 jetCoords(vec2 p, vec4 frame) {
+    vec2 d = p - frame.xy;
+    return vec2(dot(d, frame.zw), dot(d, vec2(frame.w, -frame.z)));
+  }
+
+  // Entrainment widens the jet and dilutes the core downstream.
+  float jetStrength(vec2 p, vec4 shape) {
+    float t = p.x * shape.x;
+    float radius = shape.y + 0.18 * p.x;
+    if (t <= 0.0 || t >= 1.0 || abs(p.y) >= radius) return 0.0;
+    float edge = 1.0 - smoothstep(0.0, radius, abs(p.y));
+    return shape.z * edge * smoothstep(0.0, 0.09, t) * (1.0 - smoothstep(0.05, 1.0, t));
+  }
+`
