@@ -12,6 +12,13 @@ export const telemetry = {
   speed: 0,
   sway: 0,
   yawRate: 0,
+  rudder: 0,
+}
+
+/** The chart measures clockwise from north (world −Z). */
+export function formatHeading(yaw: number) {
+  const degrees = Math.round(180 - yaw * 180 / Math.PI)
+  return `${((degrees % 360 + 360) % 360).toString().padStart(3, '0')}°`
 }
 
 const MS_TO_KN = 1.943844

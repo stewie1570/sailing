@@ -194,6 +194,18 @@ async function rig() {
 }
 
 describe('default layout on the water', () => {
+  it('keeps heading hold through idle samples and releases it on stick input', async () => {
+    const { helmApi, play } = await rig()
+    helmApi.setHeadingHold(1)
+    play()
+    expect(helmApi.getHelm().heldYaw).toBe(1)
+    play([1])
+    expect(helmApi.getHelm()).toMatchObject({ heldYaw: null, rudder: 0.88 })
+    helmApi.setHeadingHold(2)
+    play([0, 0, 0, -1])
+    expect(helmApi.getHelm()).toMatchObject({ heldYaw: null, starboard: 1 })
+  })
+
   it('steers the single outboard with the left stick and throttles with the right, even after sailing', async () => {
     const { api, helmApi, play } = await rig()
     const vessel = await import('../scene/boat/vessel')

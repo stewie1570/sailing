@@ -244,16 +244,25 @@ html:-webkit-full-screen {
   flex: 1;
   font: inherit;
   font-size: 12px;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
   color: inherit;
   background: rgba(255, 255, 255, 0.06);
   border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 6px;
-  padding: 7px 10px;
+  padding: 7px 2px;
   min-height: 36px;
   cursor: pointer;
 }
+.helm-tabs button.heading-hold {
+  flex: 0 0 64px;
+  padding: 2px;
+  font-size: 11px;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+.heading-hold span { display: block; }
+.helm-tabs button.heading-hold[aria-pressed="true"],
 .helm-tabs button.active,
 .helm-tabs button.helm-gear.open {
   background: rgba(61, 220, 132, 0.22);
@@ -917,8 +926,8 @@ html:-webkit-full-screen {
   .helm-tablist { gap: 3px; }
   .helm-tabs button {
     font-size: 11px;
-    letter-spacing: 0.06em;
-    padding: 4px;
+    letter-spacing: 0;
+    padding: 4px 1px;
     min-height: 32px;
   }
   .helm-tabs button.helm-gear { flex-basis: 32px; }
@@ -1044,6 +1053,17 @@ html:-webkit-full-screen {
     display: none;
   }
   .helm-tabs { margin-bottom: 8px; }
+  .throttles:not(.single) .helm-tabs {
+    background: rgba(8, 18, 30, 0.62);
+    border-radius: 6px;
+  }
+  .helm-tabs button,
+  .helm-tabs button.heading-hold {
+    font-size: 10px;
+    text-transform: none;
+  }
+  .helm-tabs button.heading-hold { flex-basis: 48px; }
+  .throttles:not(.single) .helm-tabs button.helm-gear { flex-basis: 28px; padding: 2px; }
   .throttle-foot { margin-top: 4px; }
   .furler { flex: 1 1 auto; min-width: 0; }
   .wind-dial { width: 36px; height: 36px; }
@@ -1783,7 +1803,7 @@ html:-webkit-full-screen {
     top: max(8px, env(safe-area-inset-top));
     right: max(8px, env(safe-area-inset-right));
     left: auto;
-    width: min(206px, calc(50vw - 100px));
+    width: clamp(164px, 50vw - 100px, 206px);
     margin: 0;
     pointer-events: auto;
   }
@@ -2081,6 +2101,13 @@ html:-webkit-full-screen {
     text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95), 0 0 8px rgba(0, 0, 0, 0.9);
   }
   .challenge-kicker { color: #f5c242; }
+}
+
+/* At the narrowest sailing panel widths the pilot gets its own row. */
+@media (max-width: 347px) {
+  .mode-sailing .helm-tabs { flex-wrap: wrap; }
+  .mode-sailing .helm-tabs button.heading-hold { order: -1; flex-basis: 100%; }
+  .mode-sailing .heading-hold span { display: inline; }
 }
 
 /* Leave room for a second line above the portrait phone controls. */

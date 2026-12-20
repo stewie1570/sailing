@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { setHelmMode, useController, useControllerLoop } from '../input/controller'
-import { useHelm, useHelmKeyboard } from '../scene/boat/helm'
-import { enginesRunning } from '../scene/boat/telemetry'
+import { setHeadingHold, useHelm, useHelmKeyboard } from '../scene/boat/helm'
+import { enginesRunning, formatHeading, telemetry } from '../scene/boat/telemetry'
+import { subscribeRenderFrame } from '../scene/framePacing'
 import { useVessel } from '../scene/boat/vessel'
 import { ControllerSetup } from './ControllerSetup'
 import { PodPanel } from './PodPanel'
@@ -32,6 +33,24 @@ function FerryHelm() {
     <div className="hud throttles mode-pods">
       <PodPanel />
     </div>
+  )
+}
+
+function HeadingHold({ target }: { target: number | null }) {
+  const ready = useSyncExternalStore(subscribeRenderFrame, () => telemetry.ready)
+  const holding = target !== null
+  return (
+    <button
+      type="button"
+      className="heading-hold"
+      disabled={!ready}
+      aria-label="Hold heading"
+      aria-pressed={holding}
+      title={holding ? `Holding ${formatHeading(target)}. Press to release` : 'Hold current heading with the rudder'}
+      onClick={() => setHeadingHold(holding ? null : telemetry.yaw)}
+    >
+      Hold <span>{holding ? formatHeading(target) : 'heading'}</span>
+    </button>
   )
 }
 
@@ -81,6 +100,7 @@ function WheelHelm({ single }: { single: boolean }) {
             </button>
           </div>
         )}
+        {!single && <HeadingHold target={helm.heldYaw} />}
         <button
           type="button"
           className={`helm-gear${controllers ? ' open' : ''}`}

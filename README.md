@@ -95,7 +95,9 @@ World units are metres; origin at the map centre, +x east, +z south, water at y 
 
 The first screen is the menu. Pick a sailboat, a motorboat or a vehicle ferry.
 
-On the **sloop**, use the apparent wind shown on the Sailing panel to choose the working sheet.
+On the **sloop**, press **Hold heading** beside the Engine and Sailing tabs to keep the current compass heading while you trim the sails. The button shows the target. Press it again, steer manually, or change either engine to take over. The autopilot uses the rudder, so it needs boat speed or propeller wash to steer.
+
+Use the apparent wind shown on the Sailing panel to choose the working sheet.
 
 - **Jib** — With wind from port, ease the port sheet and trim the starboard sheet until the luff stops fluttering. Reverse the roles after a tack. Holding the old sheet tight backs the jib and pushes the bow away from the wind. Both sheets run to one clew, so the winches stop when both lines come taut.
 - **Symmetric spinnaker** — Furl the jib first. The windward control becomes the guy that angles the pole. Let it forward on a reach and haul it aft as you turn downwind. Start with the pole roughly perpendicular to the apparent wind. Ease the leeward sheet until the leading edge starts to curl, then trim a little. The crew handles pole height, the lazy lines and the pole transfer on a gybe. Watch the control labels change sides.
