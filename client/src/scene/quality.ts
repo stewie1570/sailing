@@ -1,5 +1,3 @@
-import { useSyncExternalStore } from 'react'
-
 /** The view never redraws faster than this. Thirty is enough for the water and the camera. */
 export const MAX_FPS = 30
 
@@ -30,6 +28,7 @@ export const QUALITY_PRESETS: Record<QualityLevel, QualityPreset> = {
 if (typeof localStorage !== 'undefined') {
   localStorage.removeItem('sailing.pixels')
   localStorage.removeItem('sailing.quality')
+  localStorage.removeItem('sailing.fogWisps')
 }
 
 /** The picture is fixed at low. */
@@ -41,33 +40,3 @@ export function useQuality(): QualityLevel {
 
 /** Frame statistics written from inside the render loop and polled by the HUD. */
 export const perf = { fps: 0, frameMs: 0, drawCalls: 0, triangles: 0 }
-
-// A local rendering preference. Visibility on the lake is still the host's.
-const WISP_KEY = 'sailing.fogWisps'
-const wispListeners = new Set<() => void>()
-let wisps = true
-try {
-  wisps = localStorage.getItem(WISP_KEY) !== 'off'
-} catch {
-  // Storage may be unavailable in private browsing.
-}
-
-export function setFogWisps(enabled: boolean) {
-  wisps = enabled
-  try {
-    localStorage.setItem(WISP_KEY, enabled ? 'on' : 'off')
-  } catch {
-    // Keep the preference for this session.
-  }
-  wispListeners.forEach(listener => listener())
-}
-
-export function useFogWisps() {
-  return useSyncExternalStore(
-    listener => {
-      wispListeners.add(listener)
-      return () => wispListeners.delete(listener)
-    },
-    () => wisps,
-  )
-}
