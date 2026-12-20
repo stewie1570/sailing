@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom'
 import type { ShipMessage } from '../net/protocol'
 import { eachFreshShip, useSession } from '../net/session'
 import { openAis, setAisChartWide, useAisMail } from '../net/aisMail'
-import { formatKnots, propulsionLabel, telemetry } from '../scene/boat/telemetry'
+import { formatHeading, formatKnots, propulsionLabel, telemetry } from '../scene/boat/telemetry'
 import { berthEnds, getChallenge, packageWorld } from '../scene/challenge'
 import { HARBOR_BASINS, harborPieces, type HarborPiece } from '../scene/harborLayout'
 import { getVessel } from '../scene/boat/vessel'
@@ -441,8 +441,7 @@ export function NavMap() {
 
         drawChallenge(ctx, toScreen, cssW, cssH)
 
-        const deg = (heading * 180) / Math.PI
-        const hdg = `${(Math.round((deg + 360) % 360) % 360).toString().padStart(3, '0')}°`
+        const hdg = formatHeading(telemetry.yaw)
         const spd = formatKnots(telemetry.speed, telemetry.sway)
         const nextRead = `${hdg}  ${spd}`
         if (readRef.current && nextRead !== lastReadText) {

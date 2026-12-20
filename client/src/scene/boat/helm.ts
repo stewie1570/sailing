@@ -34,7 +34,12 @@ export const NEUTRAL_RELEASE = 0.13
 export const RUDDER_GRAB = 0.045
 export const RUDDER_RELEASE = 0.08
 
-const ZERO: Helm = {
+// Keep the pilot's blade angle out of the manual controls. A controller can
+// report the same lever positions every frame, even when no one is steering.
+type HelmState = Helm & { heldYaw: number | null }
+
+const ZERO: HelmState = {
+  heldYaw: null,
   port: 0,
   starboard: 0,
   rudder: 0,
@@ -45,7 +50,7 @@ const ZERO: Helm = {
   jibPort: 0,
   jibStarboard: 0,
 }
-let helm: Helm = ZERO
+let helm = ZERO
 const listeners = new Set<() => void>()
 const drag: Record<Control, boolean> = {
   port: false,
@@ -67,8 +72,14 @@ function clamp01(v: number) {
   return Math.min(1, Math.max(0, v))
 }
 
-export function getHelm(): Helm {
+export function getHelm(): HelmState {
   return helm
+}
+
+/** Hand back a centred wheel instead of leaving the last correction applied. */
+export function setHeadingHold(heldYaw: number | null) {
+  helm = { ...helm, rudder: 0, heldYaw }
+  listeners.forEach((listener) => listener())
 }
 
 /** A new outing starts stopped, furled, and amidships. The sliders read this store. */
@@ -127,7 +138,8 @@ export function updateHelm(patch: Partial<Helm>) {
   const sheets = heads.spin >= HEADSAIL_OUT
     ? { jibPort: clamp01(port), jibStarboard: clamp01(starboard) }
     : limitJibSheets(port, starboard, port !== helm.jibPort, starboard !== helm.jibStarboard)
-  const next: Helm = {
+  const next: HelmState = {
+    heldYaw: helm.heldYaw,
     port: clamp(patch.port ?? helm.port),
     starboard: clamp(patch.starboard ?? helm.starboard),
     rudder: clamp(patch.rudder ?? helm.rudder),
@@ -138,10 +150,10 @@ export function updateHelm(patch: Partial<Helm>) {
     jibPort: sheets.jibPort,
     jibStarboard: sheets.jibStarboard,
   }
+  const tookOver = next.port !== helm.port || next.starboard !== helm.starboard || next.rudder !== helm.rudder
+  if (tookOver) next.heldYaw = null
   if (
-    next.port === helm.port &&
-    next.starboard === helm.starboard &&
-    next.rudder === helm.rudder &&
+    !tookOver &&
     next.halyard === helm.halyard &&
     next.sheet === helm.sheet &&
     next.jib === helm.jib &&
@@ -157,6 +169,8 @@ export function updateHelm(patch: Partial<Helm>) {
 
 export function setControlDrag(which: Control, down: boolean) {
   drag[which] = down
+  // Grabbing the wheel at centre also takes over from a deflected pilot.
+  if (which === 'rudder' && down && helm.heldYaw !== null) setHeadingHold(null)
 }
 
 export function controlDrag(which: Control) {
@@ -170,7 +184,7 @@ export function detent(raw: number, held: boolean, grab: number, release: number
   return { value: clamp(raw), held: false }
 }
 
-export function useHelm(): Helm {
+export function useHelm(): HelmState {
   return useSyncExternalStore(
     (cb) => {
       listeners.add(cb)

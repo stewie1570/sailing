@@ -33,6 +33,8 @@ export interface Drive {
   starboard: number
   /** −1 hard to port, 0 parallel with the hull, +1 hard to starboard. */
   rudder: number
+  /** Sloop autopilot target in world radians. */
+  heldYaw?: number | null
 }
 
 export const RUDDER_LOCK = (35 * Math.PI) / 180
@@ -160,7 +162,25 @@ export interface AirDrive extends DriftConditions {
 }
 
 /**
+ * Ask for a restoring yaw moment, damping the turn as the bow comes back.
+ * Subtract the moment already coming from the sails, wind and screws, then
+ * invert the blade's lift curve. Signed flow reverses the helm when backing.
+ */
+function pilotRudder(pose: Pose, target: number, flow: number, moment: number) {
+  if (Math.abs(flow) < 0.05) return 0
+  const turn = 2 * Math.PI
+  const delta = target - pose.yaw
+  const error = delta - turn * Math.round(delta / turn)
+  // Critically damped response with a two-second time constant before hull drag.
+  const wanted = HULL.inertia * (0.25 * error - pose.yawRate)
+  const perSin = HULL.rudderZ * HULL.lift * flow * Math.abs(flow)
+  const limit = Math.sin(RUDDER_LOCK)
+  return Math.asin(clamp((wanted - moment) / perSin, -limit, limit)) / RUDDER_LOCK
+}
+
+/**
  * One explicit step. `pose` is mutated. Collision is the caller's job.
+ * Returns the applied rudder for the wheel, wash and fleet.
  * Pass `air` for wind and swell. Without it the water is flat and the air still.
  */
 export function stepMotion(
@@ -175,12 +195,11 @@ export function stepMotion(
   const rig = air ? rigForce(pose, air.wind, air.sail, dt) : null
   if (moored) {
     holdStill(pose)
-    return
+    return drive.rudder
   }
 
   const port = clamp(drive.port, -1, 1)
   const stbd = clamp(drive.starboard, -1, 1)
-  const rudder = clamp(drive.rudder, -1, 1)
 
   const fp = engineThrust(port)
   const fs = engineThrust(stbd)
@@ -215,16 +234,6 @@ export function stepMotion(
   fy += walkFy
   n += HULL.screwZ * walkFy
 
-  // Ahead flow is boat speed plus ahead wash, unchanged. Astern wash comes off
-  // so the helm while reversing has the same prop stream it has going ahead.
-  const flow = pose.speed + aheadWash - asternWash
-  const delta = rudder * RUDDER_LOCK
-  const sinD = Math.sin(delta)
-  // Positive side force is to port. Starboard blade with ahead flow kicks the stern to port.
-  const rudderFy = sinD * HULL.lift * flow * Math.abs(flow)
-  fy += rudderFy
-  n += HULL.rudderZ * rudderFy
-
   const u = pose.speed
   const v = pose.sway
   const r = pose.yawRate
@@ -247,6 +256,19 @@ export function stepMotion(
     fy += drift.sway
     n += drift.yaw
   }
+
+  // Ahead flow is boat speed plus ahead wash, unchanged. Astern wash comes off
+  // so the helm while reversing has the same prop stream it has going ahead.
+  const flow = pose.speed + aheadWash - asternWash
+  const rudder = drive.heldYaw == null
+    ? clamp(drive.rudder, -1, 1)
+    : pilotRudder(pose, drive.heldYaw, flow, n)
+  const delta = rudder * RUDDER_LOCK
+  const sinD = Math.sin(delta)
+  // Positive side force is to port. Starboard blade with ahead flow kicks the stern to port.
+  const rudderFy = sinD * HULL.lift * flow * Math.abs(flow)
+  fy += rudderFy
+  n += HULL.rudderZ * rudderFy
 
   // The linear term is what makes the hull feel reluctant to gather way.
   // A drawing sail eases surge, and eases only the low-speed part of sway,
@@ -284,4 +306,5 @@ export function stepMotion(
   pose.yaw += nr * dt
   pose.x += (s * nu + c * nv) * dt
   pose.z += (c * nu - s * nv) * dt
+  return rudder
 }

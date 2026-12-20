@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent } from 'react'
 import { useVessel } from '../scene/boat/vessel'
 import { RUDDER_LOCK } from '../scene/boat/dynamics'
 import {
@@ -9,7 +9,7 @@ import {
   updateHelm,
   useHelm,
 } from '../scene/boat/helm'
-import { wheelScreen } from '../scene/boat/telemetry'
+import { telemetry, wheelScreen } from '../scene/boat/telemetry'
 import { subscribeRenderFrame } from '../scene/framePacing'
 import { useCancelSliderTouch } from './sliderTouch'
 
@@ -92,6 +92,10 @@ export function WheelSlider() {
   const vessel = useVessel()
   const ferry = vessel === 'ferry'
   const helm = useHelm()
+  // Only redraw the slider for visible changes, without updating the helm store.
+  const rudder = useSyncExternalStore(subscribeRenderFrame, () =>
+    helm.heldYaw === null ? helm.rudder : Math.round(telemetry.rudder * 100) / 100,
+  )
   const rootRef = useRef<HTMLDivElement>(null)
   const notch = useRef(false)
   const pointer = useRef<number | null>(null)
@@ -271,7 +275,7 @@ export function WheelSlider() {
     setControlDrag('rudder', false)
   }
 
-  const left = `${((helm.rudder + 1) / 2) * 100}%`
+  const left = `${((rudder + 1) / 2) * 100}%`
   if (ferry) return null
 
   return (
@@ -282,8 +286,8 @@ export function WheelSlider() {
       aria-label={vessel === 'motor' ? 'Outboard steering' : 'Rudder'}
       aria-valuemin={-1}
       aria-valuemax={1}
-      aria-valuenow={Number(helm.rudder.toFixed(2))}
-      aria-valuetext={rudderText(helm.rudder)}
+      aria-valuenow={Number(rudder.toFixed(2))}
+      aria-valuetext={rudderText(rudder)}
       tabIndex={-1}
       onContextMenu={(e) => e.preventDefault()}
       onPointerDown={onDown}
@@ -291,7 +295,7 @@ export function WheelSlider() {
       onPointerUp={onUp}
       onPointerCancel={onUp}
     >
-      <div className="wheel-readout">{rudderText(helm.rudder)}</div>
+      <div className="wheel-readout">{rudderText(rudder)}</div>
       <div className="wheel-track">
         <span className="wheel-end">Port</span>
         <span className="wheel-zero" />

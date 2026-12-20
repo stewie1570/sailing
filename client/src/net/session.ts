@@ -3,6 +3,7 @@ import { useSyncExternalStore } from 'react'
 import { resetHelm } from '../scene/boat/helm'
 import { resetPods } from '../scene/boat/pods'
 import { resetSail } from '../scene/boat/sail'
+import { telemetry } from '../scene/boat/telemetry'
 import { getVessel, vesselKind, type VesselKind } from '../scene/boat/vessel'
 import { followWind, getWind, releaseWind, resetWind } from '../scene/boat/wind'
 import { gameMinutes, startDay } from '../scene/dayClock'
@@ -726,6 +727,7 @@ async function connect(token: number): Promise<signalR.HubConnection> {
 
 function prepareBoat() {
   localShip.fresh = false
+  telemetry.ready = false
   resetHelm()
   resetPods()
   resetSail()
