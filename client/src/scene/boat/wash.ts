@@ -1,5 +1,4 @@
 import * as THREE from 'three'
-import { MAX_SAILORS } from '../../net/protocol'
 import { RUDDER_LOCK } from './dynamics'
 import { POD_Z } from './ferryDynamics'
 import { helmHardware } from './geometry'
@@ -8,43 +7,102 @@ import type { WavePose } from './waves'
 
 export const PROP_Z = -0.34
 export const POD_SCREW_OFFSET = 1.05
-export const WASH_REPEAT = 22
-const MAX_JETS = 2 * MAX_SAILORS
+const MIN_STEP = 1 / 30
+const MAX_GAP = 0.2
+const MAX_STEPS = Math.ceil(MAX_GAP / MIN_STEP) + 1
+const LIFETIME = 3
+const CAPACITY = Math.ceil(LIFETIME / MIN_STEP) + 1
 
-// A surface footprint for each submerged jet. The screw accelerates water
-// opposite the thrust, even before the hull starts moving.
+// Once released, water moves in the lake frame. Only the next sample
+// sees the new heading, gear, engine aim or position.
 function createJet(phase = 0) {
-  const frame = new THREE.Vector4() // world origin xz and downstream unit vector
-  const shape = new THREE.Vector4(0, 0, 0, phase) // inverse reach, radius, strength, travel
-  let previous = 0
+  const samples = Array.from({ length: CAPACITY }, () => ({
+    born: -Infinity, x: 0, z: 0, vx: 0, vz: 0, life: 0, power: 0, radius: 0, spread: 0,
+  }))
+  const frame = new THREE.Vector4() // current nozzle xz and discharge direction
+  let previous = -Infinity, lastX = 0, lastZ = 0, next = 0, cursor = 0
+  let expires = -Infinity
+  let running = false
+
+  function clear() {
+    if (expires !== -Infinity) {
+      for (const sample of samples) sample.born = -Infinity
+      expires = -Infinity
+    }
+    running = false
+  }
+
   function set(pose: WavePose, time: number, throttle: number, x: number, z: number,
                angle: number, offset: number, radius: number, reach: number) {
-    const dt = Math.min(0.1, Math.max(0, time - previous))
+    const dt = time - previous
+    if (!Number.isFinite(time + pose.x + pose.z + pose.yaw + pose.speed + pose.sway)) {
+      clear()
+      return
+    }
+    if (dt < 0 || (pose.x - lastX) ** 2 + (pose.z - lastZ) ** 2 > 12 ** 2) clear()
+    lastX = pose.x
+    lastZ = pose.z
     previous = time
     const power = Math.min(1, Math.abs(throttle))
-    if (power <= 0.02 || !Number.isFinite(throttle + angle + pose.x + pose.z + pose.yaw + pose.speed + pose.sway)) {
-      shape.z = 0
+    if (power <= 0.02 || !Number.isFinite(throttle + angle)) {
+      running = false
       return
     }
     const s = Math.sin(pose.yaw), c = Math.cos(pose.yaw)
     const dx = Math.sin(pose.yaw + angle), dz = Math.cos(pose.yaw + angle)
     const sign = -Math.sign(throttle)
-    frame.set(pose.x + c * x + s * z + offset * dx, pose.z - s * x + c * z + offset * dz, sign * dx, sign * dz)
-    // Integrate travel so changing the throttle cannot jump the foam phase.
-    // Passing water also carries bubbles downstream relative to the boat.
-    const flow = Math.max(0, -sign * (pose.speed * Math.cos(angle) + pose.sway * Math.sin(angle)))
-    const travel = (shape.w + dt * (0.6 + 2.8 * power + flow)) % WASH_REPEAT
-    const length = reach * (0.44 + 0.56 * power) + 0.55 * flow
-    shape.set(1 / length, radius, power, travel)
+    const ox = pose.x + c * x + s * z + offset * dx
+    const oz = pose.z - s * x + c * z + offset * dz
+    // Size and space the patches by how fast the nozzle moves away
+    // from its discharge. Only jet velocity moves the released water.
+    const speed = (0.6 + 2.8 * power) * reach / 11
+    const separation = Math.max(speed, Math.hypot(
+      pose.speed - sign * speed * Math.cos(angle),
+      pose.sway - sign * speed * Math.sin(angle),
+    ))
+    const length = reach * (0.44 + 0.56 * power) + 0.55 * (separation - speed)
+    const life = Math.min(LIFETIME, length / separation)
+
+    // Keep adjacent patches overlapping. Wide, slow jets need fewer samples.
+    const interval = THREE.MathUtils.clamp(0.6 * radius / separation, MIN_STEP, 0.125)
+    // Fill between frames at low FPS, but never bridge gear changes,
+    // sudden changes of direction or a paused tab.
+    if (!running || dt > MAX_GAP || sign * (dx * frame.z + dz * frame.w) < 0.9) next = time
+    for (let i = 0; i < MAX_STEPS && next <= time + 1e-8; i++) {
+      const t = dt > 0 ? Math.max(0, (time - next) / dt) : 0
+      const sample = samples[cursor]
+      sample.born = next
+      sample.x = ox + (frame.x - ox) * t
+      sample.z = oz + (frame.y - oz) * t
+      sample.vx = speed * THREE.MathUtils.lerp(sign * dx, frame.z, t)
+      sample.vz = speed * THREE.MathUtils.lerp(sign * dz, frame.w, t)
+      sample.life = life
+      sample.radius = radius
+      sample.spread = 0.18 * separation
+      // Small variations travel with the released water.
+      sample.power = power * (0.91 + 0.09 * Math.sin(phase + next * 12))
+      expires = Math.max(expires, next + life)
+      cursor = (cursor + 1) % CAPACITY
+      next += interval
+    }
+    frame.set(ox, oz, sign * dx, sign * dz)
+    running = true
   }
-  return { frame, shape, set }
+  return {
+    samples, frame, set, clear,
+    get time() { return previous },
+    get active() { return previous < expires },
+  }
 }
 
 export function createEngineWash() {
   const first = createJet(), second = createJet(7)
   return {
     jets: [first, second],
-    hide() { first.shape.z = second.shape.z = 0 },
+    hide() {
+      first.clear()
+      second.clear()
+    },
     screws(pose: WavePose, time: number, port: number, starboard: number, rudder: number) {
       const { portScrew, starboardScrew, rudder: blade } = helmHardware()
       const helm = THREE.MathUtils.clamp(Number.isFinite(rudder) ? rudder : 0, -1, 1) * RUDDER_LOCK
@@ -63,59 +121,80 @@ export function createEngineWash() {
   }
 }
 
+// One byte per half-metre cell around the camera. Draw only the small disks
+// covered by live samples. No loop over boats or history in the shader.
+const SIZE = 256
+const CELL = 0.5
+const RANGE = SIZE * CELL / 2
+
 export function createWashBatch() {
-  const frames = Array.from({ length: MAX_JETS }, () => new THREE.Vector4())
-  const shapes = Array.from({ length: MAX_JETS }, () => new THREE.Vector4())
+  const data = new Uint8Array(SIZE * SIZE)
+  const map = new THREE.DataTexture(data, SIZE, SIZE, THREE.RedFormat)
+  map.magFilter = map.minFilter = THREE.LinearFilter
+  const origin = new THREE.Vector2()
   const uniforms = {
-    uJetCount: { value: 0 },
-    uJetFrames: { value: frames },
-    uJetShapes: { value: shapes },
+    uWashMap: { value: map },
+    uWashOrigin: { value: origin },
+    uHasWash: { value: false },
   }
-  const distances = new Float64Array(MAX_JETS)
+
   function update(fleet: Set<{ wash: ReturnType<typeof createEngineWash> }>, camera: THREE.Vector3) {
-    let count = 0
+    uniforms.uHasWash.value = false
+    if (camera.y >= RANGE) return
+    // Snap to whole cells so turning the camera cannot move the wash.
+    origin.set(Math.floor(camera.x / CELL) - SIZE / 2, Math.floor(camera.z / CELL) - SIZE / 2).multiplyScalar(CELL)
     for (const { wash } of fleet) {
-      for (const { frame, shape } of wash.jets) {
-        if (!shape.z || count === MAX_JETS) continue
-        const distance = Math.hypot(camera.x - frame.x, camera.z - frame.y, camera.y)
-        if (distance >= 65) continue
-        // Keep only the two nearest jets at pixel resolution.
-        let i = count++
-        while (i > 0 && distance < distances[i - 1]) {
-          distances[i] = distances[i - 1]
-          frames[i].copy(frames[i - 1])
-          shapes[i].copy(shapes[i - 1])
-          i--
+      for (const jet of wash.jets) {
+        if (!jet.active) continue
+        const time = jet.time
+        for (const sample of jet.samples) {
+          const age = time - sample.born
+          if (age < 0 || age >= sample.life) continue
+          const x = sample.x + sample.vx * age
+          const z = sample.z + sample.vz * age
+          const d2 = (x - camera.x) ** 2 + (z - camera.z) ** 2 + camera.y ** 2
+          if (d2 >= RANGE ** 2) continue
+          const fade = 1 - THREE.MathUtils.smoothstep(d2, 45 ** 2, RANGE ** 2)
+          const t = age / sample.life
+          const strength = 255 * sample.power * fade * THREE.MathUtils.smoothstep(t, 0, 0.09)
+            * (1 - THREE.MathUtils.smoothstep(t, 0.05, 1))
+          if (strength < 1) continue
+          if (!uniforms.uHasWash.value) {
+            data.fill(0)
+            uniforms.uHasWash.value = true
+          }
+          stamp((x - origin.x) / CELL - 0.5, (z - origin.y) / CELL - 0.5,
+            (sample.radius + sample.spread * age) / CELL, strength)
         }
-        distances[i] = distance
-        frames[i].copy(frame)
-        shapes[i].copy(shape)
-        shapes[i].z *= 1 - THREE.MathUtils.smoothstep(distance, 45, 65)
       }
     }
-    uniforms.uJetCount.value = count
+    if (uniforms.uHasWash.value) map.needsUpdate = true
+  }
+
+  // Max keeps overlapping samples from whitening the entire plume.
+  function stamp(x: number, z: number, radius: number, strength: number) {
+    const minX = Math.max(1, Math.ceil(x - radius)), maxX = Math.min(SIZE - 2, Math.floor(x + radius))
+    const minZ = Math.max(1, Math.ceil(z - radius)), maxZ = Math.min(SIZE - 2, Math.floor(z + radius))
+    const inv = 1 / (radius * radius)
+    for (let j = minZ; j <= maxZ; j++) {
+      const row = 1 - (j - z) ** 2 * inv
+      for (let i = minX; i <= maxX; i++) {
+        const weight = row - (i - x) ** 2 * inv
+        if (weight <= 0) continue
+        const index = j * SIZE + i
+        data[index] = Math.max(data[index], strength * weight * weight)
+      }
+    }
   }
   return { uniforms, update }
 }
 
 export const washGlsl = /* glsl */ `
-  uniform int uJetCount;
-  uniform vec4 uJetFrames[${MAX_JETS}];
-  uniform vec4 uJetShapes[${MAX_JETS}];
-  varying vec4 vJets;
-  varying float vDistantWash;
-
-  vec2 jetCoords(vec2 p, vec4 frame) {
-    vec2 d = p - frame.xy;
-    return vec2(dot(d, frame.zw), dot(d, vec2(frame.w, -frame.z)));
-  }
-
-  // Entrainment widens the jet and dilutes the core downstream.
-  float jetStrength(vec2 p, vec4 shape) {
-    float t = p.x * shape.x;
-    float radius = shape.y + 0.18 * p.x;
-    if (t <= 0.0 || t >= 1.0 || abs(p.y) >= radius) return 0.0;
-    float edge = 1.0 - smoothstep(0.0, radius, abs(p.y));
-    return shape.z * edge * smoothstep(0.0, 0.09, t) * (1.0 - smoothstep(0.05, 1.0, t));
+  uniform sampler2D uWashMap;
+  uniform vec2 uWashOrigin;
+  uniform bool uHasWash;
+  float washAt(vec2 p) {
+    vec2 uv = (p - uWashOrigin) / ${(SIZE * CELL).toFixed(1)};
+    return texture2D(uWashMap, uv).r;
   }
 `
