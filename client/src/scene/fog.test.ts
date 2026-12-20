@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { environment, updateEnvironment } from './environment'
-import { fogAmount, fogSeconds, startFog } from './fog'
+import { CLEAR_FAR, fogAmount, fogFarPlane, fogSeconds, startFog } from './fog'
 
 describe('lake fog', () => {
   afterEach(() => { vi.restoreAllMocks() })
@@ -67,6 +67,24 @@ describe('lake fog', () => {
     now.mockReturnValue(40_000 + 1_440_000)
     expect(fogSeconds()).toBe(snapshot + 1440)
     expect(fogAmount(fogSeconds())).toBe(fogAmount(snapshot + 1440))
+  })
+
+  it('clips only fully obscured scenery and restores the clear view as fog lifts', () => {
+    const far = (amount: number) => {
+      updateEnvironment(720, amount)
+      return fogFarPlane(amount, environment.fogDensity)
+    }
+    expect(far(0)).toBe(CLEAR_FAR)
+    const mist = far(0.25)
+    expect(mist).toBeLessThan(CLEAR_FAR)
+    expect(far(1)).toBeLessThan(mist)
+    for (let i = 100; i >= 25; i--) {
+      const depth = far(i / 100)
+      const contrast = Math.exp(-((depth * environment.fogDensity) ** 2))
+      expect(contrast).toBeLessThan(1 / 255)
+    }
+    expect(far(0.24)).toBe(CLEAR_FAR)
+    expect(far(0)).toBe(CLEAR_FAR)
   })
 
   it('softens the sun and restores clear visibility when fog lifts', () => {

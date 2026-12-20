@@ -18,11 +18,12 @@ import { cameraControlGain, helmLookLocal, helmMinDistance, PHONE_HELM } from '.
 import { Buoys } from './Buoys'
 import { gameMinutes } from './dayClock'
 import { environment, updateEnvironment } from './environment'
-import { fogAmount, fogSeconds } from './fog'
+import { CLEAR_FAR, fogAmount, fogFarPlane, fogSeconds } from './fog'
+import { FogWisps } from './FogWisps'
 import { dockBoxes, dockPiles } from './harborLayout'
 import { NightLights } from './NightLights'
 import { Harbors } from './Harbors'
-import { MAX_FPS, perf, QUALITY_PRESETS, useQuality } from './quality'
+import { MAX_FPS, perf, QUALITY_PRESETS, useFogWisps, useQuality } from './quality'
 import { createFramePacer, notifyRenderFrame } from './framePacing'
 import { CameraGuard } from './CameraGuard'
 import { Sky } from './Sky'
@@ -120,7 +121,7 @@ function Lighting() {
   const sky = useRef<THREE.HemisphereLight>(null)
   const sun = useRef<THREE.DirectionalLight>(null)
 
-  useFrame(({ scene, gl }) => {
+  useFrame(({ scene, gl, camera }) => {
     updateEnvironment(gameMinutes(), fogAmount(fogSeconds()))
     const { hemiSky, hemiGround, sunColor, sunDirection, fogColor } = environment
     sky.current!.color.copy(hemiSky)
@@ -130,6 +131,11 @@ function Lighting() {
     if (scene.fog instanceof THREE.FogExp2) {
       scene.fog.color.copy(fogColor)
       scene.fog.density = environment.fogDensity
+    }
+    const far = fogFarPlane(environment.fogAmount, environment.fogDensity)
+    if (camera.far !== far) {
+      camera.far = far
+      camera.updateProjectionMatrix()
     }
     gl.setClearColor(fogColor)
   })
@@ -163,6 +169,7 @@ function usePhoneHelm() {
 
 function World({ mapPromise }: { mapPromise: Promise<MapData> }) {
   const map = use(mapPromise)
+  const wisps = useFogWisps()
   const docks = useMemo(() => dockBoxes(map), [map])
   const posts = useMemo(() => dockPiles(docks), [docks])
   // Keep the initial berth for the camera and the hull even if the roster changes.
@@ -215,8 +222,8 @@ function World({ mapPromise }: { mapPromise: Promise<MapData> }) {
 
   return (
     <>
-      <Sky cloudMap={map.textures.detail} />
       <Lighting />
+      <Sky cloudMap={map.textures.detail} />
       <Terrain map={map} />
       <WindClock />
       <Trees map={map} />
@@ -228,6 +235,7 @@ function World({ mapPromise }: { mapPromise: Promise<MapData> }) {
           <RemoteFleet map={map} />
         </Water>
       </NightLights>
+      {wisps && <FogWisps detail={map.textures.detail} />}
       <ChallengeMarkers />
       <ChallengeDirector />
       <OrbitControls
@@ -278,7 +286,7 @@ export function Scene({ onReady }: { onReady?: () => void }) {
       dpr={[1, QUALITY_PRESETS[quality].maxDpr]}
       // 1.5 m keeps depth on the far shore. CameraGuard closes it in when the
       // lens nears a solid, so the hull does not open up before the camera arrives.
-      camera={{ fov: 55, near: 1.5, far: 45000 }}
+      camera={{ fov: 55, near: 1.5, far: CLEAR_FAR }}
       onCreated={({ gl, scene }) => {
         gl.toneMapping = THREE.ACESFilmicToneMapping
         gl.toneMappingExposure = 1.0

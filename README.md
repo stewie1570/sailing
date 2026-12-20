@@ -65,6 +65,7 @@ Unity-WebGL because:
 | Hull wakes | Bow and stern waves use the lake's lighting, ripples and whitecaps. The nearest moving hull gets fine detail per pixel. Other nearby wakes use the water vertices. | No extra draws or triangles. One shared 288 KiB texture, at most one extra sample per water pixel |
 | Propeller wash | All nearby jets share a 256 × 256 single-channel map centred on the orbit target. The lake shader samples it only inside that patch and reuses the ripple map inside the wash. | No extra draws or triangles. One 64 KiB upload per frame with visible wash, up to 1.875 MiB/s at 30 FPS |
 | Sky | Analytic gradient dome shared with the water reflection + a 2-tap cloud layer | 1 draw |
+| Fog wisps | Wind carries a repeating patch of 64 curved strips near the surface. Each uses one sample of the existing cloud texture. The camera skips distant scenery once fog obscures it. | 1 draw, 1,024 triangles. No draw in clear weather, high overhead or when switched off |
 | Trees | Instanced palms grouped in 2 km cells. Palms switch to full detail within 650 m and back to simplified geometry beyond 800 m. | Up to 2 draws per visible cell |
 | Buoys / harbours | Instanced primitives; buoys bob with the swell | 5 draws |
 
@@ -113,6 +114,8 @@ The ferry is a double-ended hull with one bow pod and one stern pod; its bridge 
 The small clock beside the speed shows lake time. Each new solo outing or hosted room starts at a random time of day. Each real minute advances the clock by one hour, so a full day takes **24 minutes**. The sun rises in the east at 06:00 and sets in the west at 18:00. Guests join at the host's time of day.
 
 Fog covers the lake about **25% of the time**. Each spell ranges from light mist to dense fog and lasts 75–165 real seconds, including 30 seconds to roll in and 30 seconds to lift. The clear interval varies, and everyone in a room sees the same fog, even when joining mid-spell.
+
+Low wisps drift across the deck with the wind. On slower devices, open the in-game menu and switch **Fog wisps** off. The setting stays on that device and leaves the shared visibility unchanged.
 
 At dusk, warm lamps mark the dock walkways and the ends of the fingers. Underway, boats carry red on the port rail (left) and green on the starboard rail (right). Both lights stay on as you move the camera, though the boat can block your view of either lamp. A white light faces astern. The motorboat, the ferry and a sloop using its engines also show a forward-facing white mast light. Running lights switch off when moored.
 

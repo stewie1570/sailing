@@ -2,6 +2,7 @@ import { useFrame } from '@react-three/fiber'
 import { useMemo } from 'react'
 import * as THREE from 'three'
 import { environment, skyGlsl, skyUniforms } from './environment'
+import { OPAQUE_HORIZON } from './fog'
 
 const vertexShader = /* glsl */ `
   varying vec3 vDir;
@@ -61,7 +62,7 @@ const fragmentShader = /* glsl */ `
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
     // Meet the lake at the same display colour, veiling clouds and stars last.
-    float veil = smoothstep(0.0, 0.25, uFogAmount) * (1.0 - smoothstep(0.0, 0.35, dir.y));
+    float veil = smoothstep(0.0, ${OPAQUE_HORIZON}, uFogAmount) * (1.0 - smoothstep(0.0, 0.35, dir.y));
     gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, mix(veil, 1.0, uFogAmount));
   }
 `

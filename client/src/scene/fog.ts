@@ -34,3 +34,14 @@ export function fogAmount(seconds: number) {
   const peak = 0.25 + 0.75 * draw(seed + 3)
   return peak * MathUtils.smoothstep(Math.min(age, duration - age), 0, FADE)
 }
+
+export const CLEAR_FAR = 45000
+export const OPAQUE_HORIZON = 0.25
+
+/** Once the sky meets the fog below the horizon, skip geometry beyond
+ * exp(-3²) remaining contrast. Round up to avoid rebuilding the projection
+ * for every small change during a fade. */
+export function fogFarPlane(amount: number, density: number) {
+  if (amount < OPAQUE_HORIZON) return CLEAR_FAR
+  return Math.ceil(3 / density / 100) * 100
+}
