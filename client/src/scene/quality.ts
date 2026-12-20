@@ -28,7 +28,6 @@ export const QUALITY_PRESETS: Record<QualityLevel, QualityPreset> = {
 if (typeof localStorage !== 'undefined') {
   localStorage.removeItem('sailing.pixels')
   localStorage.removeItem('sailing.quality')
-  localStorage.removeItem('sailing.fogWisps')
 }
 
 /** The picture is fixed at low. */
