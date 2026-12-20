@@ -215,13 +215,14 @@ function World({ mapPromise }: { mapPromise: Promise<MapData> }) {
       <Lighting />
       <Terrain map={map} />
       <WindClock />
-      <Water map={map} />
       <Trees map={map} />
       <Buoys map={map} />
       <NightLights posts={posts}>
         <Harbors map={map} docks={docks} posts={posts} />
-        <PlayerBoat map={map} slot={slot} />
-        <RemoteFleet map={map} />
+        <Water map={map}>
+          <PlayerBoat map={map} slot={slot} />
+          <RemoteFleet map={map} />
+        </Water>
       </NightLights>
       <ChallengeMarkers />
       <ChallengeDirector />

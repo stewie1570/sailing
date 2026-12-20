@@ -33,7 +33,7 @@ import { useRemotePose } from './useRemotePose'
 import { apparentWind } from './sail'
 import { enginesRunning } from './telemetry'
 import { getWind } from './wind'
-import { createEngineWash, createHullWake, disposeEngineWash, disposeHullWake, poseEngineWash, poseHullWake } from './wash'
+import { createEngineWash, disposeEngineWash, poseEngineWash } from './wash'
 
 /**
  * Someone else's hull, posed from the snapshot they publish. The local boat
@@ -63,7 +63,6 @@ export function RemoteBoat({ playerId, map }: { playerId: string; map: MapData }
   const stbdProp = useMemo(() => buildPropeller(), [])
   const portWash = useMemo(() => createEngineWash(1), [])
   const stbdWash = useMemo(() => createEngineWash(-1), [])
-  const hullWake = useMemo(() => createHullWake(), [])
   const hardware = useMemo(() => helmHardware(), [])
   const nameTag = useMemo(() => makeNameSprite('Sailor'), [])
   const heel = useRef(0)
@@ -87,12 +86,11 @@ export function RemoteBoat({ playerId, map }: { playerId: string; map: MapData }
       }
       disposeEngineWash(portWash)
       disposeEngineWash(stbdWash)
-      disposeHullWake(hullWake)
       const material = nameTag.material as THREE.SpriteMaterial
       material.map?.dispose()
       material.dispose()
     }
-  }, [hull, fenders, wheel, boomMesh, sailMesh, jibMesh, spinMesh, vaneMesh, rudderMesh, portProp, stbdProp, portWash, stbdWash, hullWake, nameTag])
+  }, [hull, fenders, wheel, boomMesh, sailMesh, jibMesh, spinMesh, vaneMesh, rudderMesh, portProp, stbdProp, portWash, stbdWash, nameTag])
 
   useFrame((state, delta) => {
     showLights('off')
@@ -162,7 +160,6 @@ export function RemoteBoat({ playerId, map }: { playerId: string; map: MapData }
     if (stbdSpinRef.current) stbdSpinRef.current.rotation.z -= ship.starboard * 16 * spin
     poseEngineWash(portWash, ship.port, ship.rudder, time)
     poseEngineWash(stbdWash, ship.starboard, ship.rudder, time)
-    poseHullWake(hullWake, ship.speed, ship.rudder, time)
   })
 
   const wheelPos = hardware.wheel
@@ -208,7 +205,6 @@ export function RemoteBoat({ playerId, map }: { playerId: string; map: MapData }
       <primitive object={lines.mesh} />
       <primitive object={portWash.mesh} />
       <primitive object={stbdWash.mesh} />
-      <primitive object={hullWake.mesh} />
     </group>
   )
 }

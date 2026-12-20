@@ -21,8 +21,8 @@ import { makeNameSprite, retitle } from './RemoteBoat'
 import { publishWheel, publishWheelWorld } from './telemetry'
 import { useLocalHull } from './useLocalHull'
 import { useRemotePose } from './useRemotePose'
-import { createEngineWash, createHullWake, disposeEngineWash, disposeHullWake, poseEngineWash, poseHullWake } from './wash'
-import { MOTOR_LOA, vesselView } from './vessel'
+import { createEngineWash, disposeEngineWash, poseEngineWash } from './wash'
+import { vesselView } from './vessel'
 import { getWind } from './wind'
 
 const PROP_Z = -0.34
@@ -39,7 +39,6 @@ function useMotorModel(map: MapData) {
   // The rotating hub covers the end of the 45 mm radius steering shaft.
   const wheel = useMemo(() => buildWheel(0.05 / WHEEL_SCALE), [])
   const wash = useMemo(() => createEngineWash(0, PROP_Z), [])
-  const wake = useMemo(() => createHullWake(-MOTOR_LOA / 2, 1), [])
   const leg = useRef<THREE.Group>(null)
   const jet = useRef<THREE.Group>(null)
 
@@ -50,16 +49,14 @@ function useMotorModel(map: MapData) {
       else mesh.material.dispose()
     }
     disposeEngineWash(wash)
-    disposeHullWake(wake)
-  }, [hull, engine, prop, wheel, wash, wake])
+  }, [hull, engine, prop, wheel, wash])
 
-  function animate(time: number, dt: number, throttle: number, steering: number, speed: number) {
+  function animate(time: number, dt: number, throttle: number, steering: number) {
     wheel.rotation.set(0, 0, steering * WHEEL_LOCK)
     if (leg.current) leg.current.rotation.y = steering * RUDDER_LOCK
     if (jet.current) jet.current.rotation.y = steering * RUDDER_LOCK
     prop.rotateZ(throttle * 24 * dt)
     poseEngineWash(wash, throttle, 0, time)
-    poseHullWake(wake, speed, steering, time)
   }
 
   const model = (
@@ -73,12 +70,9 @@ function useMotorModel(map: MapData) {
     </>
   )
   const foam = (
-    <>
-      <group ref={jet} position={[0, 0, MOTOR_Z]}>
-        <primitive object={wash.mesh} />
-      </group>
-      <primitive object={wake.mesh} />
-    </>
+    <group ref={jet} position={[0, 0, MOTOR_Z]}>
+      <primitive object={wash.mesh} />
+    </group>
   )
   return { animate, model, foam, lights, stepDocking, motion }
 }
@@ -147,7 +141,7 @@ export function Motorboat({ map, slot = 0 }: { map: MapData; slot?: number }) {
     const dock = docking?.state === 'moored' ? docking.dock : null
     const y = rideWaves(pose, time, wreck.depth, dock)
     lights(dock || wreck.phase !== 'sail' ? 'off' : 'power')
-    animate(time, Math.min(delta, 0.1), drive.rpm, drive.steering, pose.speed)
+    animate(time, Math.min(delta, 0.1), drive.rpm, drive.steering)
     const deck = attitude.current
     if (!deck) return
     hub.copy(MOTOR_WHEEL).applyMatrix4(deck.matrixWorld)
@@ -207,7 +201,7 @@ export function RemoteMotorboat({ map, playerId }: { map: MapData; playerId: str
     const dock = docking?.state === 'moored' && !ship.speed && !ship.sway ? docking.dock : null
     rideWaves(pose, time, pose.sink, dock)
     lights(dock || ship.sink ? 'off' : 'power')
-    animate(time, dt, ship.starboard, ship.rudder, ship.speed)
+    animate(time, dt, ship.starboard, ship.rudder)
   })
 
   return (

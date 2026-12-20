@@ -46,7 +46,7 @@ import { noteLocalShip } from '../../net/session'
 import { activeClaim, freshWreck } from './ram'
 import { useLocalHull } from './useLocalHull'
 import { enginesRunning, publishWheel, publishWheelWorld } from './telemetry'
-import { createEngineWash, createHullWake, disposeEngineWash, disposeHullWake, poseEngineWash, poseHullWake } from './wash'
+import { createEngineWash, disposeEngineWash, poseEngineWash } from './wash'
 
 type OrbitLike = { target: THREE.Vector3; update: () => void }
 
@@ -62,7 +62,7 @@ function disposeMesh(mesh: THREE.Mesh) {
 }
 
 /**
- * The player's sloop. Twin screws and a rudder, a wash ribbon off each screw, a stern wake once she has way on, a main on the boom, a jib
+ * The player's sloop. Twin screws and a rudder, a wash ribbon off each screw, a main on the boom, a jib
  * on the forestay, and an asymmetric spinnaker. The wheel and the blade turn with the helm. Each sail swings
  * only as far as its sheet allows, and the wind pushes it out. The hull stops when it
  * meets the shore, a dock, or any other solid mesh. Fenders hung in a harbor are
@@ -100,7 +100,6 @@ export function Boat({ map, slot = 0 }: { map: MapData; slot?: number }) {
   const stbdProp = useMemo(() => buildPropeller(), [])
   const portWash = useMemo(() => createEngineWash(1), [])
   const stbdWash = useMemo(() => createEngineWash(-1), [])
-  const hullWake = useMemo(() => createHullWake(), [])
   const hardware = useMemo(() => helmHardware(), [])
   const { pose, world, wreckRef, stepHull } = useLocalHull(map, slot, 'sail')
   const heel = useRef(0)
@@ -135,9 +134,8 @@ export function Boat({ map, slot = 0 }: { map: MapData; slot?: number }) {
       for (const mesh of [hull, fenders, wheel, boomMesh, sailMesh, jibMesh, spinMesh, vaneMesh, rudderMesh, portProp, stbdProp]) disposeMesh(mesh)
       disposeEngineWash(portWash)
       disposeEngineWash(stbdWash)
-      disposeHullWake(hullWake)
     }
-  }, [hull, fenders, wheel, boomMesh, sailMesh, jibMesh, spinMesh, vaneMesh, rudderMesh, portProp, stbdProp, portWash, stbdWash, hullWake])
+  }, [hull, fenders, wheel, boomMesh, sailMesh, jibMesh, spinMesh, vaneMesh, rudderMesh, portProp, stbdProp, portWash, stbdWash])
 
   useEffect(() => {
     if (!import.meta.env.DEV) return
@@ -297,7 +295,6 @@ export function Boat({ map, slot = 0 }: { map: MapData; slot?: number }) {
     if (stbdSpinRef.current) stbdSpinRef.current.rotation.z -= drive.starboard * 16 * spin
     poseEngineWash(portWash, drive.port, drive.rudder, time)
     poseEngineWash(stbdWash, drive.starboard, drive.rudder, time)
-    poseHullWake(hullWake, pose.speed, drive.rudder, time)
 
     const g = group.current
     // Sinking takes the keel's righting moment with it, so the lean eases out.
@@ -404,7 +401,6 @@ export function Boat({ map, slot = 0 }: { map: MapData; slot?: number }) {
       <primitive object={lines.mesh} />
       <primitive object={portWash.mesh} />
       <primitive object={stbdWash.mesh} />
-      <primitive object={hullWake.mesh} />
     </group>
   )
 }

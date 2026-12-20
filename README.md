@@ -62,6 +62,7 @@ Unity-WebGL because:
 | --- | --- | --- |
 | Terrain | A 16-bit heightmap displaces a static grid. Twelve tiles share the grid's vertices, normals and UVs so the renderer can skip offscreen tiles without seams. | 1 draw per visible tile, 8,192 triangles each on low |
 | Water | One grid with a dense centre. Vertices follow the swell and nearby wind waves. Two normal-map samples add ripples to the sky reflection, sun glitter and occasional whitecaps. An 8-bit depth texture controls colour, transparency, wave shelter and shoreline foam. | 1 draw, 8,192 triangles on low |
+| Hull wakes | Bow and stern waves use the lake's lighting, ripples and whitecaps. The nearest moving hull gets fine detail per pixel. Other nearby wakes use the water vertices. | No extra draws or triangles. One shared 288 KiB texture, at most one extra sample per water pixel |
 | Sky | Analytic gradient dome shared with the water reflection + a 2-tap cloud layer | 1 draw |
 | Trees | Instanced palms grouped in 2 km cells. Palms switch to full detail within 650 m and back to simplified geometry beyond 800 m. | Up to 2 draws per visible cell |
 | Buoys / harbours | Instanced primitives; buoys bob with the swell | 5 draws |
@@ -137,6 +138,8 @@ The [wave model](client/src/scene/boat/waves.ts) samples the lake's long swell a
 As speed builds, flow along the hull damps short-wave motion. The model scales speed by waterline length using the Froude number. The sloop gets extra roll damping from its keel, even under engine. Sails that are drawing also steady the roll around the boat's usual heel. This effect fades as the sails luff or furl. Speed and wave direction still matter, so a faster ride can feel rougher on some headings.
 
 The [water surface](client/src/scene/Water.tsx) uses the same wave directions, phases and amplitudes as the hulls. Its grid follows the camera in whole 2 m steps so the waves stay anchored in world space. The shader calculates height and slope at nearby vertices. Short waves fade between 38 and 54 m from the camera as grid spacing increases. The long swell, reflections and fine ripples continue beyond that range.
+
+The bow wave builds as the boat picks up speed, even under sail or coasting. Waves spread from both stern quarters and bend with the turn. On the double-ended ferry the pattern reverses with travel. These waves are visual only. Propeller wash still follows the individual throttles.
 
 Each player's device animates the surface, hulls and fittings locally. Hull size, speed and sail trim affect how the boat rides those waves. The collision waterline and steering forces stay unchanged. The longer swell still drives drift. Mooring lines follow the moving cleats while their other ends stay fixed to the piles.
 
