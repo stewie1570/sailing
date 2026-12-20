@@ -23,7 +23,7 @@ import { FogWisps } from './FogWisps'
 import { dockBoxes, dockPiles } from './harborLayout'
 import { NightLights } from './NightLights'
 import { Harbors } from './Harbors'
-import { MAX_FPS, perf, QUALITY_PRESETS, useFogWisps, useQuality } from './quality'
+import { MAX_FPS, perf, QUALITY_PRESETS, useQuality } from './quality'
 import { createFramePacer, notifyRenderFrame } from './framePacing'
 import { CameraGuard } from './CameraGuard'
 import { Sky } from './Sky'
@@ -169,7 +169,6 @@ function usePhoneHelm() {
 
 function World({ mapPromise }: { mapPromise: Promise<MapData> }) {
   const map = use(mapPromise)
-  const wisps = useFogWisps()
   const docks = useMemo(() => dockBoxes(map), [map])
   const posts = useMemo(() => dockPiles(docks), [docks])
   // Keep the initial berth for the camera and the hull even if the roster changes.
@@ -235,7 +234,7 @@ function World({ mapPromise }: { mapPromise: Promise<MapData> }) {
           <RemoteFleet map={map} />
         </Water>
       </NightLights>
-      {wisps && <FogWisps detail={map.textures.detail} />}
+      <FogWisps detail={map.textures.detail} />
       <ChallengeMarkers />
       <ChallengeDirector />
       <OrbitControls

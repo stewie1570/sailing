@@ -8,13 +8,12 @@ import { HelmDock } from './HelmDock'
 import { AisNote } from './AisNote'
 import { NavMap } from './NavMap'
 import { WheelSlider } from './WheelSlider'
-import { perf, setFogWisps, useFogWisps } from '../scene/quality'
+import { perf } from '../scene/quality'
 import { formatTime, gameMinutes } from '../scene/dayClock'
 import { subscribeRenderFrame } from '../scene/framePacing'
 import { canFullscreen, enterFullscreen, exitFullscreen, fullscreenElement } from './fullscreen'
 
 function SimMenu() {
-  const wisps = useFogWisps()
   const [open, setOpen] = useState(false)
   const [fullscreen, setFullscreen] = useState(() => !!fullscreenElement())
   const [fullscreenOk] = useState(canFullscreen)
@@ -83,14 +82,6 @@ function SimMenu() {
             }}
           >
             Challenge
-          </button>
-          <button
-            type="button"
-            role="menuitemcheckbox"
-            aria-checked={wisps}
-            onClick={() => setFogWisps(!wisps)}
-          >
-            Fog wisps {wisps ? 'on' : 'off'}
           </button>
           {fullscreenOk && (
             <button
