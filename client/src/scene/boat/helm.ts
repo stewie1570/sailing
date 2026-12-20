@@ -1,5 +1,6 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { bothTaut, jibSheetRoom } from './jibSheets'
+import { telemetry } from './telemetry'
 
 export interface Helm {
   /** −1 full astern, 0 stop, +1 full ahead. */
@@ -80,6 +81,10 @@ export function getHelm(): HelmState {
 export function setHeadingHold(heldYaw: number | null) {
   helm = { ...helm, rudder: 0, heldYaw }
   listeners.forEach((listener) => listener())
+}
+
+export function toggleHeadingHold() {
+  if (telemetry.ready) setHeadingHold(helm.heldYaw === null ? telemetry.yaw : null)
 }
 
 /** A new outing starts stopped, furled, and amidships. The sliders read this store. */

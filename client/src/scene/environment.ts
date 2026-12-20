@@ -38,6 +38,7 @@ const night = {
   tint: new THREE.Color(0.032, 0.064, 0.135),
 }
 
+const CLEAR_HAZE = 0.000095
 const paletteKeys = Object.keys(day) as (keyof typeof day)[]
 const sunlight = new THREE.Color(1, 0.93, 0.82)
 const lowSun = new THREE.Color(1, 0.38, 0.12)
@@ -58,13 +59,14 @@ export const environment = {
   hemiSky: day.hemiSky.clone(),
   hemiGround: day.hemiGround.clone(),
   fogColor: day.fogColor.clone(),
-  fogDensity: 0.000095,
+  fogDensity: CLEAR_HAZE,
+  fogAmount: 0,
   tint: day.tint.clone(),
   waterDeep: new THREE.Color(0.02, 0.09, 0.15),
   waterShallow: new THREE.Color(0.07, 0.36, 0.34),
 }
 
-export function updateEnvironment(minutes: number) {
+export function updateEnvironment(minutes: number, fog = 0) {
   // +x east at 06:00, a tilted arc through the southern sky, -x west at 18:00.
   const angle = (minutes / 60 - 6) * Math.PI / 12
   const height = Math.sin(angle) * Math.SQRT1_2
@@ -80,6 +82,13 @@ export function updateEnvironment(minutes: number) {
     environment[key].lerpColors(night[key], twilight[key], twilightAmount).lerp(day[key], daylight)
   }
 
+  // Exp2 fog removes 95% of contrast at about 2.4 km in light mist
+  // and 170 m in a dense bank. Keep the original haze between spells.
+  environment.fogAmount = fog
+  environment.fogDensity = CLEAR_HAZE + 0.01 * fog * fog
+  environment.skyHorizon.lerp(environment.fogColor, fog)
+  environment.skyZenith.lerp(environment.fogColor, fog * 0.75)
+
   // Daylight passing through the cloth brightens the shaded tack. After
   // sunset, the same moon and sky that light the hull also light the sails.
   environment.sailFill.copy(whiteCloth).multiply(environment.tint).multiplyScalar(daylight)
@@ -94,6 +103,7 @@ export function updateEnvironment(minutes: number) {
     sunColor.lerpColors(lowSun, sunlight, daylight)
       .multiplyScalar(THREE.MathUtils.smoothstep(height, -0.13, 0.06))
   }
+  sunColor.multiplyScalar(1 - fog * 0.9)
 }
 
 /**

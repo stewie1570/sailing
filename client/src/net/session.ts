@@ -7,6 +7,7 @@ import { telemetry } from '../scene/boat/telemetry'
 import { getVessel, vesselKind, type VesselKind } from '../scene/boat/vessel'
 import { followWind, getWind, releaseWind, resetWind } from '../scene/boat/wind'
 import { gameMinutes, startDay } from '../scene/dayClock'
+import { fogSeconds, startFog } from '../scene/fog'
 import { exitFullscreen } from '../ui/fullscreen'
 import { clearAis, receiveAis } from './aisMail'
 import {
@@ -409,6 +410,7 @@ async function broadcastRoster() {
   const message: RoomMessage = {
     code: state.code,
     gameMinutes: gameMinutes(),
+    fogSeconds: fogSeconds(),
     seats: hostSeats.map((seat) => ({ ...seat })),
     wind: windSample(),
   }
@@ -420,7 +422,10 @@ async function broadcastRoster() {
 }
 
 function acceptHost() {
-  if (state.phase !== 'sailing') startDay()
+  if (state.phase !== 'sailing') {
+    startDay()
+    startFog()
+  }
   hostSeats = [{ playerId: state.playerId, name: state.name, host: true, slot: 0 }]
   publishRoster()
   update({ phase: 'sailing', link: 'up', error: null, notice: null })
@@ -551,6 +556,12 @@ function onRoom(room: RoomMessage) {
   if (!mine) {
     if (state.phase === 'sailing') requestPresent()
     return
+  }
+  const seconds = room.fogSeconds
+  if (typeof seconds === 'number' && Number.isFinite(seconds) && seconds >= 0) {
+    startFog(seconds)
+  } else if (state.phase !== 'sailing') {
+    startFog()
   }
   const minutes = room.gameMinutes
   if (typeof minutes === 'number' && minutes >= 0 && minutes < 24 * 60) {
@@ -742,6 +753,7 @@ export function sailAlone(rawName: string) {
   releaseWind()
   resetWind()
   startDay()
+  startFog()
   clearShips()
   hostSeats = []
   update({

@@ -211,9 +211,9 @@ const fragmentShader = /* glsl */ `
     alpha *= smoothstep(-0.6, -0.2, depth); // fully hidden over land
 
     gl_FragColor = vec4(col, alpha);
-    #include <fog_fragment>
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
+    #include <fog_fragment>
   }
 `
 

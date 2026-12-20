@@ -67,9 +67,9 @@ const fragmentShader = /* glsl */ `
     col *= mix(1.0, 0.55, smoothstep(0.4, 18.0, depth));
 
     gl_FragColor = vec4(col, 1.0);
-    #include <fog_fragment>
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
+    #include <fog_fragment>
   }
 `
 

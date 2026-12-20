@@ -18,6 +18,7 @@ import { cameraControlGain, helmLookLocal, helmMinDistance, PHONE_HELM } from '.
 import { Buoys } from './Buoys'
 import { gameMinutes } from './dayClock'
 import { environment, updateEnvironment } from './environment'
+import { fogAmount, fogSeconds } from './fog'
 import { dockBoxes, dockPiles } from './harborLayout'
 import { NightLights } from './NightLights'
 import { Harbors } from './Harbors'
@@ -120,13 +121,16 @@ function Lighting() {
   const sun = useRef<THREE.DirectionalLight>(null)
 
   useFrame(({ scene, gl }) => {
-    updateEnvironment(gameMinutes())
+    updateEnvironment(gameMinutes(), fogAmount(fogSeconds()))
     const { hemiSky, hemiGround, sunColor, sunDirection, fogColor } = environment
     sky.current!.color.copy(hemiSky)
     sky.current!.groundColor.copy(hemiGround)
     sun.current!.color.copy(sunColor)
     sun.current!.position.copy(sunDirection).multiplyScalar(5000)
-    scene.fog?.color.copy(fogColor)
+    if (scene.fog instanceof THREE.FogExp2) {
+      scene.fog.color.copy(fogColor)
+      scene.fog.density = environment.fogDensity
+    }
     gl.setClearColor(fogColor)
   })
 

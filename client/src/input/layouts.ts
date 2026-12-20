@@ -54,11 +54,12 @@ const axis = (index: number, sign: 1 | -1): ControlAssignment => ({ source: 'axi
  * Bottom face button toggles active throttles, or sheets the main in. Top face button eases the main.
  * Left face button zooms in, right zooms out. Bumpers furl the jib, triggers hoist the main.
  * The triggers are buttons 6 and 7, analog from 0 to 1, not extra stick axes.
- * Start switches engine and sailing. The d-pad looks around.
+ * Back toggles heading hold. Start switches engine and sailing. The d-pad looks around.
  */
 const STANDARD_ASSIGNMENTS = {
   shared: {
     toggleHelm: button(9),
+    toggleHeadingHold: button(8),
     zoomIn: button(2),
     zoomOut: button(1),
     lookPort: button(14),

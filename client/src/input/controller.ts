@@ -1,6 +1,6 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { nudgeCamera } from '../scene/cameraDrive'
-import { controlDrag, getHelm, updateHelm, type Helm, type HelmMode } from '../scene/boat/helm'
+import { controlDrag, getHelm, toggleHeadingHold, updateHelm, type Helm, type HelmMode } from '../scene/boat/helm'
 import { ferryStickPatch, podDrag, updatePods, type StickMemory } from '../scene/boat/pods'
 import { getVessel } from '../scene/boat/vessel'
 import {
@@ -134,6 +134,17 @@ function loadSaved(): SavedController {
     let bindings = bindingsFrom(parsed.bindings)
     const layout = layoutFromSaved(parsed.layout, bindings)
     if (layout === 'default' && !hasAny(bindings)) bindings = defaultBindings(DEFAULT_PAD_ID)
+    // Named presets are stored in full. Upgrade the previous preset only,
+    // leaving custom maps (including an intentionally empty row) untouched.
+    const padId = bindings.shared.toggleHelm?.padId
+    if (layout !== 'custom' && padId && !bindings.shared.toggleHeadingHold) {
+      const preset = defaultBindings(padId)
+      const upgraded = {
+        ...bindings,
+        shared: { ...bindings.shared, toggleHeadingHold: preset.shared.toggleHeadingHold },
+      }
+      if (sameBindingSets(upgraded, preset)) bindings = preset
+    }
     throttlesChosen = parsed.throttlesSet === true || layout === 'custom' || layout === 'default'
     return { activeThrottles: parsed.activeThrottles === true, helmMode, bindings, layout }
   } catch {
@@ -533,9 +544,11 @@ function apply(pads: readonly PadSample[], dt: number) {
 export function driveController(pads: readonly PadSample[], dt: number, held: Map<ActionId, number>) {
   const activeEdge = rising('toggleActive', pads, held)
   const helmEdge = rising('toggleHelm', pads, held)
+  const holdEdge = rising('toggleHeadingHold', pads, held)
   if (getVessel() !== 'sail') {
     if (activeEdge) setActiveThrottles(!state.activeThrottles)
   } else {
+    if (holdEdge) toggleHeadingHold()
     if (helmEdge) setHelmMode(state.helmMode === 'engine' ? 'sailing' : 'engine')
     if (state.helmMode === 'engine' && activeEdge) setActiveThrottles(!state.activeThrottles)
   }
@@ -579,9 +592,6 @@ export function useControllerLoop() {
       raf = requestAnimationFrame(tick)
 
       if (listening) {
-        // Swallow the press that assigns a row, so closing the dialog does not also toggle.
-        rising('toggleActive', pads, held)
-        rising('toggleHelm', pads, held)
         for (const pad of pads) {
           const hit = captureInput(seen.get(pad.index) ?? null, pad)
           seen.set(pad.index, pad)
@@ -590,6 +600,10 @@ export function useControllerLoop() {
             break
           }
         }
+        // Sample the new bindings so the press that assigned a toggle is swallowed.
+        rising('toggleActive', pads, held)
+        rising('toggleHelm', pads, held)
+        rising('toggleHeadingHold', pads, held)
         for (const index of seen.keys()) {
           if (!pads.some((pad) => pad.index === index)) seen.delete(index)
         }
