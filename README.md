@@ -63,7 +63,7 @@ Unity-WebGL because:
 | Terrain | A 16-bit heightmap displaces a static grid. Twelve tiles share the grid's vertices, normals and UVs so the renderer can skip offscreen tiles without seams. | 1 draw per visible tile, 8,192 triangles each on low |
 | Water | One grid with a dense centre. Vertices follow the swell and nearby wind waves. Two normal-map samples add ripples to the sky reflection, sun glitter and occasional whitecaps. An 8-bit depth texture controls colour, transparency, wave shelter and shoreline foam. | 1 draw, 8,192 triangles on low |
 | Hull wakes | Bow and stern waves use the lake's lighting, ripples and whitecaps. The nearest moving hull gets fine detail per pixel. Other nearby wakes use the water vertices. | No extra draws or triangles. One shared 288 KiB texture, at most one extra sample per water pixel |
-| Propeller wash | All nearby jets share a 256 × 256 single-channel map. The lake shader samples it near the camera and reuses the ripple map inside the wash. | No extra draws or triangles. One 64 KiB upload per frame with visible wash, up to 1.875 MiB/s at 30 FPS |
+| Propeller wash | All nearby jets share a 256 × 256 single-channel map centred on the orbit target. The lake shader samples it only inside that patch and reuses the ripple map inside the wash. | No extra draws or triangles. One 64 KiB upload per frame with visible wash, up to 1.875 MiB/s at 30 FPS |
 | Sky | Analytic gradient dome shared with the water reflection + a 2-tap cloud layer | 1 draw |
 | Trees | Instanced palms grouped in 2 km cells. Palms switch to full detail within 650 m and back to simplified geometry beyond 800 m. | Up to 2 draws per visible cell |
 | Buoys / harbours | Instanced primitives; buoys bob with the swell | 5 draws |
@@ -144,7 +144,9 @@ The bow wave builds as the boat picks up speed, even under sail or coasting. Wav
 
 Propeller wash can appear even at a standstill. Each jet points against the thrust. The sloop’s rudder deflects forward-gear wash. A backing screw pushes water forward along its side. The outboard and ferry jets follow the actual leg and pod angles.
 
-Each propeller keeps up to three seconds of [wash history](client/src/scene/boat/wash.ts). Once released, a patch of churned water keeps its starting velocity in lake coordinates, even when the boat turns, shifts to neutral or reverses. The patches spread and fade to approximate the [mixing of twin propeller jets](https://doi.org/10.1007/s12205-019-1370-x). Drift speed, foam coverage, reverse spill angles and lifetime are visual estimates. The renderer reuses a fixed number of samples per engine and skips map uploads when no wash is nearby. These effects leave the boat physics unchanged.
+Each propeller keeps up to three seconds of [wash history](client/src/scene/boat/wash.ts). Once released, a patch of churned water keeps its starting velocity in lake coordinates, even when the boat turns, shifts to neutral or reverses. The patches spread and fade to approximate the [mixing of twin propeller jets](https://doi.org/10.1007/s12205-019-1370-x). Drift speed, foam coverage, reverse spill angles and lifetime are visual estimates. These effects leave the boat physics unchanged.
+
+The wash map covers a 128 m square centred on the orbit target, keeping both ferry pods in view as the camera pulls back. Wash fades near the map edges and as the view zooms out from 0.5 to 2 metres per pixel at the target. The renderer skips uploads when the wash is too small to resolve or the patch is empty.
 
 Each player's device animates the surface, hulls and fittings locally. Hull size, speed and sail trim affect how the boat rides those waves. The collision waterline and steering forces stay unchanged. The longer swell still drives drift. Mooring lines follow the moving cleats while their other ends stay fixed to the piles.
 

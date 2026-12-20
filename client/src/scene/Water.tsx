@@ -1,4 +1,4 @@
-import { useFrame } from '@react-three/fiber'
+import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, type ReactNode } from 'react'
 import * as THREE from 'three'
 import type { MapData } from '../map/mapData'
@@ -135,7 +135,7 @@ const fragmentShader = /* glsl */ `
     if (uWakeCount > 0) wave += hullWave(vWake, 0).xyz;
     vec2 slope = 1.4 * wave.xy;
     float whitecap = 0.0;
-    float aeration = uHasWash && dist < 70.0 ? washAt(vWorldPos.xz) : 0.0;
+    float aeration = uHasWash ? washAt(vWorldPos.xz) : 0.0;
     if (rippleFade > 0.001) {
       // Rock fine detail with the passing crest. A little froth catches on
       // rough patches at the highest crests, using the same ripple samples.
@@ -218,6 +218,7 @@ const fragmentShader = /* glsl */ `
 `
 
 export function Water({ map, children }: { map: MapData; children: ReactNode }) {
+  const controls = useThree(s => s.controls) as { target?: THREE.Vector3 } | null
   const wakes = useMemo(() => createWakeBatch(), [])
   const wakeMap = useMemo(() => createWakeMap(), [])
   useEffect(() => () => {
@@ -280,7 +281,7 @@ export function Water({ map, children }: { map: MapData; children: ReactNode }) 
       <mesh
         geometry={geometry} material={material} position={[0, map.waterLevel, 0]}
         frustumCulled={false} renderOrder={10}
-        onBeforeRender={(_, __, camera) => wakes.update(camera.position)}
+        onBeforeRender={(_, __, camera) => wakes.update(camera.position, controls?.target, material.uniforms.uPixelAngle.value)}
       />
       {children}
     </FleetWakes>

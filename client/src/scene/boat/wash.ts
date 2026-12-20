@@ -121,7 +121,7 @@ export function createEngineWash() {
   }
 }
 
-// One byte per half-metre cell around the camera. Draw only the small disks
+// One byte per half-metre cell around the orbit target. Draw only the small disks
 // covered by live samples. No loop over boats or history in the shader.
 const SIZE = 256
 const CELL = 0.5
@@ -138,11 +138,14 @@ export function createWashBatch() {
     uHasWash: { value: false },
   }
 
-  function update(fleet: Set<{ wash: ReturnType<typeof createEngineWash> }>, camera: THREE.Vector3) {
+  function update(fleet: Set<{ wash: ReturnType<typeof createEngineWash> }>, target: THREE.Vector3, metresPerPixel = 0) {
     uniforms.uHasWash.value = false
-    if (camera.y >= RANGE) return
-    // Snap to whole cells so turning the camera cannot move the wash.
-    origin.set(Math.floor(camera.x / CELL) - SIZE / 2, Math.floor(camera.z / CELL) - SIZE / 2).multiplyScalar(CELL)
+    // At map scale, fade as one pixel covers one to four wash cells.
+    const visibility = 1 - THREE.MathUtils.smoothstep(metresPerPixel, CELL, 4 * CELL)
+    if (!visibility) return
+    // The lens can be well outside this patch while both pods are in view.
+    // Snap to lake cells so following the boat never drags old wash along.
+    origin.set(Math.floor(target.x / CELL) - SIZE / 2, Math.floor(target.z / CELL) - SIZE / 2).multiplyScalar(CELL)
     for (const { wash } of fleet) {
       for (const jet of wash.jets) {
         if (!jet.active) continue
@@ -152,11 +155,11 @@ export function createWashBatch() {
           if (age < 0 || age >= sample.life) continue
           const x = sample.x + sample.vx * age
           const z = sample.z + sample.vz * age
-          const d2 = (x - camera.x) ** 2 + (z - camera.z) ** 2 + camera.y ** 2
+          const d2 = (x - target.x) ** 2 + (z - target.z) ** 2
           if (d2 >= RANGE ** 2) continue
           const fade = 1 - THREE.MathUtils.smoothstep(d2, 45 ** 2, RANGE ** 2)
           const t = age / sample.life
-          const strength = 255 * sample.power * fade * THREE.MathUtils.smoothstep(t, 0, 0.09)
+          const strength = 255 * visibility * sample.power * fade * THREE.MathUtils.smoothstep(t, 0, 0.09)
             * (1 - THREE.MathUtils.smoothstep(t, 0.05, 1))
           if (strength < 1) continue
           if (!uniforms.uHasWash.value) {
@@ -195,6 +198,7 @@ export const washGlsl = /* glsl */ `
   uniform bool uHasWash;
   float washAt(vec2 p) {
     vec2 uv = (p - uWashOrigin) / ${(SIZE * CELL).toFixed(1)};
+    if (any(greaterThan(abs(uv - 0.5), vec2(0.5)))) return 0.0;
     return texture2D(uWashMap, uv).r;
   }
 `

@@ -172,8 +172,8 @@ export function createWakeBatch() {
     uWakeShapes: { value: shapes },
     uWakeMotion: { value: motion },
   }
-  function update(camera: THREE.Vector3) {
-    wash.update(fleet, camera)
+  function update(camera: THREE.Vector3, target = camera, pixelAngle = 0) {
+    wash.update(fleet, target, camera.distanceTo(target) * pixelAngle)
     let count = 0, nearest = Infinity
     for (const wake of fleet) {
       if (!wake.strength || count === MAX_SAILORS) continue

@@ -9,7 +9,7 @@ import { createHullWake, createWakeBatch } from '../hullWake'
 const pose = { x: 0, z: 0, yaw: 0, speed: 0, sway: 0 }
 
 // Read the same half-metre cells that the lake shader samples.
-function density(batch: ReturnType<typeof createWashBatch>, x: number, z: number) {
+function density(batch: Pick<ReturnType<typeof createWashBatch>, 'uniforms'>, x: number, z: number) {
   const { uWashMap, uWashOrigin, uHasWash } = batch.uniforms
   const { data, width } = uWashMap.value.image
   const col = Math.floor((x - uWashOrigin.value.x) * 2)
@@ -125,6 +125,44 @@ describe('propeller turbulence', () => {
     expect(stern.samples[0].vx).toBeGreaterThan(0)
     expect(bow.samples[1].vz).toBeLessThan(0)
     expect(stern.samples[1].vz).toBeGreaterThan(0)
+  })
+
+  it('keeps both ferry jets at full strength when orbiting and zooming past 64 m', () => {
+    const batch = createWakeBatch()
+    const ferry = createHullWake('ferry')
+    batch.fleet.add(ferry)
+    const target = new Vector3(0, 3.6, 0)
+    ferry.wash.pods(pose, 0, Math.PI / 2, 1, Math.PI / 2, 1)
+    ferry.wash.pods(pose, 1, 0, 0, 0, 0)
+    const jets = () => [density(batch, -8.8, POD_Z), density(batch, -8.8, -POD_Z)]
+    batch.update(new Vector3(0, 16, -38), target, 0.002)
+    const close = jets()
+    expect(Math.min(...close)).toBeGreaterThan(120)
+    for (const camera of [new Vector3(0, 65, 0), new Vector3(160, 35, 20), new Vector3(0, 240, 0)]) {
+      batch.update(camera, target, 0.002)
+      expect(jets()).toEqual(close)
+    }
+  })
+
+  it('fades wash as it becomes too small to resolve and skips the upload at map scale', () => {
+    const batch = createWakeBatch()
+    const ferry = createHullWake('ferry')
+    batch.fleet.add(ferry)
+    ferry.wash.pods(pose, 0, Math.PI / 2, 1, 0, 0)
+    ferry.wash.pods(pose, 1, 0, 0, 0, 0)
+    const target = new Vector3()
+    const camera = new Vector3(0, 600, 0)
+    batch.update(camera, target, 0.0008)
+    const full = density(batch, -8.8, POD_Z)
+    batch.update(camera, target, 0.002)
+    const faded = density(batch, -8.8, POD_Z)
+    expect(faded).toBeGreaterThan(0)
+    expect(faded).toBeLessThan(full)
+    const { uHasWash, uWashMap } = batch.uniforms
+    const version = uWashMap.value.version
+    batch.update(new Vector3(0, 9000, 0), target, 0.002)
+    expect(uHasWash.value).toBe(false)
+    expect(uWashMap.value.version).toBe(version)
   })
 
   it.each([1, -1])('keeps a continuous trail with bounded storage at 25 m/s, 10 FPS and throttle %i', rpm => {
