@@ -4,6 +4,7 @@ import * as THREE from 'three'
 import { useRunningLights } from '../navigationLights'
 import type { MapData } from '../../map/mapData'
 import { createFerryDockingTimer } from './docking'
+import { POD_SCREW_OFFSET } from './wash'
 import { useHullMotion } from './useHullMotion'
 import { remoteShip, shipIsFresh, useRemoteShipIds, useShipKind } from '../../net/session'
 import { FERRY_LIGHTS, POD_Y, POD_Z, buildFerry, buildPod, buildPodScrew, buildWheelhouse } from './ferryGeometry'
@@ -24,7 +25,7 @@ function disposeMesh(mesh: THREE.Mesh) {
  * step their dynamics.
  */
 export function RemoteFerry({ playerId, map }: { playerId: string; map: MapData }) {
-  const { group, attitude, lines, rideWaves, setVisible } = useHullMotion(map, 'ferry')
+  const { group, attitude, lines, wash, rideWaves, setVisible } = useHullMotion(map, 'ferry')
   const stepDocking = useMemo(() => createFerryDockingTimer(), [])
   const hull = useMemo(() => buildFerry(), [])
   const showLights = useRunningLights(hull, FERRY_LIGHTS)
@@ -71,9 +72,10 @@ export function RemoteFerry({ playerId, map }: { playerId: string; map: MapData 
     })
     const dock = docking?.state === 'moored' && !ship.speed && !ship.sway ? docking.dock : null
     showLights(dock || sink ? 'off' : 'power')
-    rideWaves(pose, time, pose.sink, dock)
     const bowAz = ship.bowAz || 0
     const sternAz = ship.sternAz || 0
+    wash.pods(pose, time, bowAz, ship.bowThrust ?? 0, sternAz, ship.sternThrust ?? 0)
+    rideWaves(pose, time, pose.sink, dock)
     if (bowRef.current) bowRef.current.rotation.y = bowAz + Math.PI
     if (sternRef.current) sternRef.current.rotation.y = sternAz + Math.PI
     if (bowSpinRef.current) bowSpinRef.current.rotation.z += (ship.bowThrust || 0) * 14 * step
@@ -89,13 +91,13 @@ export function RemoteFerry({ playerId, map }: { playerId: string; map: MapData 
         <primitive object={house} />
         <group ref={bowRef} position={[0, POD_Y, POD_Z]}>
           <primitive object={bowPod} />
-          <group ref={bowSpinRef} position={[0, 0, 1.05]}>
+          <group ref={bowSpinRef} position={[0, 0, POD_SCREW_OFFSET]}>
             <primitive object={bowScrew} />
           </group>
         </group>
         <group ref={sternRef} position={[0, POD_Y, -POD_Z]}>
           <primitive object={sternPod} />
-          <group ref={sternSpinRef} position={[0, 0, 1.05]}>
+          <group ref={sternSpinRef} position={[0, 0, POD_SCREW_OFFSET]}>
             <primitive object={sternScrew} />
           </group>
         </group>

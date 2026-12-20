@@ -1,94 +1,207 @@
 import { describe, expect, it } from 'vitest'
+import { Vector3 } from 'three'
 import { RUDDER_LOCK } from './dynamics'
-import { createHullWake, disposeHullWake, hullWakeMotion, poseHullWake, washMotion } from './wash'
-import { MS_TO_KN } from './wind'
+import { POD_Z } from './ferryDynamics'
+import { MOTOR_Z } from './motorDynamics'
+import { createEngineWash, createWashBatch, PROP_Z } from './wash'
+import { createHullWake, createWakeBatch } from '../hullWake'
 
-describe('prop wash', () => {
-  it('hides a screw that is in the stop notch', () => {
-    const idle = washMotion(0, 0.4)
-    expect(idle.on).toBe(false)
-    expect(idle.strength).toBe(0)
-    expect(idle.kick).toBe(0)
-    expect(washMotion(0.02, 1).on).toBe(false)
-    expect(washMotion(-0.02, -1).on).toBe(false)
+const pose = { x: 0, z: 0, yaw: 0, speed: 0, sway: 0 }
+
+// Read the same half-metre cells that the lake shader samples.
+function density(batch: Pick<ReturnType<typeof createWashBatch>, 'uniforms'>, x: number, z: number) {
+  const { uWashMap, uWashOrigin, uHasWash } = batch.uniforms
+  const { data, width } = uWashMap.value.image
+  const col = Math.floor((x - uWashOrigin.value.x) * 2)
+  const row = Math.floor((z - uWashOrigin.value.y) * 2)
+  return uHasWash.value ? data![row * width + col] : 0
+}
+
+describe('propeller turbulence', () => {
+  it('churns water while stationary and leaves only hull waves once the wash fades', () => {
+    const hull = createHullWake('sail')
+    const batch = createWakeBatch()
+    batch.fleet.add(hull)
+    const camera = new Vector3(0, 4, -12)
+    const { uHasWash, uWakeCount } = batch.uniforms
+    hull.wash.screws(pose, 0, 1, 0.02, 0)
+    hull.wash.screws(pose, 0.5, 0, 0, 0)
+    hull.update(pose, 0.5, false)
+    batch.update(camera)
+    expect(uHasWash.value).toBe(true)
+    expect(uWakeCount.value).toBe(0)
+    hull.wash.screws(pose, 3, 0, 0, 0)
+    hull.update({ ...pose, speed: 5 }, 3, false)
+    batch.update(camera)
+    expect(uHasWash.value).toBe(false)
+    expect(uWakeCount.value).toBe(1)
   })
 
-  it('gives each screw its own strength', () => {
-    const port = washMotion(0.5, 0)
-    const stbd = washMotion(1, 0)
-    expect(port.on).toBe(true)
-    expect(port.strength).toBeCloseTo(0.5)
-    expect(stbd.strength).toBeCloseTo(1)
-    expect(port.scrollSign).toBe(1)
-    expect(washMotion(-0.75, 0).scrollSign).toBe(-1)
+  it('clears both effects on docking or sinking, including a previously powered hull', () => {
+    const hull = createHullWake('sail')
+    const moving = { ...pose, speed: 4 }
+    hull.wash.screws(moving, 1, 1, 1, 0)
+    hull.update(moving, 1, false)
+    expect(hull.strength).toBeGreaterThan(0)
+    expect(hull.wash.jets.every(j => j.active)).toBe(true)
+    hull.update(moving, 2, true)
+    expect(hull.strength).toBe(0)
+    expect(hull.wash.jets.every(j => !j.active)).toBe(true)
   })
 
-  it('bends ahead wash to starboard on starboard helm, and reverses that astern', () => {
-    const ahead = washMotion(1, 1)
-    const astern = washMotion(-1, 1)
-    expect(ahead.kick).toBeCloseTo(RUDDER_LOCK)
-    expect(astern.kick).toBeCloseTo(-RUDDER_LOCK)
-    expect(washMotion(1, -1).kick).toBeCloseTo(-RUDDER_LOCK)
+  it('leaves the old discharge moving along the original heading through a turn and neutral', () => {
+    const wash = createEngineWash()
+    const batch = createWashBatch()
+    const fleet = new Set([{ wash }])
+    wash.outboard(pose, 0, 1, 0)
+    const turned = { ...pose, yaw: Math.PI / 2, x: 2, z: 4 }
+    wash.outboard(turned, 0.5, 1, 0)
+    batch.update(fleet, new Vector3())
+    const hub = MOTOR_Z + PROP_Z
+    expect(density(batch, 0, hub - 2.2)).toBeGreaterThan(100)
+    wash.outboard(turned, 1.5, 0, 1)
+    batch.update(fleet, new Vector3(4.7, 5, -3.2))
+    expect(density(batch, 0, hub - 2.2)).toBe(0)
+    expect(density(batch, 0, hub - 6.5)).toBeGreaterThan(70)
+    expect(density(batch, 2 + hub - 4.3, 4)).toBeGreaterThan(100)
   })
 
-  it('ignores a nonsense lever', () => {
-    const broken = washMotion(Number.NaN, Number.POSITIVE_INFINITY)
-    expect(broken.on).toBe(false)
-    expect(broken.kick).toBe(0)
-  })
-})
-
-describe('stern wake', () => {
-  it('stays off with no way on, and when she is going astern', () => {
-    const idle = hullWakeMotion(0, 0.6)
-    expect(idle.on).toBe(false)
-    expect(idle.strength).toBe(0)
-    expect(idle.bend).toBe(0)
-    expect(hullWakeMotion(1.2, 1).on).toBe(false)
-    expect(hullWakeMotion(-4, -1).on).toBe(false)
+  it('keeps the first stream separate when a stationary outboard swings to the other lock', () => {
+    const wash = createEngineWash()
+    wash.outboard(pose, 0, 1, 1)
+    wash.outboard(pose, 0.1, 1, -1)
+    wash.outboard(pose, 1.1, 0, 0)
+    const batch = createWashBatch()
+    batch.update(new Set([{ wash }]), new Vector3())
+    const z = MOTOR_Z - 4.9 * Math.cos(RUDDER_LOCK)
+    const x = 4.9 * Math.sin(RUDDER_LOCK)
+    expect(density(batch, -x, z)).toBeGreaterThan(80)
+    expect(density(batch, x, z)).toBeGreaterThan(80)
+    expect(density(batch, 0, z)).toBe(0)
   })
 
-  it('grows brighter and longer as she sails faster', () => {
-    const making = hullWakeMotion(5 / MS_TO_KN, 0)
-    const fast = hullWakeMotion(12 / MS_TO_KN, 0)
-    const flying = hullWakeMotion(18 / MS_TO_KN, 0)
-    expect(making.on).toBe(true)
-    expect(fast.strength).toBeGreaterThan(making.strength)
-    expect(fast.reach).toBeGreaterThan(making.reach)
-    expect(fast.scrollRate).toBeGreaterThan(making.scrollRate)
-    expect(flying.strength).toBeCloseTo(1)
-    expect(flying.reach).toBeGreaterThan(fast.reach)
+  it('steers ahead flow at the rudder and sends a backing screw forward on its own side', () => {
+    const wash = createEngineWash()
+    wash.screws(pose, 1, 1, -0.5, 1)
+    const [port, starboard] = wash.jets
+    expect(port.frame.x).toBeGreaterThan(0)
+    expect(port.frame.z).toBeCloseTo(-Math.sin(RUDDER_LOCK))
+    expect(port.frame.w).toBeLessThan(0)
+    expect(starboard.frame.x).toBeLessThan(0)
+    expect(starboard.frame.z).toBeLessThan(0)
+    expect(starboard.frame.w).toBeGreaterThan(0)
+    expect(starboard.samples[0].power).toBeLessThan(port.samples[0].power)
+    wash.screws(pose, 2, NaN, -0.02, Infinity)
+    expect(wash.jets.every(j => j.samples[1].born === -Infinity)).toBe(true)
   })
 
-  it('bends the trail back toward the path just sailed', () => {
-    const stbd = hullWakeMotion(8 / MS_TO_KN, 1)
-    const port = hullWakeMotion(8 / MS_TO_KN, -1)
-    expect(stbd.bend).toBeLessThan(0)
-    expect(port.bend).toBeGreaterThan(0)
-    expect(hullWakeMotion(8 / MS_TO_KN, 0).bend).toBe(0)
-    expect(Math.abs(stbd.bend)).toBeLessThan(RUDDER_LOCK)
+  it('reverses at the same hub without reversing bubbles already in the lake', () => {
+    const wash = createEngineWash()
+    const turned = { ...pose, yaw: Math.PI / 2 }
+    wash.outboard(turned, 30000, 1, 1)
+    const { frame, samples } = wash.jets[0]
+    const ahead = frame.clone()
+    expect(ahead.x).toBeCloseTo(MOTOR_Z + PROP_Z * Math.cos(RUDDER_LOCK))
+    expect(ahead.w).toBeCloseTo(Math.sin(RUDDER_LOCK))
+    wash.outboard(turned, 30000.01, -0.5, 1)
+    expect(frame.x).toBeCloseTo(ahead.x)
+    expect(frame.y).toBeCloseTo(ahead.y)
+    expect(frame.z).toBeCloseTo(-ahead.z)
+    expect(frame.w).toBeCloseTo(-ahead.w)
+    expect(samples[0].vx).toBeLessThan(0)
+    expect(samples[1].vx).toBeGreaterThan(0)
   })
 
-  it('ignores a nonsense speed', () => {
-    const broken = hullWakeMotion(Number.NaN, Number.POSITIVE_INFINITY)
-    expect(broken.on).toBe(false)
-    expect(broken.bend).toBe(0)
-    expect(broken.scrollRate).toBe(0)
+  it('sends the two pod jets opposite their independent thrust vectors', () => {
+    const wash = createEngineWash()
+    wash.pods(pose, 1, Math.PI / 2, 1, Math.PI / 2, -1)
+    const [bow, stern] = wash.jets
+    expect(bow.frame.y).toBeCloseTo(POD_Z)
+    expect(stern.frame.y).toBeCloseTo(-POD_Z)
+    expect(bow.frame.z).toBeCloseTo(-1)
+    expect(stern.frame.z).toBeCloseTo(1)
+    wash.pods(pose, 1.1, 0, 1, Math.PI, 1)
+    expect(bow.samples[0].vx).toBeLessThan(0)
+    expect(stern.samples[0].vx).toBeGreaterThan(0)
+    expect(bow.samples[1].vz).toBeLessThan(0)
+    expect(stern.samples[1].vz).toBeGreaterThan(0)
   })
 
-  it('shows the sheet only once there is way on ahead', () => {
-    const wake = createHullWake()
-    poseHullWake(wake, 0, 0.4, 1)
-    expect(wake.mesh.visible).toBe(false)
-    poseHullWake(wake, -3, 0.4, 1)
-    expect(wake.mesh.visible).toBe(false)
-    poseHullWake(wake, 8, 0.4, 2)
-    expect(wake.mesh.visible).toBe(true)
-    expect(wake.mesh.name).toBe('hull-wake')
-    expect(wake.material.uniforms.uStrength.value).toBeGreaterThan(0.5)
-    expect(wake.material.uniforms.uReach.value).toBeGreaterThan(0.5)
-    expect(wake.material.uniforms.uBend.value).toBeLessThan(0)
-    expect(wake.material.uniforms.uScroll.value).toBeGreaterThan(0)
-    disposeHullWake(wake)
+  it('keeps both ferry jets at full strength when orbiting and zooming past 64 m', () => {
+    const batch = createWakeBatch()
+    const ferry = createHullWake('ferry')
+    batch.fleet.add(ferry)
+    const target = new Vector3(0, 3.6, 0)
+    ferry.wash.pods(pose, 0, Math.PI / 2, 1, Math.PI / 2, 1)
+    ferry.wash.pods(pose, 1, 0, 0, 0, 0)
+    const jets = () => [density(batch, -8.8, POD_Z), density(batch, -8.8, -POD_Z)]
+    batch.update(new Vector3(0, 16, -38), target, 0.002)
+    const close = jets()
+    expect(Math.min(...close)).toBeGreaterThan(120)
+    for (const camera of [new Vector3(0, 65, 0), new Vector3(160, 35, 20), new Vector3(0, 240, 0)]) {
+      batch.update(camera, target, 0.002)
+      expect(jets()).toEqual(close)
+    }
+  })
+
+  it('fades wash as it becomes too small to resolve and skips the upload at map scale', () => {
+    const batch = createWakeBatch()
+    const ferry = createHullWake('ferry')
+    batch.fleet.add(ferry)
+    ferry.wash.pods(pose, 0, Math.PI / 2, 1, 0, 0)
+    ferry.wash.pods(pose, 1, 0, 0, 0, 0)
+    const target = new Vector3()
+    const camera = new Vector3(0, 600, 0)
+    batch.update(camera, target, 0.0008)
+    const full = density(batch, -8.8, POD_Z)
+    batch.update(camera, target, 0.002)
+    const faded = density(batch, -8.8, POD_Z)
+    expect(faded).toBeGreaterThan(0)
+    expect(faded).toBeLessThan(full)
+    const { uHasWash, uWashMap } = batch.uniforms
+    const version = uWashMap.value.version
+    batch.update(new Vector3(0, 9000, 0), target, 0.002)
+    expect(uHasWash.value).toBe(false)
+    expect(uWashMap.value.version).toBe(version)
+  })
+
+  it.each([1, -1])('keeps a continuous trail with bounded storage at 25 m/s, 10 FPS and throttle %i', rpm => {
+    const wash = createEngineWash()
+    const batch = createWashBatch()
+    const samples = wash.jets[0].samples
+    const capacity = samples.length
+    for (let i = 0; i <= 100; i++) {
+      wash.outboard({ ...pose, z: (i - 100) * 2.5, speed: 25 }, i / 10, rpm, 0)
+    }
+    batch.update(new Set([{ wash }]), new Vector3())
+    for (let m = 2; m <= 20; m += 0.5) expect(density(batch, 0, MOTOR_Z - m)).toBeGreaterThan(10)
+    expect(samples.length).toBe(capacity)
+    expect(samples.every(sample => sample.born > 6.9)).toBe(true)
+    expect(batch.uniforms.uWashMap.value.image.data!.byteLength).toBeLessThanOrEqual(64 * 1024)
+  })
+
+  it('skips uploads when far away, hidden or expired and clears history on a teleport', () => {
+    const wash = createEngineWash()
+    const batch = createWashBatch()
+    const fleet = new Set([{ wash }])
+    const { uHasWash, uWashMap } = batch.uniforms
+    wash.outboard(pose, 0, 1, 0)
+    wash.outboard(pose, 0.5, 0, 0)
+    batch.update(fleet, new Vector3(80, 0, 0))
+    expect(uHasWash.value).toBe(false)
+    batch.update(fleet, new Vector3())
+    expect(uHasWash.value).toBe(true)
+    const version = uWashMap.value.version
+    wash.outboard({ ...pose, x: 30 }, 0.6, 0, 0)
+    batch.update(fleet, new Vector3())
+    expect(uHasWash.value).toBe(false)
+    wash.outboard(pose, 1, 1, 0)
+    wash.hide()
+    wash.outboard(pose, 1.5, 0, 0)
+    batch.update(fleet, new Vector3())
+    wash.outboard(pose, 2, 1, 0)
+    wash.outboard(pose, 6, 0, 0)
+    batch.update(fleet, new Vector3())
+    expect(uWashMap.value.version).toBe(version)
   })
 })

@@ -46,7 +46,6 @@ import { noteLocalShip } from '../../net/session'
 import { activeClaim, freshWreck } from './ram'
 import { useLocalHull } from './useLocalHull'
 import { enginesRunning, publishWheel, publishWheelWorld } from './telemetry'
-import { createEngineWash, createHullWake, disposeEngineWash, disposeHullWake, poseEngineWash, poseHullWake } from './wash'
 
 type OrbitLike = { target: THREE.Vector3; update: () => void }
 
@@ -62,7 +61,7 @@ function disposeMesh(mesh: THREE.Mesh) {
 }
 
 /**
- * The player's sloop. Twin screws and a rudder, a wash ribbon off each screw, a stern wake once she has way on, a main on the boom, a jib
+ * The player's sloop. Twin screws and a rudder, a main on the boom, a jib
  * on the forestay, and an asymmetric spinnaker. The wheel and the blade turn with the helm. Each sail swings
  * only as far as its sheet allows, and the wind pushes it out. The hull stops when it
  * meets the shore, a dock, or any other solid mesh. Fenders hung in a harbor are
@@ -81,7 +80,7 @@ export function Boat({ map, slot = 0 }: { map: MapData; slot?: number }) {
   const cargoOnDeck = useChallenge().cargo === 'deck'
   const hull = useMemo(() => buildSailboat(), [])
   const showLights = useRunningLights(hull, SLOOP_LIGHTS)
-  const { group, attitude, lines, rideWaves } = useHullMotion(map, 'sail')
+  const { group, attitude, lines, wash, rideWaves } = useHullMotion(map, 'sail')
   const stepDocking = useMemo(() => createDockingTimer(), [])
   const fenders = useMemo(() => buildFenders(), [])
   const [fendersHung, setFendersHung] = useState(false)
@@ -98,9 +97,6 @@ export function Boat({ map, slot = 0 }: { map: MapData; slot?: number }) {
   const rudderMesh = useMemo(() => buildRudder(), [])
   const portProp = useMemo(() => buildPropeller(), [])
   const stbdProp = useMemo(() => buildPropeller(), [])
-  const portWash = useMemo(() => createEngineWash(1), [])
-  const stbdWash = useMemo(() => createEngineWash(-1), [])
-  const hullWake = useMemo(() => createHullWake(), [])
   const hardware = useMemo(() => helmHardware(), [])
   const { pose, world, wreckRef, stepHull } = useLocalHull(map, slot, 'sail')
   const heel = useRef(0)
@@ -133,11 +129,8 @@ export function Boat({ map, slot = 0 }: { map: MapData; slot?: number }) {
   useEffect(() => {
     return () => {
       for (const mesh of [hull, fenders, wheel, boomMesh, sailMesh, jibMesh, spinMesh, vaneMesh, rudderMesh, portProp, stbdProp]) disposeMesh(mesh)
-      disposeEngineWash(portWash)
-      disposeEngineWash(stbdWash)
-      disposeHullWake(hullWake)
     }
-  }, [hull, fenders, wheel, boomMesh, sailMesh, jibMesh, spinMesh, vaneMesh, rudderMesh, portProp, stbdProp, portWash, stbdWash, hullWake])
+  }, [hull, fenders, wheel, boomMesh, sailMesh, jibMesh, spinMesh, vaneMesh, rudderMesh, portProp, stbdProp])
 
   useEffect(() => {
     if (!import.meta.env.DEV) return
@@ -295,9 +288,6 @@ export function Boat({ map, slot = 0 }: { map: MapData; slot?: number }) {
     if (vaneRef.current) vaneRef.current.rotation.y = trim.main.awa
     if (portSpinRef.current) portSpinRef.current.rotation.z += drive.port * 16 * spin
     if (stbdSpinRef.current) stbdSpinRef.current.rotation.z -= drive.starboard * 16 * spin
-    poseEngineWash(portWash, drive.port, drive.rudder, time)
-    poseEngineWash(stbdWash, drive.starboard, drive.rudder, time)
-    poseHullWake(hullWake, pose.speed, drive.rudder, time)
 
     const g = group.current
     // Sinking takes the keel's righting moment with it, so the lean eases out.
@@ -312,6 +302,7 @@ export function Boat({ map, slot = 0 }: { map: MapData; slot?: number }) {
     heel.current = stepHeel(heel.current, afloat * response.heel, frame)
     showLights(docking?.state === 'moored' || wreck.phase !== 'sail' ? 'off' : enginesRunning(drive.port, drive.starboard) ? 'power' : 'sail')
     const dock = docking?.state === 'moored' ? docking.dock : null
+    wash.screws(pose, time, drive.port, drive.starboard, drive.rudder)
     const y = rideWaves(pose, time, wreck.depth, dock, heel.current, response.rollDamping)
     // Hung only inside a basin. The mesh is not part of the collider, so this is only a draw flag.
     const hung = inHarbor(map, pose.x, pose.z)
@@ -402,9 +393,6 @@ export function Boat({ map, slot = 0 }: { map: MapData; slot?: number }) {
         </group>
       </group>
       <primitive object={lines.mesh} />
-      <primitive object={portWash.mesh} />
-      <primitive object={stbdWash.mesh} />
-      <primitive object={hullWake.mesh} />
     </group>
   )
 }

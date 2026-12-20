@@ -1,15 +1,18 @@
-import { useFrame } from '@react-three/fiber'
-import { useMemo } from 'react'
+import { useFrame, useThree } from '@react-three/fiber'
+import { useEffect, useMemo, type ReactNode } from 'react'
 import * as THREE from 'three'
 import type { MapData } from '../map/mapData'
 import { environment, skyGlsl, skyUniforms } from './environment'
+import { washGlsl } from './boat/wash'
 import { getWind } from './boat/wind'
+import { createWakeBatch, createWakeMap, FleetWakes, wakeGlsl } from './hullWake'
 import { QUALITY_PRESETS, useQuality } from './quality'
 import { GRID_STEP, SURFACE_WAVES, waterGeometry, writeSurfaceWaves } from './waterSurface'
 
 const RIPPLE_STRENGTH = 0.57
 
 const waterGlsl = /* glsl */ `
+  ${wakeGlsl}
   uniform sampler2D uDepthMap;
   uniform sampler2D uDetailMap;
   uniform vec2 uMapOrigin;
@@ -74,6 +77,18 @@ const vertexShader = /* glsl */ `
       vWave *= weight * shelter(depthAt(wp.xz));
       wp.y += vWave.z;
     }
+    // The lake carries the displacement. Resolve the nearest hull's narrow
+    // crests per pixel below. The rest share the wind waves' vertex shading.
+    vWake = vec3(0.0);
+    if (uWakeCount > 0) {
+      vWake = wakeCoords(wp.xz, 0);
+      if (weight > 0.0) {
+        vec4 wakes = vec4(0.0);
+        for (int i = 1; i < uWakeCount; i++) wakes += hullWave(wakeCoords(wp.xz, i), i);
+        wp.y += weight * (wakes.w + hullWave(vWake, 0).w);
+        vWave += weight * wakes.xyz;
+      }
+    }
     vWorldPos = wp.xyz;
     vec4 mvPosition = viewMatrix * wp;
     gl_Position = projectionMatrix * mvPosition;
@@ -82,6 +97,7 @@ const vertexShader = /* glsl */ `
 `
 
 const fragmentShader = /* glsl */ `
+  ${washGlsl}
   uniform vec2 uRippleOffset;
   ${waterGlsl}
   uniform vec3 uTint;
@@ -115,15 +131,24 @@ const fragmentShader = /* glsl */ `
     // Approximate ground footprint of one pixel (metres): grows with distance and at grazing angles.
     float foot = dist * uPixelAngle / max(V.y, 0.04);
     float rippleFade = 1.0 - smoothstep(3000.0, 9000.0, dist);
-    vec2 slope = 1.4 * vWave.xy;
+    vec3 wave = vWave;
+    if (uWakeCount > 0) wave += hullWave(vWake, 0).xyz;
+    vec2 slope = 1.4 * wave.xy;
     float whitecap = 0.0;
+    float aeration = uHasWash ? washAt(vWorldPos.xz) : 0.0;
     if (rippleFade > 0.001) {
       // Rock fine detail with the passing crest. A little froth catches on
       // rough patches at the highest crests, using the same ripple samples.
       vec2 ripples = rippleSlope(vWorldPos.xz + 5.0 * vWave.xy);
-      float crest = smoothstep(0.075, 0.19, vWave.z);
+      float crest = smoothstep(0.075, 0.19, wave.z);
       whitecap = crest * smoothstep(0.008, 0.055, dot(ripples, ripples));
       slope += ripples * uRippleStrength * rippleFade * mix(0.7, 1.4, vGust) * shelter(depth);
+    }
+    if (aeration > 0.001) {
+      vec2 churn = texture2D(uNormalMap, (vWorldPos.xz + uRippleOffset * 2.0) / 22.0).xy * 2.0 - 1.0;
+      slope += churn * (0.45 * aeration);
+      float bubbles = smoothstep(0.008, 0.18, dot(churn, churn));
+      whitecap = max(whitecap, aeration * (0.25 + 1.05 * bubbles));
     }
     // Where ripples are no longer resolved the surface should still read as rough, not mirror-flat:
     // broaden the specular lobe instead (see below).
@@ -173,14 +198,16 @@ const fragmentShader = /* glsl */ `
 
     // Transmitted light catches the tops of the waves. Use the actual
     // signed height so troughs darken and the contrast dies away in a lull.
-    body *= 1.0 + 2.4 * vWave.z;
-    body += max(vWave.z, 0.0) * vec3(0.15, 0.42, 0.52);
+    body *= 1.0 + 2.4 * wave.z;
+    body += max(wave.z, 0.0) * vec3(0.15, 0.42, 0.52);
+    // Entrained air lightens the water between patches of breaking foam.
+    body = mix(body, vec3(0.24, 0.65, 0.68), aeration);
     vec3 col = mix(body * uTint, reflection, F * mix(1.0, 0.65, window));
     col = mix(col, vec3(0.85, 0.88, 0.9) * uTint, foam);
     float solidAlpha = max(shoreAlpha, F * 0.9);
-    float openAlpha = min(shoreAlpha, 0.36 + 0.9 * max(vWave.z, 0.0) + F * 0.24);
+    float openAlpha = min(shoreAlpha, 0.36 + 0.9 * max(wave.z, 0.0) + F * 0.24);
     float alpha = mix(solidAlpha, openAlpha, window);
-    alpha = max(alpha, foam);
+    alpha = max(alpha, max(foam, 0.84 * aeration));
     alpha *= smoothstep(-0.6, -0.2, depth); // fully hidden over land
 
     gl_FragColor = vec4(col, alpha);
@@ -190,7 +217,14 @@ const fragmentShader = /* glsl */ `
   }
 `
 
-export function Water({ map }: { map: MapData }) {
+export function Water({ map, children }: { map: MapData; children: ReactNode }) {
+  const controls = useThree(s => s.controls) as { target?: THREE.Vector3 } | null
+  const wakes = useMemo(() => createWakeBatch(), [])
+  const wakeMap = useMemo(() => createWakeMap(), [])
+  useEffect(() => () => {
+    wakeMap.dispose()
+    wakes.uniforms.uWashMap.value.dispose()
+  }, [wakeMap, wakes])
   const quality = useQuality()
   const preset = QUALITY_PRESETS[quality]
 
@@ -207,6 +241,8 @@ export function Water({ map }: { map: MapData }) {
       uniforms: {
         ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
         ...skyUniforms(),
+        ...wakes.uniforms,
+        uWakeMap: { value: wakeMap },
         uTint: { value: environment.tint },
         uTime: { value: 0 },
         uDepthMap: { value: map.textures.waterDepth },
@@ -225,7 +261,7 @@ export function Water({ map }: { map: MapData }) {
         uWaves: { value: waves },
       },
     })
-  }, [map, waves])
+  }, [map, waves, wakes, wakeMap])
 
   useFrame((state) => {
     const time = state.clock.elapsedTime
@@ -240,5 +276,14 @@ export function Water({ map }: { map: MapData }) {
     material.uniforms.uPixelAngle.value = (cam.fov * Math.PI) / 180 / heightPx
   })
 
-  return <mesh geometry={geometry} material={material} position={[0, map.waterLevel, 0]} frustumCulled={false} renderOrder={10} />
+  return (
+    <FleetWakes value={wakes.fleet}>
+      <mesh
+        geometry={geometry} material={material} position={[0, map.waterLevel, 0]}
+        frustumCulled={false} renderOrder={10}
+        onBeforeRender={(_, __, camera) => wakes.update(camera.position, controls?.target, material.uniforms.uPixelAngle.value)}
+      />
+      {children}
+    </FleetWakes>
+  )
 }
