@@ -65,6 +65,7 @@ Unity-WebGL because:
 | Hull wakes | Bow and stern waves use the lake's lighting, ripples and whitecaps. The nearest moving hull gets fine detail per pixel. Other nearby wakes use the water vertices. | No extra draws or triangles. One shared 288 KiB texture, at most one extra sample per water pixel |
 | Propeller wash | All nearby jets share a 256 × 256 single-channel map centred on the orbit target. The lake shader samples it only inside that patch and reuses the ripple map inside the wash. | No extra draws or triangles. One 64 KiB upload per frame with visible wash, up to 1.875 MiB/s at 30 FPS |
 | Sky | Analytic gradient dome shared with the water reflection + a 2-tap cloud layer | 1 draw |
+| Fog wisps | Wind carries a repeating patch of 64 curved strips near the surface. Each uses one sample of the existing cloud texture. The camera skips distant scenery once fog obscures it. | 1 draw, 1,024 triangles. No draw in clear weather or high overhead |
 | Trees | Instanced palms grouped in 2 km cells. Palms switch to full detail within 650 m and back to simplified geometry beyond 800 m. | Up to 2 draws per visible cell |
 | Buoys / harbours | Instanced primitives; buoys bob with the swell | 5 draws |
 
@@ -97,6 +98,8 @@ The first screen is the menu. Pick a sailboat, a motorboat or a vehicle ferry.
 
 On the **sloop**, press **Hold heading** beside the Engine and Sailing tabs to keep the current compass heading while you trim the sails. The button shows the target. Press it again, steer manually, or change either engine to take over. The autopilot uses the rudder, so it needs boat speed or propeller wash to steer.
 
+On a standard gamepad, **Back** (Xbox), **Share** (PlayStation) or **Minus** (Nintendo) toggles heading hold from either tab. If you use a custom layout, assign **Hold heading** in controller setup.
+
 Use the apparent wind shown on the Sailing panel to choose the working sheet.
 
 - **Jib** — With wind from port, ease the port sheet and trim the starboard sheet until the luff stops fluttering. Reverse the roles after a tack. Holding the old sheet tight backs the jib and pushes the bow away from the wind. Both sheets run to one clew, so the winches stop when both lines come taut.
@@ -109,6 +112,10 @@ The **motorboat** is a 25 ft centre console with a single steerable outboard. Us
 The ferry is a double-ended hull with one bow pod and one stern pod; its bridge is a single panel, not the engine and sailing tabs. Each pod is one lever on a dome: where you place it is the direction and the amount of thrust. The pod takes a couple of seconds to turn onto that heading, and a mark on the dome shows where it is pointing while it catches up. A gamepad does the same thing, the left stick for the bow pod and the right stick for the stern. Active throttles make each stick the lever, and centred is stop. Turn that off and the sticks walk the levers and leave them where you let go. The same switch is on the sailboat's engine levers. Zooming the camera onto the ferry puts you in the captain's chair. The cabin is drawn only from the outside, so from that seat you see the deck and the lake, and the view can turn a full circle. Zooming out steps just outside the hull and then further away. The ferry docks run along the shore opposite each harbour inlet. The sailboat and motorboat each carry one package. The ferry carries three cars.
 
 The small clock beside the speed shows lake time. Each new solo outing or hosted room starts at a random time of day. Each real minute advances the clock by one hour, so a full day takes **24 minutes**. The sun rises in the east at 06:00 and sets in the west at 18:00. Guests join at the host's time of day.
+
+Fog covers the lake about **25% of the time**. Each spell ranges from light mist to dense fog and lasts 75–165 real seconds, including 30 seconds to roll in and 30 seconds to lift. The clear interval varies, and everyone in a room sees the same fog, even when joining mid-spell.
+
+Low wisps drift across the deck with the wind.
 
 At dusk, warm lamps mark the dock walkways and the ends of the fingers. Underway, boats carry red on the port rail (left) and green on the starboard rail (right). Both lights stay on as you move the camera, though the boat can block your view of either lamp. A white light faces astern. The motorboat, the ferry and a sloop using its engines also show a forward-facing white mast light. Running lights switch off when moored.
 

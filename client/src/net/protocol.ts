@@ -29,6 +29,7 @@ export interface RoomMessage {
   seats: Seat[]
   wind: WindSample
   gameMinutes?: number
+  fogSeconds?: number | null
 }
 
 /**

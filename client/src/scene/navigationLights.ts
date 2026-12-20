@@ -37,18 +37,23 @@ const lanternSize = 0.4
 function createLanterns(caps: DockPile[], intensity: THREE.IUniform<number>) {
   const geometry = new THREE.BoxGeometry(lanternSize, lanternSize, lanternSize)
   const material = new THREE.ShaderMaterial({
-    uniforms: { intensity },
+    fog: true,
+    uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), intensity },
     vertexShader: /* glsl */ `
+      #include <fog_pars_vertex>
       varying vec2 panel;
       varying float shade;
       void main() {
         panel = uv;
         shade = 0.78 + 0.22 * abs(normal.x);
         if (normal.y != 0.0) panel = vec2(0.0);
-        gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+        vec4 mvPosition = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+        gl_Position = projectionMatrix * mvPosition;
+        #include <fog_vertex>
       }
     `,
     fragmentShader: /* glsl */ `
+      #include <fog_pars_fragment>
       uniform float intensity;
       varying vec2 panel;
       varying float shade;
@@ -58,6 +63,7 @@ function createLanterns(caps: DockPile[], intensity: THREE.IUniform<number>) {
         vec3 pane = mix(vec3(0.36, 0.28, 0.17), vec3(1.0, 0.57, 0.16), intensity);
         gl_FragColor = vec4(shade * mix(vec3(0.035, 0.027, 0.021), pane, glass), 1.0);
         #include <colorspace_fragment>
+        #include <fog_fragment>
       }
     `,
   })
@@ -92,15 +98,24 @@ export function createLampBatch(posts: DockPile[]) {
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     vertexColors: true,
-    uniforms: { intensity: intensityUniform, dockCount: { value: caps.length } },
+    fog: true,
+    uniforms: {
+      ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
+      intensity: intensityUniform,
+      dockCount: { value: caps.length },
+    },
     vertexShader: /* glsl */ `
       uniform float intensity;
       uniform int dockCount;
+      uniform float fogDensity;
       varying vec3 lamp;
       void main() {
         vec4 view = modelViewMatrix * vec4(position, 1.0);
         float range = length(view.xyz);
         lamp = color * intensity * (1.0 - smoothstep(220.0, 750.0, range));
+        // Additive halos fade to black so they don't brighten the fog.
+        float haze = fogDensity * range;
+        lamp *= exp(-haze * haze);
         gl_PointSize = clamp(5.0 + 340.0 / max(range, 1.0), 5.0, 38.0);
         // Keep dock halos just in front of the opaque casing.
         if (gl_VertexID < dockCount) view.xyz *= 1.0 - ${lanternSize * 0.875} / max(range, 1.0);

@@ -84,7 +84,7 @@ public sealed class GameHub(ILogger<GameHub> logger) : Hub<IGameClient>
         return Clients.OthersInGroup(Group(room)).Dismissed(id, reason);
     }
 
-    /// <summary>Relay the host's roster, breeze and time of day. Guests cannot publish this.</summary>
+    /// <summary>Relay the host's roster, weather and time of day. Guests cannot publish this.</summary>
     public Task Room(RoomRelay room)
     {
         if (!IsHost || TooSoon("roomAt", 40)) return Task.CompletedTask;
@@ -102,7 +102,7 @@ public sealed class GameHub(ILogger<GameHub> logger) : Hub<IGameClient>
             seats[i] = new RoomSeat(id, NormalizeName(seat.Name), seat.Host, seat.Slot);
         }
 
-        return Clients.OthersInGroup(Group(code)).Room(new RoomRelay(code, seats, room.Wind, room.GameMinutes));
+        return Clients.OthersInGroup(Group(code)).Room(new RoomRelay(code, seats, room.Wind, room.GameMinutes, room.FogSeconds));
     }
 
     /// <summary>Relay this socket's own boat. The player id is taken from the connection, not the payload.</summary>
@@ -314,7 +314,7 @@ public sealed record RoomSeat(string PlayerId, string Name, bool Host, int Slot)
 
 public sealed record WindRelay(double BlowYaw, double Speed, bool Shifting, double? WaveScale = null);
 
-public sealed record RoomRelay(string Code, RoomSeat[] Seats, WindRelay Wind, double? GameMinutes = null);
+public sealed record RoomRelay(string Code, RoomSeat[] Seats, WindRelay Wind, double? GameMinutes = null, double? FogSeconds = null);
 
 public sealed record ShipRelay(
     string PlayerId,

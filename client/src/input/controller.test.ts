@@ -429,3 +429,67 @@ describe('default layout on the water', () => {
     expect(getHelm().port).toBe(0)
   })
 })
+
+describe('gamepad heading hold', () => {
+  it('captures the live heading once per press across tabs and yields to the stick', async () => {
+    const { api, helmApi, play } = await rig()
+    const { telemetry } = await import('../scene/boat/telemetry')
+    const press = () => play([], { 8: 1 })
+    press()
+    expect(helmApi.getHelm().heldYaw).toBeNull()
+    play()
+    telemetry.ready = true
+    telemetry.yaw = 0
+    press()
+    telemetry.yaw = 1.3
+    api.setHelmMode('sailing')
+    press()
+    expect(helmApi.getHelm().heldYaw).toBe(0)
+    play()
+    press()
+    expect(helmApi.getHelm().heldYaw).toBeNull()
+    play()
+    press()
+    expect(helmApi.getHelm().heldYaw).toBe(1.3)
+    play([1], { 8: 1 })
+    expect(helmApi.getHelm().heldYaw).toBeNull()
+  })
+
+  it.each(['motor', 'ferry'] as const)('ignores the toggle on the %s', async (kind) => {
+    const { helmApi, play } = await rig()
+    const { setVessel } = await import('../scene/boat/vessel')
+    const { telemetry } = await import('../scene/boat/telemetry')
+    setVessel(kind)
+    telemetry.ready = true
+    play([], { 8: 1 })
+    expect(helmApi.getHelm().heldYaw).toBeNull()
+  })
+
+  it('uses a remapped button from either tab', async () => {
+    const { api, helmApi, play } = await rig()
+    const { telemetry } = await import('../scene/boat/telemetry')
+    telemetry.ready = true
+    api.bindAction('toggleHeadingHold', { padId: GENERIC_ID, source: 'button', index: 11, sign: 1 })
+    play([], { 8: 1 })
+    expect(helmApi.getHelm().heldYaw).toBeNull()
+    play([], { 11: 1 })
+    expect(helmApi.getHelm().heldYaw).toBe(telemetry.yaw)
+    play()
+    api.setHelmMode('sailing')
+    play([], { 11: 1 })
+    expect(helmApi.getHelm().heldYaw).toBeNull()
+  })
+
+  it('updates older presets but respects a cleared custom binding', async () => {
+    const { bindingsFor } = await import('./layouts')
+    const bindings = bindingsFor('xbox', XBOX_ID)
+    delete bindings.shared.toggleHeadingHold
+    memory.set('sailing.controller', JSON.stringify({ layout: 'xbox', bindings }))
+    const api = await load()
+    expect(api.getController().bindings.shared.toggleHeadingHold?.index).toBe(8)
+    api.clearBinding('toggleHeadingHold')
+    const again = await load()
+    again.setConnectedPads([pad(XBOX_ID)])
+    expect(again.getController().bindings.shared.toggleHeadingHold).toBeUndefined()
+  })
+})

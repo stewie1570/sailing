@@ -36,6 +36,7 @@ describe('standard controller layouts', () => {
   it('uses the saved Xbox map on every standard pad', () => {
     const map = bindingsFor('xbox', XBOX_ID)
     expect(map.shared.toggleHelm).toEqual(control('button', 9, 1))
+    expect(map.shared.toggleHeadingHold).toEqual(control('button', 8, 1))
     expect(map.shared.zoomIn).toEqual(control('button', 2, 1))
     expect(map.shared.zoomOut).toEqual(control('button', 1, 1))
     expect(map.shared.lookPort).toEqual(control('button', 14, 1))
@@ -76,7 +77,7 @@ describe('standard controller layouts', () => {
       ...Object.values(defaultBindings().sailing),
     ]
     expect(all.length).toBe(ACTIONS.length)
-    expect(all.some((binding) => binding && binding.source === 'button' && [8, 10, 11, 16].includes(binding.index))).toBe(false)
+    expect(all.some((binding) => binding && binding.source === 'button' && [10, 11, 16].includes(binding.index))).toBe(false)
     expect(JSON.stringify(defaultBindings())).not.toMatch(/xbox|playstation|nintendo|logitech|045e|054c|057e/i)
   })
 

@@ -2,6 +2,7 @@ import { useFrame } from '@react-three/fiber'
 import { useMemo } from 'react'
 import * as THREE from 'three'
 import { environment, skyGlsl, skyUniforms } from './environment'
+import { OPAQUE_HORIZON } from './fog'
 
 const vertexShader = /* glsl */ `
   varying vec3 vDir;
@@ -21,6 +22,8 @@ const vertexShader = /* glsl */ `
 const fragmentShader = /* glsl */ `
   uniform sampler2D uCloudMap;
   uniform float uTime;
+  uniform float uFogAmount;
+  uniform vec3 fogColor;
   uniform vec3 uTint;
   varying vec3 vDir;
   ${skyGlsl}
@@ -58,6 +61,9 @@ const fragmentShader = /* glsl */ `
     gl_FragColor = vec4(col, 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
+    // Meet the lake at the same display colour, veiling clouds and stars last.
+    float veil = smoothstep(0.0, ${OPAQUE_HORIZON}, uFogAmount) * (1.0 - smoothstep(0.0, 0.35, dir.y));
+    gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, mix(veil, 1.0, uFogAmount));
   }
 `
 
@@ -67,11 +73,14 @@ export function Sky({ cloudMap }: { cloudMap: THREE.Texture }) {
       vertexShader,
       fragmentShader,
       side: THREE.BackSide,
+      fog: true,
       depthWrite: false,
       depthTest: true,
       depthFunc: THREE.LessEqualDepth,
       uniforms: {
         ...skyUniforms(),
+        ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
+        uFogAmount: { value: 0 },
         uCloudMap: { value: cloudMap },
         uTime: { value: 0 },
         uTint: { value: environment.tint },
@@ -81,6 +90,7 @@ export function Sky({ cloudMap }: { cloudMap: THREE.Texture }) {
   }, [cloudMap])
 
   useFrame((state) => {
+    material.uniforms.uFogAmount.value = environment.fogAmount
     material.uniforms.uTime.value = state.clock.elapsedTime
   })
 
