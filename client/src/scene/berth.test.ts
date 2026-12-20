@@ -58,6 +58,22 @@ function samples(berth: Slip) {
   return out
 }
 
+describe('inHarbor', () => {
+  it.each([
+    [116, 211], [144, 265], // West north and south arms
+    [59, 246], [68, 253], [78, 259], // West southwest cove and its approach
+    [832, 514], [868, 501], [849, 565], // East hook, north and south arms
+  ])('includes sheltered water at chart pixel (%i, %i)', (px, py) => {
+    const { x, z } = worldOf(px, py)
+    expect(inHarbor(map, x, z)).toBe(true)
+  })
+
+  it.each([[150, 240], [826, 544]])('excludes open water beyond the entrance at (%i, %i)', (px, py) => {
+    const { x, z } = worldOf(px, py)
+    expect(inHarbor(map, x, z)).toBe(false)
+  })
+})
+
 describe('berths', () => {
   it('keeps a pool of sail slips and a smaller set of ferry linkspans', () => {
     const sail = berthsFor('sail')
