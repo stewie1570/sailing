@@ -1,7 +1,7 @@
 import { buildTerrain, terrainMeshHeight } from './terrainGrid'
 import * as THREE from 'three'
 import type { MapData } from '../map/mapData'
-import { buildFarTreeGeometry, buildTreeGeometry } from './treeGeometry'
+import { buildFarTreeGeometry, buildTreeGeometry, nearPalmMaterial } from './treeGeometry'
 import { eachVisibleTree, TREE_LOD_FAR, TREE_LOD_NEAR, treeFrame, treeOriginY } from './treeLayout'
 
 const NEAR_SQ = TREE_LOD_NEAR * TREE_LOD_NEAR
@@ -38,7 +38,10 @@ export function buildLod(map: MapData, fraction: number, segments: [number, numb
     s.set(frame.sx, frame.sy, frame.sz)
     m.compose(new THREE.Vector3(x, y, z), q, s)
     const t = ((i * 48271) % 1000) / 1000
-    color.setRGB(0.7 + 0.3 * t, 0.84 + 0.16 * t, 1 - 0.32 * t)
+    // Tall feather palms, silvery full date palms and compact olive-green sabals.
+    if (frame.kind === 0) color.setRGB(0.76 + 0.16 * t, 0.86 + 0.14 * t, 0.78)
+    else if (frame.kind === 1) color.setRGB(0.68 + 0.16 * t, 0.83 + 0.14 * t, 1.18)
+    else color.setRGB(0.85 + 0.15 * t, 0.76 + 0.15 * t, 0.6)
     // Keep the original instance index for all variation, even across cell boundaries.
     const key = Math.floor(x / 2000) + ',' + Math.floor(z / 2000)
     let trees = cells.get(key)
@@ -50,11 +53,12 @@ export function buildLod(map: MapData, fraction: number, segments: [number, numb
   })
   const group = new THREE.Group()
   const material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })
+  const nearMaterial = nearPalmMaterial()
   const nearGeometry = buildTreeGeometry()
   const farGeometry = buildFarTreeGeometry()
   const tiles: TreeLod[] = []
   for (const trees of cells.values()) {
-    const near = new THREE.InstancedMesh(nearGeometry, material, trees.length)
+    const near = new THREE.InstancedMesh(nearGeometry, nearMaterial, trees.length)
     const far = new THREE.InstancedMesh(farGeometry, material, trees.length)
     near.count = far.count = 0
     group.add(near, far)

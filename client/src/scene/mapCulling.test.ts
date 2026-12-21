@@ -76,3 +76,27 @@ it('roots both palm meshes in the visible triangles and reuses the grid at each 
     }
   }
 })
+
+it('keeps palm varieties stable when thinning and fits both crowns in one near batch', () => {
+  const map = {
+    worldWidth: 100, worldDepth: 100, heightAt: (_x: number, _z: number) => 1,
+    trees: Array.from({ length: 30 }, (_, i) => [i, 0, 1]),
+  } as MapData
+  const full = buildLod(map, 1, [4, 4]).tiles[0]
+  const low = buildLod(map, 0.45, [2, 2]).tiles[0]
+  for (const tree of low.trees) {
+    expect(tree.matrix.equals(full.trees[tree.x].matrix)).toBe(true)
+    expect(tree.color.equals(full.trees[tree.x].color)).toBe(true)
+  }
+  expect(new Set(full.trees.map(tree => tree.color.b)).size).toBe(3)
+  retarget(full, new THREE.Vector3())
+  expect(full.near.count).toBe(map.trees.length)
+  const geometry = full.near.geometry
+  expect(geometry.index!.count / 3).toBeLessThanOrEqual(43)
+  for (const attr of [geometry.attributes.position, geometry.attributes.fanPosition]) {
+    for (let i = 0; i < attr.count; i++) {
+      const point = new THREE.Vector3().fromBufferAttribute(attr, i)
+      expect(geometry.boundingSphere!.containsPoint(point)).toBe(true)
+    }
+  }
+})

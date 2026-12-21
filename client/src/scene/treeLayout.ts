@@ -27,10 +27,13 @@ export function visibleTreeIndex(i: number, total: number, count: number) {
 }
 
 export function treeFrame(instance: number, scale: number) {
-  const h = scale * 1.4
-  const sx = h * (0.9 + ((instance * 7919) % 100) / 500)
-  const sz = h * (0.9 + ((instance * 104729) % 100) / 500)
-  return { h, sx, sy: h, sz }
+  // The same source index selects the shape for rendering and collision at every quality.
+  const kind = (Math.imul(instance, 0x9e3779b1) >>> 16) % 3
+  const h = scale * (kind === 0 ? 1.5 : kind === 1 ? 1.26 : 1.12)
+  const spread = scale * (kind === 0 ? 1.22 : kind === 1 ? 1.48 : 1.26)
+  const sx = spread * (0.9 + ((instance * 7919) % 100) / 500)
+  const sz = spread * (0.9 + ((instance * 104729) % 100) / 500)
+  return { kind, h, sx, sy: h, sz }
 }
 
 export function treeOriginY(ground: number) {
@@ -58,7 +61,8 @@ export function eachVisibleTree(map: MapData, fraction: number, fn: (instance: n
   const total = map.trees.length
   const count = visibleTreeCount(total, fraction)
   for (let i = 0; i < count; i++) {
-    const [x, z, scale] = map.trees[visibleTreeIndex(i, total, count)]
-    fn(i, x, z, scale)
+    const index = visibleTreeIndex(i, total, count)
+    const [x, z, scale] = map.trees[index]
+    fn(index, x, z, scale)
   }
 }
