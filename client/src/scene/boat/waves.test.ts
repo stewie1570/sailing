@@ -24,6 +24,28 @@ function ride(kind: VesselKind, wind = beamWind, speed = 0, sailDamping = 0) {
 }
 
 describe('motion in waves', () => {
+  it('keeps the roll rate steady on the same crossing after long sessions', () => {
+    function rmsRollRate(start: number) {
+      const speed = 20, hz = 60, samples = 60 * hz
+      let previous = waveMotion('motor', { ...boat, speed }, start, beamWind, 10).roll
+      let sum = 0
+      for (let i = 1; i <= samples; i++) {
+        const t = i / hz
+        const pose = { ...boat, speed, z: boat.z + speed * t }
+        const { roll } = waveMotion('motor', pose, start + t, beamWind, 10)
+        sum += ((roll - previous) * hz) ** 2
+        previous = roll
+      }
+      return Math.sqrt(sum / samples)
+    }
+
+    const initial = rmsRollRate(0)
+    for (const minutes of [40, 60]) {
+      // The starting wave phases differ, so allow some variation over a minute.
+      expect(Math.abs(rmsRollRate(minutes * 60) / initial - 1)).toBeLessThan(0.1)
+    }
+  })
+
   it('steadies every hull in beam seas as it gathers speed, especially the keeled sloop', () => {
     const speed = 6 / MS_TO_KN
     const ratio = (kind: VesselKind) => ride(kind, beamWind, speed).roll / ride(kind).roll
