@@ -25,8 +25,8 @@ it('preserves every terrain triangle and bounds every referenced vertex, includi
 })
 
 it('refreshes palm bounds when near and far instances swap within a tile', () => {
-  const map = { trees: [[10, 10, 1], [1100, 10, 1], [-50, 10, 1]], heightAt: (_x: number, _z: number) => 0 } as MapData
-  const { tiles } = buildLod(map, 1)
+  const map = { worldWidth: 4000, worldDepth: 2000, trees: [[10, 10, 1], [1100, 10, 1], [-50, 10, 1]], heightAt: (_x: number, _z: number) => 0 } as MapData
+  const { tiles } = buildLod(map, 1, [4, 2])
   expect(tiles).toHaveLength(2)
   const tile = tiles[0]
   for (const x of [10, 1100, 3000, 10]) {
@@ -42,6 +42,61 @@ it('refreshes palm bounds when near and far instances swap within a tile', () =>
         const bounds = mesh.boundingSphere!
         expect(bounds.center.distanceTo(sphere.center) + sphere.radius).toBeLessThanOrEqual(bounds.radius + 1e-6)
       }
+    }
+  }
+})
+
+it('roots both palm meshes in the visible triangles and reuses the grid at each quality', () => {
+  let samples = 0
+  const map = {
+    worldWidth: 40, worldDepth: 40,
+    trees: [[-12, -12, 1], [12, 12, 1]],
+    heightAt: (x: number, z: number) => {
+      samples++
+      return 10 - (x * x + z * z) / 40 + x * z / 80
+    },
+  } as MapData
+  for (const n of [1, 2]) {
+    const terrain = new THREE.Mesh(buildTerrainGeometry(map, n, n))
+    const before = samples
+    const { tiles } = buildLod(map, 1, [n, n])
+    expect(samples).toBe(before)
+    for (const tile of tiles) {
+      const { x, z } = tile.trees[0]
+      const ray = new THREE.Raycaster(new THREE.Vector3(x, 50, z), new THREE.Vector3(0, -1, 0))
+      const ground = ray.intersectObject(terrain)[0].point.y
+      for (const mesh of [tile.near, tile.far]) {
+        retarget(tile, new THREE.Vector3(x, mesh === tile.near ? 0 : 1000, z))
+        expect(mesh.count).toBe(1)
+        const matrix = new THREE.Matrix4()
+        mesh.getMatrixAt(0, matrix)
+        expect(matrix.elements[13]).toBeCloseTo(ground - 0.45)
+        expect(mesh.geometry.index!.count / 3).toBeLessThanOrEqual(mesh === tile.near ? 48 : 22)
+      }
+    }
+  }
+})
+
+it('keeps palm varieties stable when thinning and fits both crowns in one near batch', () => {
+  const map = {
+    worldWidth: 100, worldDepth: 100, heightAt: (_x: number, _z: number) => 1,
+    trees: Array.from({ length: 30 }, (_, i) => [i, 0, 1]),
+  } as MapData
+  const full = buildLod(map, 1, [4, 4]).tiles[0]
+  const low = buildLod(map, 0.45, [2, 2]).tiles[0]
+  for (const tree of low.trees) {
+    expect(tree.matrix.equals(full.trees[tree.x].matrix)).toBe(true)
+    expect(tree.color.equals(full.trees[tree.x].color)).toBe(true)
+  }
+  expect(new Set(full.trees.map(tree => tree.color.b)).size).toBe(3)
+  retarget(full, new THREE.Vector3())
+  expect(full.near.count).toBe(map.trees.length)
+  const geometry = full.near.geometry
+  expect(geometry.index!.count / 3).toBeLessThanOrEqual(43)
+  for (const attr of [geometry.attributes.position, geometry.attributes.fanPosition]) {
+    for (let i = 0; i < attr.count; i++) {
+      const point = new THREE.Vector3().fromBufferAttribute(attr, i)
+      expect(geometry.boundingSphere!.containsPoint(point)).toBe(true)
     }
   }
 })

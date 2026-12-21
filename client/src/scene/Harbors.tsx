@@ -10,10 +10,10 @@ const FINGER_WOOD = new THREE.Color(0.62, 0.48, 0.32)
 const DECK_WOOD = new THREE.Color(0.54, 0.4, 0.26)
 const PILE_WOOD = new THREE.Color(0.4, 0.29, 0.18)
 const STONE = [new THREE.Color(0.46, 0.44, 0.4), new THREE.Color(0.4, 0.38, 0.35), new THREE.Color(0.52, 0.48, 0.43)]
-const WALLS = [new THREE.Color(0.91, 0.89, 0.83), new THREE.Color(0.84, 0.79, 0.69), new THREE.Color(0.76, 0.73, 0.64), new THREE.Color(0.68, 0.7, 0.68)]
+const WALLS = [new THREE.Color(0.91, 0.89, 0.83), new THREE.Color(0.84, 0.79, 0.69), new THREE.Color(0.76, 0.73, 0.64), new THREE.Color(0.62, 0.75, 0.78), new THREE.Color(0.86, 0.63, 0.49), new THREE.Color(0.65, 0.76, 0.62)]
 const ROOFS = [new THREE.Color(0.26, 0.28, 0.31), new THREE.Color(0.2, 0.22, 0.25), new THREE.Color(0.38, 0.25, 0.18), new THREE.Color(0.44, 0.22, 0.15)]
 const WINDOW = new THREE.Color(0.13, 0.16, 0.2)
-const DOOR = new THREE.Color(0.34, 0.21, 0.13)
+const DOORS = [new THREE.Color(0.34, 0.21, 0.13), new THREE.Color(0.08, 0.23, 0.24), new THREE.Color(0.32, 0.1, 0.06)]
 const CHIMNEY = new THREE.Color(0.34, 0.27, 0.24)
 /** Shade fill for the cottages only. The west fronts look away from the sun. */
 const HOUSE_SHADE = new THREE.Color(0.15, 0.14, 0.12)
@@ -169,12 +169,16 @@ export function Harbors({ map, docks, posts }: { map: MapData; docks: DockBox[];
     }
 
     for (const b of townBuildings(map)) {
-      const roofH = roofHeight(b.shed)
+      // Use separate cycles so adjacent cottages mix roof pitches, finishes and entries.
+      const style = Math.imul(b.k + 1, 0x9e3779b1) >>> 16
+      const roofH = roofHeight(b.shed, b.k)
+      const door = DOORS[(style >> 2) % DOORS.length]
+      const entrySide = style & 16 ? 1 : -1
       const stoneTop = b.ground + b.stone
       const eave = stoneTop + b.h
       const stone = STONE[b.k % STONE.length]
       // A few cottages are bare stone. The rest are whitewash over the plinth.
-      const wall = b.k % 5 === 4 ? STONE[(b.k + 1) % STONE.length].clone().lerp(new THREE.Color(0.8, 0.78, 0.72), 0.65) : WALLS[b.k % WALLS.length]
+      const wall = b.k % 5 === 4 ? STONE[(b.k + 1) % STONE.length].clone().lerp(new THREE.Color(0.8, 0.78, 0.72), 0.65) : WALLS[(style >> 5) % WALLS.length]
       // The plinth steps out past the storey, so the two boxes never share a face.
       homes.push({
         position: new THREE.Vector3(b.x, b.ground, b.z),
@@ -192,7 +196,7 @@ export function Harbors({ map, docks, posts }: { map: MapData; docks: DockBox[];
         position: new THREE.Vector3(b.x, eave, b.z),
         rotationY: b.rotationY,
         scale: new THREE.Vector3(b.w * ROOF_SPAN, roofH, b.d * ROOF_SPAN),
-        color: ROOFS[b.k % ROOFS.length],
+        color: ROOFS[(style >> 8) % ROOFS.length],
       })
 
       const face = b.d / 2 + 0.02
@@ -201,20 +205,22 @@ export function Harbors({ map, docks, posts }: { map: MapData; docks: DockBox[];
       // Openings stay on the unlit mesh so a shaded wall does not wash them out.
       if (b.stone > 2.15) {
         const doorH = Math.min(2.15, b.stone - 0.35)
-        pushBox(boxes[0], b, -b.w * 0.26, b.ground + 0.12, stoneFace, 1.25, doorH, 0.12, DOOR)
+        pushBox(boxes[0], b, entrySide * b.w * 0.26, b.ground + 0.12, stoneFace, 1.25, doorH, 0.12, door)
         if (b.stone > 2.5) {
-          pushBox(boxes[0], b, b.w * 0.2, b.ground + 0.55, stoneFace, Math.min(1.45, b.w * 0.14), Math.min(1.15, b.stone - 1.1), 0.1, WINDOW)
+          pushBox(boxes[0], b, -entrySide * b.w * 0.2, b.ground + 0.55, stoneFace, Math.min(1.45, b.w * 0.14), Math.min(1.15, b.stone - 1.1), 0.1, WINDOW)
         }
       } else {
-        pushBox(boxes[0], b, -b.w * 0.22, stoneTop, face, 1.15, Math.min(2.15, b.h - 0.55), 0.12, DOOR)
+        pushBox(boxes[0], b, entrySide * b.w * 0.28, stoneTop, face, 1.15, Math.min(2.15, b.h - 0.55), 0.12, door)
       }
       const windows = b.shed ? 3 : 2
-      const span = b.w * 0.62
+      const span = b.w * (style & 32 ? 0.66 : 0.56)
       const winW = Math.min(2.4, (span / windows) * 0.62)
       const winH = Math.min(1.35, b.h * 0.4)
       const winY = eave - 0.5 - winH
       for (let i = 0; i < windows; i++) {
-        const lx = -span / 2 + (span / windows) * (i + 0.5)
+        const lx = b.stone <= 2.15 && !b.shed
+          ? -entrySide * (i * span / 2)
+          : -span / 2 + (span / windows) * (i + 0.5)
         pushBox(boxes[0], b, lx, winY, face, winW, winH, 0.1, WINDOW)
       }
       if (b.k % 6 !== 0) {

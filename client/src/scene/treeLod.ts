@@ -1,6 +1,7 @@
+import { buildTerrain, terrainMeshHeight } from './terrainGrid'
 import * as THREE from 'three'
 import type { MapData } from '../map/mapData'
-import { buildFarTreeGeometry, buildTreeGeometry } from './treeGeometry'
+import { buildFarTreeGeometry, buildTreeGeometry, nearPalmMaterial } from './treeGeometry'
 import { eachVisibleTree, TREE_LOD_FAR, TREE_LOD_NEAR, treeFrame, treeOriginY } from './treeLayout'
 
 const NEAR_SQ = TREE_LOD_NEAR * TREE_LOD_NEAR
@@ -22,7 +23,8 @@ type TreeLod = {
   initialized: boolean
 }
 
-export function buildLod(map: MapData, fraction: number) {
+export function buildLod(map: MapData, fraction: number, segments: [number, number]) {
+  const terrain = buildTerrain(map, ...segments)
   const cells = new Map<string, TreeRec[]>()
   const m = new THREE.Matrix4()
   const q = new THREE.Quaternion()
@@ -30,13 +32,16 @@ export function buildLod(map: MapData, fraction: number) {
   const color = new THREE.Color()
   // Deterministic selection: stride through the list so thinning stays spatially uniform.
   eachVisibleTree(map, fraction, (i, x, z, scale) => {
-    const y = treeOriginY(map.heightAt(x, z))
+    const y = treeOriginY(terrainMeshHeight(terrain, x, z))
     q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, (i * 2.399) % (Math.PI * 2)) // golden-angle rotation
     const frame = treeFrame(i, scale)
     s.set(frame.sx, frame.sy, frame.sz)
     m.compose(new THREE.Vector3(x, y, z), q, s)
     const t = ((i * 48271) % 1000) / 1000
-    color.setRGB(0.88 + 0.12 * t, 0.9 + 0.1 * (1 - t), 0.82 + 0.1 * t)
+    // Tall feather palms, silvery full date palms and compact olive-green sabals.
+    if (frame.kind === 0) color.setRGB(0.76 + 0.16 * t, 0.86 + 0.14 * t, 0.78)
+    else if (frame.kind === 1) color.setRGB(0.68 + 0.16 * t, 0.83 + 0.14 * t, 1.18)
+    else color.setRGB(0.85 + 0.15 * t, 0.76 + 0.15 * t, 0.6)
     // Keep the original instance index for all variation, even across cell boundaries.
     const key = Math.floor(x / 2000) + ',' + Math.floor(z / 2000)
     let trees = cells.get(key)
@@ -48,11 +53,12 @@ export function buildLod(map: MapData, fraction: number) {
   })
   const group = new THREE.Group()
   const material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })
+  const nearMaterial = nearPalmMaterial()
   const nearGeometry = buildTreeGeometry()
   const farGeometry = buildFarTreeGeometry()
   const tiles: TreeLod[] = []
   for (const trees of cells.values()) {
-    const near = new THREE.InstancedMesh(nearGeometry, material, trees.length)
+    const near = new THREE.InstancedMesh(nearGeometry, nearMaterial, trees.length)
     const far = new THREE.InstancedMesh(farGeometry, material, trees.length)
     near.count = far.count = 0
     group.add(near, far)

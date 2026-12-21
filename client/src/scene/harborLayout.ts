@@ -750,8 +750,8 @@ export function houseSeat(low: number, high: number, storey: number) {
 export const ROOF_CONE_RADIUS = 0.72
 export const ROOF_PAD = 1.08
 
-export function roofHeight(shed: boolean) {
-  return shed ? 3.6 : 2.8
+export function roofHeight(shed: boolean, k: number) {
+  return (shed ? 3.6 : 2.8) * (1 - ((k >> 2) % 4) * 0.08)
 }
 
 /** Rise per horizontal metre around a point. */

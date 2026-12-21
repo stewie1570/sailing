@@ -1,3 +1,4 @@
+import { buildTerrain } from './terrainGrid'
 import * as THREE from 'three'
 import type { MapData } from '../map/mapData'
 
@@ -6,6 +7,7 @@ import type { MapData } from '../map/mapData'
  * Compute normals across the entire grid before splitting it so tile edges stay seamless.
  */
 export function buildTerrainGeometry(map: MapData, segX: number, segZ: number) {
+  const { heights } = buildTerrain(map, segX, segZ)
   const geo = new THREE.PlaneGeometry(map.worldWidth, map.worldDepth, segX, segZ)
   // PlaneGeometry lies in the XY plane facing +Z; rotate so it lies in XZ with +Y up. After rotation
   // the original +Y axis points to -Z (north), which matches image row 0 = north.
@@ -14,7 +16,7 @@ export function buildTerrainGeometry(map: MapData, segX: number, segZ: number) {
   const uv = geo.attributes.uv as THREE.BufferAttribute
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), z = pos.getZ(i)
-    pos.setY(i, map.heightAt(x, z))
+    pos.setY(i, heights[i])
     // uv.v = 0 at the north edge (textures are loaded with flipY = false)
     uv.setXY(i, (x + map.worldWidth / 2) / map.worldWidth, (z + map.worldDepth / 2) / map.worldDepth)
   }
