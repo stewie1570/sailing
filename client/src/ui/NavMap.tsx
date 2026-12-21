@@ -5,7 +5,7 @@ import { eachFreshShip, useSession } from '../net/session'
 import { openAis, setAisChartWide, useAisMail } from '../net/aisMail'
 import { formatHeading, formatKnots, propulsionLabel, telemetry } from '../scene/boat/telemetry'
 import { berthEnds, getChallenge, packageWorld } from '../scene/challenge'
-import { HARBOR_BASINS, harborPieces, type HarborPiece } from '../scene/harborLayout'
+import { HARBOR_LIMITS, harborPieces, type HarborPiece } from '../scene/harborLayout'
 import { getVessel } from '../scene/boat/vessel'
 import { compassPoint, getWind, MS_TO_KN, windFromDegrees } from '../scene/boat/wind'
 import { subscribeRenderFrame } from '../scene/framePacing'
@@ -178,7 +178,7 @@ export function NavMap() {
 
     const img = new Image()
     img.onload = scheduleDraw
-    img.src = '/map/landcolor.jpg'
+    img.src = '/map/chart.jpg'
     fetch('/map/mapdata.json')
       .then((r) => r.json() as Promise<ChartMeta>)
       .then((j) => {
@@ -341,18 +341,6 @@ export function NavMap() {
       })
       const chartTo = (chartX: number, chartY: number) => toScreen((chartX - meta!.image.width / 2) * srcMpp, (chartY - meta!.image.height / 2) * srcMpp)
 
-      ctx.fillStyle = '#1b6486'
-      for (const basin of HARBOR_BASINS) {
-        ctx.beginPath()
-        basin.forEach(([bx, by], i) => {
-          const p = chartTo(bx, by)
-          if (i === 0) ctx.moveTo(p.x, p.y)
-          else ctx.lineTo(p.x, p.y)
-        })
-        ctx.closePath()
-        ctx.fill()
-      }
-
       const kindColor: Record<HarborPiece['kind'], string> = {
         mole: '#c6b496',
         deck: '#efe6d2',
@@ -389,7 +377,7 @@ export function NavMap() {
       // Near mode already names the harbor in the title. Lake and Mid keep the name
       // just above the basin so it does not cover the slips.
       if (chartSpan !== 'near') {
-        HARBOR_BASINS.forEach((basin, index) => {
+        HARBOR_LIMITS.forEach((basin, index) => {
           const name = meta!.harbors[index]?.name
           if (!name) return
           let top = Number.POSITIVE_INFINITY

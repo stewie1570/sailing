@@ -2,8 +2,13 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { inflateSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
-import type { MapData } from '../map/mapData'
-import { CHART_MPP, dockBoxes, dockPiles, houseSeat, townBuildings, type DockBox } from './harborLayout'
+import { MapData, type MapTextures } from '../map/mapData'
+import { blocked, colliderWorld } from './boat/collision'
+import { hullShape } from './boat/shapes'
+import { dockPoint } from './challenge'
+import { QUALITY_PRESETS } from './quality'
+import { buildTerrain, terrainMeshHeight } from './terrainGrid'
+import { CHART_MPP, berthsFor, chartToWorld, dockBoxes, dockPiles, houseSeat, townBuildings, type DockBox } from './harborLayout'
 
 const chart = { width: 1024, height: 768, metersPerPixel: CHART_MPP } as MapData
 
@@ -48,7 +53,7 @@ describe('dock seams', () => {
 
   it('keeps fingers behind the deck they cross, and splits crossing moles', () => {
     expect(boxes.filter((box) => box.kind === 'finger').every((box) => box.seam === 1)).toBe(true)
-    expect(boxes.filter((box) => box.kind === 'deck').every((box) => box.seam === 0)).toBe(true)
+    let shoreJoins = 0
     let crossings = 0
     let moleJoins = 0
     for (let i = 0; i < boxes.length; i++) {
@@ -64,12 +69,17 @@ describe('dock seams', () => {
           const deck = a.kind === 'deck' ? a : b
           expect(finger.seam).toBeGreaterThan(deck.seam)
         }
+        if (kinds === 'deck/deck') {
+          shoreJoins++
+          expect(a.seam).not.toBe(b.seam)
+        }
         if (kinds === 'mole/mole') {
           moleJoins++
           expect(a.seam).not.toBe(b.seam)
         }
       }
     }
+    expect(shoreJoins).toBe(4)
     expect(crossings).toBeGreaterThan(10)
     expect(moleJoins).toBeGreaterThan(0)
   })
@@ -242,36 +252,63 @@ function decodeHeightmap(path: string) {
   return { width, height, heights, classes }
 }
 
-describe('harbourside houses on the chart', () => {
-  it('sits on the hillside and stays off the pontoons', () => {
-    const image = decodeHeightmap(fileURLToPath(new URL('../../public/map/heightmap.png', import.meta.url)))
-    const map = {
-      width: image.width,
-      height: image.height,
-      metersPerPixel: CHART_MPP,
-      heightAt(x: number, z: number) {
-        const px = x / CHART_MPP + image.width / 2
-        const py = z / CHART_MPP + image.height / 2
-        const fx = Math.min(Math.max(px - 0.5, 0), image.width - 1.001)
-        const fy = Math.min(Math.max(py - 0.5, 0), image.height - 1.001)
-        const x0 = Math.floor(fx)
-        const y0 = Math.floor(fy)
-        const tx = fx - x0
-        const ty = fy - y0
-        const i = y0 * image.width + x0
-        const h = image.heights
-        const a = h[i]
-        const b = h[i + 1]
-        const c = h[i + image.width]
-        const d = h[i + image.width + 1]
-        return (a * (1 - tx) + b * tx) * (1 - ty) + (c * (1 - tx) + d * tx) * ty
-      },
-      isLand(x: number, z: number) {
-        const px = Math.min(Math.max(Math.floor(x / CHART_MPP + image.width / 2), 0), image.width - 1)
-        const py = Math.min(Math.max(Math.floor(z / CHART_MPP + image.height / 2), 0), image.height - 1)
-        return image.classes[py * image.width + px] === 255
-      },
-    } as unknown as MapData
+describe('marinas on the shipped chart', () => {
+  const image = decodeHeightmap(fileURLToPath(new URL('../../public/map/heightmap.png', import.meta.url)))
+  const map = new MapData(
+    JSON.parse(readFileSync(new URL('../../public/map/mapdata.json', import.meta.url), 'utf8')),
+    image.heights, image.classes,
+    JSON.parse(readFileSync(new URL('../../public/map/trees.json', import.meta.url), 'utf8')),
+    {} as MapTextures,
+  )
+
+  it('connects every sail finger to a deck that reaches dry ground at every resolution', () => {
+    const wood = dockBoxes(map).filter(d => d.kind !== 'mole' && !d.ferryTerminal)
+    const walks = wood.filter(d => d.kind === 'deck' && d.seam === 1)
+    expect(walks).toHaveLength(4)
+    for (const preset of Object.values(QUALITY_PRESETS)) {
+      const grid = buildTerrain(map, ...preset.terrainSegments)
+      for (const walk of walks) {
+        const end = dockPoint(walk, walk.length / 2 - 3)
+        expect(map.isLand(end.x, end.z)).toBe(true)
+        expect(terrainMeshHeight(grid, end.x, end.z)).toBeGreaterThan(walk.y + walk.height)
+      }
+    }
+    for (const finger of wood.filter(d => d.kind === 'finger')) {
+      const deck = wood.find(d => d.kind === 'deck' && overlapMetres(d, finger) > 0)
+      expect(deck && walks.some(walk => overlapMetres(walk, deck) > 0)).toBe(true)
+    }
+  })
+
+  it('lands each ferry quay on shore', () => {
+    const grid = buildTerrain(map, ...QUALITY_PRESETS.low.terrainSegments)
+    for (const harbor of [0, 1]) {
+      const quays = dockBoxes(map).filter(d => d.kind === 'deck' && d.ferryTerminal?.harbor === harbor)
+      const quay = quays.reduce((a, b) => a.length > b.length ? a : b)
+      let highest = -Infinity
+      for (let along = -quay.length / 2; along <= quay.length / 2; along += 2) {
+        const point = dockPoint(quay, along)
+        highest = Math.max(highest, terrainMeshHeight(grid, point.x, point.z))
+      }
+      expect(highest).toBeGreaterThan(quay.y + quay.height)
+    }
+  })
+
+  it.each(['sail', 'motor', 'ferry'] as const)('lets the %s leave every slip through the rendered basin', (kind) => {
+    const { terrainSegments, treeFraction } = QUALITY_PRESETS.low
+    const world = colliderWorld(map, terrainSegments, treeFraction)
+    const shape = hullShape(kind)
+    for (const berth of berthsFor(kind)) {
+      const origin = chartToWorld(map, berth.px, berth.py)
+      for (let distance = 0; distance <= 55; distance += 5) {
+        const travel = berth.kind === 'ferry' ? -distance : distance
+        const x = origin.x + travel * Math.sin(berth.yaw)
+        const z = origin.z + travel * Math.cos(berth.yaw)
+        expect(blocked(world, x, z, berth.yaw, 0, shape), `${berth.id} at ${distance} m`).toBe(false)
+      }
+    }
+  })
+
+  it('seats houses on the hillside and off the pontoons', () => {
     const houses = townBuildings(map)
     expect(houses.length).toBeGreaterThan(20)
     const stones = houses.map((house) => house.stone).sort((a, b) => a - b)

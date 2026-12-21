@@ -1,7 +1,8 @@
 // Map asset generator.
 // Reads the painted chart (source-map.jpg) and produces runtime assets for the client:
 //   heightmap.png  - 16-bit height encoded in R (high) / G (low); B = class (0 deep, 128 shoal, 255 land)
-//   landcolor.jpg  - cleaned colour map for the nav chart (UI overlays inpainted, lakebed coloured by depth)
+//   landcolor.jpg  - cleaned painting with lakebed colours
+//   chart.jpg      - nav chart with water shaded from the terrain mesh
 //   terraincolor.jpg - soft green land cover for the 3D terrain (see terrainColor.mjs)
 //   detail.png     - small tiling noise texture used to break up texture blur close to the camera
 //   mapdata.json   - world scale, buoys, harbors
@@ -10,7 +11,7 @@
 // Run with: npm run build   (inside tools/mapgen)
 
 import sharp from 'sharp';
-import { cutFerryApproaches } from './ferryCut.mjs';
+import { cutFerryApproaches, writeChart } from './ferryCut.mjs';
 import { writeTerrainColor } from './terrainColor.mjs';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -424,3 +425,4 @@ writeFileSync(resolve(OUT, 'trees.json'), JSON.stringify(trees));
 console.log(`buoys ${buoys.length}, harbors`, harbors);
 await cutFerryApproaches(OUT);
 await writeTerrainColor(OUT);
+await writeChart(OUT);
