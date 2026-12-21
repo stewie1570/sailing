@@ -24,6 +24,7 @@ import {
   helmHardware,
   jibFrame,
   poseJib,
+  poseMainsail,
   poseSpin,
   rigFrame,
   spinFrame,
@@ -65,14 +66,12 @@ export function RemoteBoat({ playerId, map }: { playerId: string; map: MapData }
   const heel = useRef(0)
   const wheelRef = useRef<THREE.Group>(null)
   const boomRef = useRef<THREE.Group>(null)
-  const sailRef = useRef<THREE.Group>(null)
   const jibRef = useRef<THREE.Group>(null)
   const spinSailRef = useRef<THREE.Group>(null)
   const vaneRef = useRef<THREE.Group>(null)
   const rudderRef = useRef<THREE.Group>(null)
   const portSpinRef = useRef<THREE.Group>(null)
   const stbdSpinRef = useRef<THREE.Group>(null)
-  const camberSide = useRef(1)
   const titled = useRef('Sailor')
   const interpolate = useRemotePose(8)
 
@@ -130,17 +129,7 @@ export function RemoteBoat({ playerId, map }: { playerId: string; map: MapData }
     if (wheelRef.current) wheelRef.current.rotation.z = ship.rudder * WHEEL_LOCK
     if (rudderRef.current) rudderRef.current.rotation.y = ship.rudder * RUDDER_LOCK
     if (boomRef.current) boomRef.current.rotation.y = ship.boom
-    if (sailRef.current) {
-      if (Math.abs(ship.boom) > 0.08) camberSide.current = ship.boom > 0 ? -1 : 1
-      const gust = 0.6
-      const amp = ship.luff * (0.4 + 0.6 * gust)
-      const wag = Math.sin(time * (7.2 + 5 * gust)) * 0.62 + Math.sin(time * (15.5 + 4 * gust) + 0.8) * 0.38
-      sailRef.current.rotation.y = amp * wag * 0.22
-      sailRef.current.rotation.x = amp * Math.sin(time * (11.4 + 3 * gust) + 0.3) * 0.07
-      const belly = 1 - amp * 0.72
-      sailRef.current.scale.set(camberSide.current * belly, Math.max(ship.hoist, 0.001), 1)
-      sailRef.current.visible = ship.hoist > 0.02
-    }
+    poseMainsail(sailMesh, ship.boom, ship.hoist, ship.luff, ship.vane, aw.aws, step)
     if (jibRef.current) {
       poseJib(jibMesh, jibRig, ship.clew, ship.jibHoist, ship.jibLuff, time, ship.vane)
       jibRef.current.visible = ship.jibHoist > 0.02
@@ -170,9 +159,7 @@ export function RemoteBoat({ playerId, map }: { playerId: string; map: MapData }
         <primitive object={fenders} visible={fendersHung} />
         <group ref={boomRef} position={[rig.boomX, rig.boomY, rig.boomZ]}>
           <primitive object={boomMesh} />
-          <group ref={sailRef} visible={false}>
-            <primitive object={sailMesh} />
-          </group>
+          <primitive object={sailMesh} />
         </group>
         <group ref={jibRef} visible={false}>
           <primitive object={jibMesh} />

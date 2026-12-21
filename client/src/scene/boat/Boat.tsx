@@ -21,6 +21,7 @@ import {
   helmHardware,
   jibFrame,
   poseJib,
+  poseMainsail,
   poseSpin,
   rigFrame,
   spinFrame,
@@ -102,11 +103,9 @@ export function Boat({ map, slot = 0 }: { map: MapData; slot?: number }) {
   const heel = useRef(0)
   const wheelRef = useRef<THREE.Group>(null)
   const boomRef = useRef<THREE.Group>(null)
-  const sailRef = useRef<THREE.Group>(null)
   const jibRef = useRef<THREE.Group>(null)
   const spinSailRef = useRef<THREE.Group>(null)
   const vaneRef = useRef<THREE.Group>(null)
-  const camberSide = useRef(1)
   const rudderRef = useRef<THREE.Group>(null)
   const portSpinRef = useRef<THREE.Group>(null)
   const stbdSpinRef = useRef<THREE.Group>(null)
@@ -265,19 +264,7 @@ export function Boat({ map, slot = 0 }: { map: MapData; slot?: number }) {
       ram: activeClaim(wreck, performance.now()),
     })
     if (boomRef.current) boomRef.current.rotation.y = boomAngle
-    if (sailRef.current) {
-      const h = hoistNow
-      if (Math.abs(boomAngle) > 0.08) camberSide.current = boomAngle > 0 ? -1 : 1
-      const gust = Math.min(1, trim.main.aws / 3.5)
-      const amp = flap * (0.4 + 0.6 * gust)
-      // Two rates, so a luffing main slats instead of wagging on a clock.
-      const wag = Math.sin(time * (7.2 + 5 * gust)) * 0.62 + Math.sin(time * (15.5 + 4 * gust) + 0.8) * 0.38
-      sailRef.current.rotation.y = amp * wag * 0.22
-      sailRef.current.rotation.x = amp * Math.sin(time * (11.4 + 3 * gust) + 0.3) * 0.07
-      const belly = 1 - amp * 0.72
-      sailRef.current.scale.set(camberSide.current * belly, Math.max(h, 0.001), 1)
-      sailRef.current.visible = h > 0.02
-    }
+    poseMainsail(sailMesh, boomAngle, hoistNow, flap, trim.main.awa, trim.main.aws, frame)
     if (jibRef.current) {
       poseJib(jibMesh, jibRig, getClew(), getJibHoist(), trim.jib.luff, time, trim.jib.awa)
       jibRef.current.visible = getJibHoist() > 0.02
@@ -368,9 +355,7 @@ export function Boat({ map, slot = 0 }: { map: MapData; slot?: number }) {
         <primitive object={fenders} visible={fendersHung} />
         <group ref={boomRef} position={[rig.boomX, rig.boomY, rig.boomZ]}>
           <primitive object={boomMesh} />
-          <group ref={sailRef} visible={false}>
-            <primitive object={sailMesh} />
-          </group>
+          <primitive object={sailMesh} />
         </group>
         <group ref={jibRef} visible={false}>
           <primitive object={jibMesh} />

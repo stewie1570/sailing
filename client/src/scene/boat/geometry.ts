@@ -821,49 +821,113 @@ export function buildBoom(): THREE.Mesh {
   return toMesh(g, 'boom', true)
 }
 
-/**
- * Mainsail in boom-local space: foot along the boom, head up the mast.
- * Two skins, a few centimetres apart, so the cloth has a real normal on both
- * tacks. The belly is toward +x (port) when the boom is out to port; the boat
- * mirrors the mesh on the other tack. Scale y to roll it into the boom.
- */
+const MAIN_NU = 16
+const MAIN_NV = 20
+const MAIN_FOOT = BOOM_LEN - 0.4
+
+// Narrow the head and follow the mast taper to clear the backstay.
+function mainChord(v: number) {
+  return MAIN_FOOT * (1 - 0.985 * v)
+}
+
+/** One double-sided sheet in boom space, so both faces follow the same folds. */
 export function buildMainsail(): THREE.Mesh {
   const g: Geo = { pos: [], col: [], idx: [] }
   const luff = MAST_H - BOOM_DROP - 0.55
-  const foot = BOOM_LEN - 0.4
-  const nu = 6
-  const nv = 8
-  const skin = (side: number) => {
-    const grid: number[][] = []
-    for (let j = 0; j <= nv; j++) {
-      const row: number[] = []
-      const v = j / nv
-      // Narrow the head and follow the mast taper to clear the backstay.
-      const taper = 1 - 0.985 * v
-      for (let i = 0; i <= nu; i++) {
-        const u = i / nu
-        const z = -0.2 + 0.1 * v - foot * u * taper
-        const y = luff * v
-        const belly = Math.sin(Math.PI * u) * Math.sin(Math.PI * v) * (1 - v * 0.25)
-        const x = side * (0.02 + belly * 0.36)
-        const color = i === nu || (i + j) % 2 === 0 ? SAIL : SAIL_BAND
-        row.push(vert(g, x, y, z, color))
-      }
-      grid.push(row)
-    }
-    return grid
-  }
-  const port = skin(1)
-  const stbd = skin(-1)
-  for (let j = 0; j < nv; j++) {
-    for (let i = 0; i < nu; i++) {
-      quad(g, port[j][i], port[j][i + 1], port[j + 1][i + 1], port[j + 1][i])
-      quad(g, stbd[j][i], stbd[j + 1][i], stbd[j + 1][i + 1], stbd[j][i + 1])
+  for (let j = 0; j <= MAIN_NV; j++) {
+    const v = j / MAIN_NV
+    const chord = mainChord(v)
+    for (let i = 0; i <= MAIN_NU; i++) {
+      const u = i / MAIN_NU
+      const color = i === MAIN_NU || (i + j) % 2 === 0 ? SAIL : SAIL_BAND
+      const a = vert(g, 0, luff * v, -0.2 + 0.1 * v - chord * u, color)
+      if (i < MAIN_NU && j < MAIN_NV) quad(g, a, a + 1, a + MAIN_NU + 2, a + MAIN_NU + 1)
     }
   }
-  const mesh = toMesh(g, 'mainsail', false)
+  const mesh = toMesh(g, 'mainsail', true)
   mesh.material.emissive = environment.sailFill
+  mesh.visible = false
   return mesh
+}
+
+interface MainPose {
+  camber: number
+  flutter: number
+  phase: number
+}
+
+/** The boom already carries the mesh. Only the cloth between its attachments moves. */
+export function poseMainsail(
+  mesh: THREE.Mesh,
+  boom: number,
+  hoist: number,
+  flap: number,
+  awa: number,
+  aws: number,
+  dt: number,
+) {
+  const h = Math.min(1, Math.max(0, hoist))
+  mesh.visible = h > 0.02
+  if (!mesh.visible) {
+    mesh.userData.mainPose = undefined
+    return
+  }
+  const sameHoist = mesh.scale.y === h
+  mesh.scale.y = h
+
+  // Pressure across the chord sets the tack, even with the boom amidships.
+  const wind = Math.min(1, aws / 12)
+  const camber = -Math.sign(Math.sin(awa - boom)) * (1 - flap) * smoothstep(0, 3, aws)
+  const flutter = flap * Math.sqrt(wind)
+  let pose = mesh.userData.mainPose as MainPose | undefined
+  if (!pose) {
+    pose = { camber, flutter, phase: 0 }
+    mesh.userData.mainPose = pose
+  } else {
+    if (sameHoist && flutter === 0 && pose.flutter === 0 && pose.camber === camber) return
+    // Let pressure build and release over a few frames, including through a tack.
+    const k = 1 - Math.exp(-dt / 0.1)
+    pose.camber += (camber - pose.camber) * k
+    pose.flutter += (flutter - pose.flutter) * k
+    if (Math.abs(camber - pose.camber) < 0.001) pose.camber = camber
+    if (Math.abs(flutter - pose.flutter) < 0.001) pose.flutter = flutter
+  }
+  // Integrate the rate so a gust cannot jump the waves to a different phase.
+  pose.phase += dt * (4 + 11 * wind)
+  const phase = pose.phase
+  const pos = mesh.geometry.attributes.position as THREE.BufferAttribute
+  for (let j = 1; j < MAIN_NV; j++) {
+    const v = j / MAIN_NV
+    const span = h * Math.sin(Math.PI * v) * (1 - 0.25 * v)
+    const segment = mainChord(v) / MAIN_NU
+    const row = j * (MAIN_NU + 1)
+    let z = pos.getZ(row)
+    let lastX = 0
+    const wave = phase + 4 * v + 0.6 * Math.sin(phase * 0.37 + 6 * v)
+    for (let i = 1; i <= MAIN_NU; i++) {
+      const u = i / MAIN_NU
+      const draft = Math.sin(Math.PI * u) * (1.25 - 0.5 * u)
+      let x = 0.36 * draft * pose.camber
+      if (pose.flutter > 0) {
+        // A shiver just behind the mast grows into broad slats at the free leech.
+        // Use distance along the narrowing chord so crests travel aft together.
+        const aft = i * segment / MAIN_FOOT
+        const ripple = Math.sin(2.1 * phase - 21 * aft - 5 * v)
+        const slat = Math.sin(wave - 10 * aft)
+        x += pose.flutter * (0.25 * draft * (1 - u) * ripple + 0.65 * u * pose.flutter * slat)
+      }
+      // Keep the width of each strip of cloth. A fold takes up chord and
+      // pulls the leech forward, especially when seen broadside.
+      x *= span
+      const dx = x - lastX
+      z -= Math.sqrt(Math.max(0, segment * segment - dx * dx))
+      pos.setX(row + i, x)
+      pos.setZ(row + i, z)
+      lastX = x
+    }
+  }
+  pos.needsUpdate = true
+  mesh.geometry.computeVertexNormals()
 }
 
 export interface JibFrame {
