@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
-import { helmHardware, WHEEL_RADIUS } from './boat/geometry'
+import { helmHardware, rigFrame, WHEEL_RADIUS } from './boat/geometry'
 import { chaseOffset, rotateYaw } from './boat/physics'
 import {
   CAMERA_GAIN_FAR,
@@ -14,6 +14,7 @@ import {
   facingForward,
   helmLookLocal,
   helmMinDistance,
+  sailHelmPitch,
   stepChaseCamera,
 } from './cameraDrive'
 import { vesselView } from './boat/vessel'
@@ -180,6 +181,45 @@ describe('stepChaseCamera', () => {
     const offset = rotateYaw(0 - look.x, -12 - look.z, yaw)
     expect(camera.x).toBeCloseTo(expected.x + offset.x)
     expect(camera.z).toBeCloseTo(expected.z + offset.z)
+  })
+})
+
+describe('sailboat helm framing', () => {
+  it.each(['desktop', 'phone'])('shows the lower main and deck at the %s zoom limit', (layout) => {
+    const view = vesselView('sail')
+    const phone = layout === 'phone'
+    const look = phone ? helmLookLocal(helmHardware().wheel, WHEEL_RADIUS) : DECK_LOOK
+    const pivot = new THREE.Vector3(look.x, look.y, look.z)
+    const camera = new THREE.PerspectiveCamera(55, phone ? 9 / 16 : 16 / 9, 0.1, 45000)
+    const distance = phone ? helmMinDistance(look) : view.minDistance
+    camera.position.set(0, view.height, -view.back).sub(pivot).setLength(distance).add(pivot)
+    camera.lookAt(pivot)
+    const forward = camera.getWorldDirection(new THREE.Vector3())
+    const lift = sailHelmPitch(forward, 0, 0)
+    expect(THREE.MathUtils.radToDeg(lift)).toBeCloseTo(15)
+    camera.rotateX(lift)
+    camera.updateMatrixWorld()
+    const rig = rigFrame()
+    const sail = new THREE.Vector3(-0.9, rig.boomY + 1, rig.boomZ - 1.5).project(camera)
+    const deck = new THREE.Vector3(0.65, view.look, -0.5).project(camera)
+    expect(Math.abs(sail.x)).toBeLessThan(1)
+    expect(Math.abs(deck.x)).toBeLessThan(1)
+    expect(sail.y).toBeGreaterThan(0)
+    expect(sail.y).toBeLessThan(1)
+    expect(deck.y).toBeLessThan(0)
+    expect(deck.y).toBeGreaterThan(-1)
+  })
+
+  it('eases out as the camera pulls away or turns to look alongside', () => {
+    const yaw = Math.PI / 2
+    const bow = rotateYaw(0, 1, yaw)
+    const lift = sailHelmPitch(bow, yaw, 0)
+    expect(lift).toBeGreaterThan(0)
+    expect(sailHelmPitch(bow, yaw, 1.5)).toBeCloseTo(lift / 2)
+    expect(sailHelmPitch(bow, yaw, 5)).toBe(0)
+    expect(sailHelmPitch(rotateYaw(1, 0, yaw), yaw, 0)).toBe(0)
+    expect(sailHelmPitch(rotateYaw(0, -1, yaw), yaw, 0)).toBe(0)
+    expect(sailHelmPitch({ x: 0, z: 0 }, yaw, 0)).toBe(0)
   })
 })
 

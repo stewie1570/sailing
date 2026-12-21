@@ -5,7 +5,7 @@ import { cameraGround, solidsNear } from './boat/collision'
 import { overFerryDeck, worldToShip } from './boat/ferryBridge'
 import { rotateYaw } from './boat/physics'
 import { publishWheel, wheelScreen, wheelWorld } from './boat/telemetry'
-import { facingForward } from './cameraDrive'
+import { facingForward, sailHelmPitch } from './cameraDrive'
 import {
   cameraNear,
   cargoBoxes,
@@ -22,6 +22,7 @@ const camDir = new THREE.Vector3()
 
 type Orbit = {
   enabled?: boolean
+  minDistance: number
   target: THREE.Vector3
 }
 
@@ -110,6 +111,12 @@ export function CameraGuard() {
     })
     camera.position.set(resolved.x, resolved.y, resolved.z)
     camera.lookAt(target.current)
+    if (body.kind === 'sail') {
+      // Pitch only the rendered view. Both the phone and desktop keep their
+      // own orbit pivot and zoom limit, even if the guard moved the lens.
+      const zoomOut = aim.current.distanceTo(orbit.target) - orbit.minDistance
+      camera.rotateX(sailHelmPitch(camera.getWorldDirection(camDir), body.yaw, zoomOut))
+    }
     shown.current.copy(camera.position)
     tracking.current = true
 
