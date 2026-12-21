@@ -3,6 +3,7 @@ import { useEffect, useMemo, type ReactNode } from 'react'
 import * as THREE from 'three'
 import type { MapData } from '../map/mapData'
 import { environment, skyGlsl, skyUniforms } from './environment'
+import { SWELL_RATE } from './boat/physics'
 import { washGlsl } from './boat/wash'
 import { getWind } from './boat/wind'
 import { createWakeBatch, createWakeMap, FleetWakes, wakeGlsl } from './hullWake'
@@ -37,19 +38,16 @@ const waterGlsl = /* glsl */ `
 const vertexShader = /* glsl */ `
   ${waterGlsl}
   uniform vec4 uWaves[${SURFACE_WAVES}];
-  uniform float uTime;
+  uniform float uSwellTime;
   #include <fog_pars_vertex>
 
-  // Standing swell. Crests stay put. The clock varies slowly across the lake so
-  // the whole surface does not rise on one beat. Same constants as swell() in
-  // physics.ts.
-  float swell(vec2 p, float t) {
+  // Match swell() in physics.ts. Only the phase offset varies across the lake.
+  float swell(vec2 p) {
     float a = sin(dot(p, vec2(0.0031, 0.0022)));
     float b = sin(dot(p, vec2(-0.0017, 0.0026)));
     float phase = a * 1.15 + b * 0.8;
-    float rate = 0.55 + 0.45 * (a * 0.5 + 0.5);
-    return 0.07 * sin(dot(p, vec2(0.021, 0.013))) * sin(t * 0.26 * rate + phase)
-         + 0.05 * sin(dot(p, vec2(-0.011, 0.027))) * sin(t * 0.18 * rate + phase * 0.67 + 1.7);
+    return 0.07 * sin(dot(p, vec2(0.021, 0.013))) * sin(uSwellTime * 0.26 + phase)
+         + 0.05 * sin(dot(p, vec2(-0.011, 0.027))) * sin(uSwellTime * 0.18 + phase * 0.67 + 1.7);
   }
 
   void main() {
@@ -59,7 +57,7 @@ const vertexShader = /* glsl */ `
     vec2 focus = clamp(cameraPosition.xz, uMapOrigin, uMapOrigin + uMapSize);
     float stepSize = ${GRID_STEP.toFixed(1)};
     wp.xz += floor(focus / stepSize + 0.5) * stepSize;
-    wp.y += swell(wp.xz, uTime);
+    wp.y += swell(wp.xz);
 
     // Beyond the dense grid the short waves would alias. Fade their height
     // and analytic slope together, leaving the long swell and fine ripples.
@@ -244,7 +242,7 @@ export function Water({ map, children }: { map: MapData; children: ReactNode }) 
         ...wakes.uniforms,
         uWakeMap: { value: wakeMap },
         uTint: { value: environment.tint },
-        uTime: { value: 0 },
+        uSwellTime: { value: 0 },
         uDepthMap: { value: map.textures.waterDepth },
         uDetailMap: { value: map.textures.detail },
         uMapOrigin: { value: new THREE.Vector2(-map.worldWidth / 2, -map.worldDepth / 2) },
@@ -265,7 +263,7 @@ export function Water({ map, children }: { map: MapData; children: ReactNode }) 
 
   useFrame((state) => {
     const time = state.clock.elapsedTime
-    material.uniforms.uTime.value = time
+    material.uniforms.uSwellTime.value = time * SWELL_RATE
     material.uniforms.uRippleOffset.value.set(0.24 * Math.sin(time * 1.3), 0.2 * Math.cos(time * 1.7))
     const wind = getWind()
     writeSurfaceWaves(waves, wind, time)
