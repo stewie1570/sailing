@@ -24,6 +24,32 @@ function ride(kind: VesselKind, wind = beamWind, speed = 0, sailDamping = 0) {
 }
 
 describe('motion in waves', () => {
+  it('varies both the height and spacing of successive lifts in a steady beam wind', () => {
+    const intervals: number[] = []
+    const rises: number[] = []
+    let lastPeak = 0, trough = Infinity
+    let previous = 0, climbing = false
+    for (let i = 0; i < 120 * 20; i++) {
+      const { heave } = waveMotion('sail', boat, i / 20, beamWind, 10)
+      if (climbing && heave < previous) {
+        if (lastPeak) {
+          intervals.push((i - lastPeak) / 20)
+          rises.push(previous - trough)
+        }
+        lastPeak = i
+        trough = previous
+      }
+      trough = Math.min(trough, heave)
+      climbing = heave > previous
+      previous = heave
+    }
+    // Check for several examples of each so a single outlier cannot pass.
+    expect(intervals.filter(t => t < 2.7).length).toBeGreaterThan(3)
+    expect(intervals.filter(t => t > 3.6).length).toBeGreaterThan(3)
+    expect(rises.filter(h => h < 0.12).length).toBeGreaterThan(3)
+    expect(rises.filter(h => h > 0.20).length).toBeGreaterThan(3)
+  })
+
   it('keeps the roll rate steady on the same crossing after long sessions', () => {
     function rmsRollRate(start: number) {
       const speed = 20, hz = 60, samples = 60 * hz

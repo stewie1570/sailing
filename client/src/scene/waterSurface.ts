@@ -2,8 +2,8 @@ import * as THREE from 'three'
 import type { Wind } from './boat/wind'
 import { waveAmplitude, windWaves } from './boat/waves'
 
-// Each wave has an opposite, so at most half the directions carry energy.
-export const SURFACE_WAVES = windWaves.length / 2
+// The 120° downwind sector spans one third of the evenly spaced directions.
+export const SURFACE_WAVES = windWaves.length / 3
 
 /** Pack the hull model's travelling waves into vec4s once per frame. */
 export function writeSurfaceWaves(out: Float32Array, wind: Wind, time: number) {
@@ -20,7 +20,7 @@ export function writeSurfaceWaves(out: Float32Array, wind: Wind, time: number) {
   out.fill(0, i)
 }
 
-// At the lowest preset a 12 m wave spans at least six cells near the camera.
+// At the lowest preset the shortest 9 m wave spans at least four cells near the camera.
 // Stretch only the outer rows to reach beyond the lake, without adding triangles.
 export const GRID_STEP = 2
 

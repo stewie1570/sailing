@@ -143,7 +143,9 @@ Wind changes take about eight seconds. The short waves take longer to catch up. 
 
 The lake surface and all three hulls share one wave strength. At steady wind it scales as `(wind in knots / 18)^1.25`. The host sends the current strength with the room roster and live wind updates so guests joining during a lull see the lingering chop too. The long swell continues independently.
 
-The [wave model](client/src/scene/boat/waves.ts) samples the lake's long swell at the bow, stern and both rails. For shorter waves it combines wind-driven components with wavelengths of 12–24 m. Each component uses the deep-water dispersion relation `ω² = gk`. The model averages the height and slope over the hull's waterline and accounts for the rate at which the boat encounters crests. Wave heights, hull response times and damping are estimates.
+The [wave model](client/src/scene/boat/waves.ts) samples the lake's long swell at the bow, stern and both rails. Even in a steady breeze, short chop overlaps longer waves coming from slightly different directions. Their crests sometimes reinforce one another and sometimes cancel out, so the boat meets groups of larger waves followed by quieter stretches.
+
+The wind waves span three wavelength bands from 9 to 34 m. Each component uses the deep-water dispersion relation `ω² = gk`, giving individual periods of about 2.4 to 4.7 seconds. The model averages the height and slope over the hull's waterline and accounts for the rate at which the boat encounters crests. Wave heights, hull response times and damping are estimates.
 
 As speed builds, flow along the hull damps short-wave motion. The model scales speed by waterline length using the Froude number. The sloop gets extra roll damping from its keel, even under engine. Sails that are drawing also steady the roll around the boat's usual heel. This effect fades as the sails luff or furl. Speed and wave direction still matter, so a faster ride can feel rougher on some headings.
 

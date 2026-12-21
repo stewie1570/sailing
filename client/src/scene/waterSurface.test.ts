@@ -23,6 +23,18 @@ describe('lake surface', () => {
     plane.dispose()
   })
 
+  it('keeps a similar sea state at every heading without overflowing the shader', () => {
+    for (let degree = 0; degree < 360; degree++) {
+      const yaw = degree * Math.PI / 180
+      const heights = windWaves.map(w => waveAmplitude(w, Math.sin(yaw), Math.cos(yaw), 1))
+      expect(heights.filter(h => h >= 1e-8).length).toBeLessThanOrEqual(SURFACE_WAVES)
+      // Each travelling sine contributes half its squared amplitude to the variance.
+      const rms = Math.sqrt(heights.reduce((sum, h) => sum + h * h / 2, 0))
+      expect(rms).toBeGreaterThan(0.075)
+      expect(rms).toBeLessThan(0.09)
+    }
+  })
+
   it('reconstructs the waves the hulls encounter as wind veers, including after a long session', () => {
     const data = new Float32Array(SURFACE_WAVES * 4)
     const x = -3521, z = 2159
