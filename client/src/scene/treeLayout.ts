@@ -34,7 +34,7 @@ export function treeFrame(instance: number, scale: number) {
 }
 
 export function treeOriginY(ground: number) {
-  return Math.max(ground, 0) - 0.3
+  return ground - 0.45
 }
 
 /** Widest the crown gets. The fronds fill this radius between the drooping tips and the upright ones. */

@@ -1,3 +1,4 @@
+import { buildTerrain, gridCoord, terrainMeshHeight, type Terrain } from '../terrainGrid'
 import type { MapData } from '../../map/mapData'
 import {
   BEACON_COLUMN,
@@ -31,15 +32,6 @@ import { boatShape, type BoatShape, type HullSlice, type Spar } from './geometry
  * boat is near land. Open water is a handful of height lookups; props are
  * distance-rejected, and trees sit in a grid.
  */
-
-interface Terrain {
-  segX: number
-  segZ: number
-  nx: number
-  worldWidth: number
-  worldDepth: number
-  heights: Float32Array
-}
 
 interface Box {
   x: number
@@ -102,21 +94,7 @@ function boxOf(d: DockBox): Box {
   }
 }
 
-function buildTerrain(map: MapData, segX: number, segZ: number): Terrain {
-  const nx = segX + 1
-  const nz = segZ + 1
-  const heights = new Float32Array(nx * nz)
-  for (let j = 0; j < nz; j++) {
-    const z = (j / segZ - 0.5) * map.worldDepth
-    for (let i = 0; i < nx; i++) {
-      const x = (i / segX - 0.5) * map.worldWidth
-      heights[j * nx + i] = map.heightAt(x, z)
-    }
-  }
-  return { segX, segZ, nx, worldWidth: map.worldWidth, worldDepth: map.worldDepth, heights }
-}
-
-function buildTrees(map: MapData, fraction: number): TreeGrid {
+function buildTrees(map: MapData, fraction: number, terrain: Terrain): TreeGrid {
   const buckets = new Map<number, TreeCol[]>()
   let maxR = 0
   eachVisibleTree(map, fraction, (instance, x, z, scale) => {
@@ -125,7 +103,7 @@ function buildTrees(map: MapData, fraction: number): TreeGrid {
     const tree: TreeCol = {
       x,
       z,
-      y: treeOriginY(map.heightAt(x, z)),
+      y: treeOriginY(terrainMeshHeight(terrain, x, z)),
       h: frame.h,
       sx: wide,
     }
@@ -158,7 +136,7 @@ export function colliderWorld(
       cos: Math.cos(rot), sin: Math.sin(rot),
       halfX: b.w / 2 + 0.2, halfZ: b.d / 2 + 0.2,
     })
-    const roofH = roofHeight(b.shed)
+    const roofH = roofHeight(b.shed, b.k)
     const y0 = wallTop
     boxes.push({
       x: b.x, z: b.z, y0, y1: y0 + roofH,
@@ -196,38 +174,14 @@ export function colliderWorld(
       r1: BEACON_LAMP.radiusTop * BEACON_LAMP.xz,
     })
   }
+  const terrain = buildTerrain(map, ...segments)
   return {
     shape,
-    terrain: buildTerrain(map, segments[0], segments[1]),
+    terrain,
     boxes,
     discs,
-    trees: buildTrees(map, treeFraction),
+    trees: buildTrees(map, treeFraction, terrain),
   }
-}
-
-function gridCoord(t: Terrain, x: number, z: number): [number, number] {
-  const fx = Math.min(t.segX, Math.max(0, (x / t.worldWidth + 0.5) * t.segX))
-  const fz = Math.min(t.segZ, Math.max(0, (z / t.worldDepth + 0.5) * t.segZ))
-  return [fx, fz]
-}
-
-/** Height of the rendered terrain mesh. Matches PlaneGeometry's triangle split. */
-export function terrainMeshHeight(t: Terrain, x: number, z: number): number {
-  const [fx, fz] = gridCoord(t, x, z)
-  let i = Math.floor(fx)
-  let j = Math.floor(fz)
-  if (i >= t.segX) i = t.segX - 1
-  if (j >= t.segZ) j = t.segZ - 1
-  const tx = fx - i
-  const tz = fz - j
-  const nx = t.nx
-  const h = t.heights
-  const a = h[j * nx + i]
-  const d = h[j * nx + i + 1]
-  const b = h[(j + 1) * nx + i]
-  const c = h[(j + 1) * nx + i + 1]
-  if (tx + tz <= 1) return a * (1 - tx - tz) + b * tz + d * tx
-  return b * (1 - tx) + c * (tx + tz - 1) + d * (1 - tz)
 }
 
 function terrainMax(t: Terrain, x0: number, z0: number, x1: number, z1: number): number {

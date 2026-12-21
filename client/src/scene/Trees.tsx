@@ -10,9 +10,9 @@ const LOD_MOVE = 25
 
 export function Trees({ map }: { map: MapData }) {
   const quality = useQuality()
-  const fraction = QUALITY_PRESETS[quality].treeFraction
+  const { treeFraction, terrainSegments } = QUALITY_PRESETS[quality]
   const camera = useThree((s) => s.camera)
-  const lod = useMemo(() => buildLod(map, fraction), [map, fraction])
+  const lod = useMemo(() => buildLod(map, treeFraction, terrainSegments), [map, treeFraction, terrainSegments])
   const anchor = useRef(new THREE.Vector3(Number.NaN, Number.NaN, Number.NaN))
   const lodRef = useRef(lod)
 

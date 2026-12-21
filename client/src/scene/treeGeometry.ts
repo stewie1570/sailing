@@ -11,11 +11,11 @@ const BARK_BASE = [0.42, 0.28, 0.14]
 const BARK_TOP = [0.62, 0.44, 0.24]
 const FROND_BASE = [0.15, 0.36, 0.1]
 const FROND_MID = [0.28, 0.58, 0.15]
-const FROND_TIP = [0.62, 0.74, 0.24]
+const FROND_TIP = [0.41, 0.59, 0.16]
 
 /**
  * A palm: a tapered trunk and ten fronds that rise a little, then droop.
- * Each frond is two quads, 58 triangles for the whole tree. The material draws
+ * Each frond is a quad and a pointed tip, 48 triangles for the whole tree. The material draws
  * both sides, so each leaf is stored once.
  */
 export function buildTreeGeometry(): THREE.BufferGeometry {
@@ -123,34 +123,29 @@ function fronds(): THREE.BufferGeometry {
   const colors: number[] = []
   const indices: number[] = []
   for (let i = 0; i < FRONDS; i++) {
-    const angle = (i / FRONDS) * Math.PI * 2 + 0.2
+    // Golden-angle spacing puts the short, upright new growth between older leaves.
+    const angle = i * 2.399 + 0.2
     const dirX = Math.cos(angle)
     const dirZ = Math.sin(angle)
-    const sideX = -dirZ
-    const sideZ = dirX
-    const tipHalf = 0.16
-    const room = Math.sqrt(Math.max(0, CROWN.radius * CROWN.radius - tipHalf * tipHalf)) - LEAN
-    const reach = room * (0.84 + (i % 5) * 0.04)
-    const yBase = CROWN.y
-    const yMid = Math.min(CROWN.y1, CROWN.y + 0.45 - (i % 3) * 0.1)
-    const yTip = CROWN.y0 + (i % 4) * 0.32
-    const along = [0.06, reach * 0.46, reach]
-    const y = [yBase, yMid, yTip]
-    const half = [0.2, 0.62, tipHalf]
-    const tint = [FROND_BASE, FROND_MID, FROND_TIP]
+    const age = i / (FRONDS - 1)
+    const reach = (CROWN.radius - LEAN) * (0.62 + 0.38 * age)
+    const arch = CROWN.y1 - 0.75 * age
+    const tip = CROWN.y0 + (1 - age) * (CROWN.y - CROWN.y0)
+    const width = 0.42 + 0.24 * age
+    const bend = 0.24 * Math.sin(i * 4)
     const v = positions.length / 3
-    for (let s = 0; s < 3; s++) {
-      const cx = LEAN + dirX * along[s]
-      const cz = dirZ * along[s]
-      positions.push(cx + sideX * half[s], y[s], cz + sideZ * half[s])
-      positions.push(cx - sideX * half[s], y[s], cz - sideZ * half[s])
-      colors.push(...tint[s], ...tint[s])
+    for (const side of [1, -1]) {
+      positions.push(LEAN - dirZ * side * 0.16, CROWN.y, dirX * side * 0.16)
+      colors.push(...FROND_BASE)
     }
-    // Two quads, wound so the normal points at the sky. Left, right, next right, next left.
-    for (let s = 0; s < 2; s++) {
-      const a = v + s * 2
-      indices.push(a, a + 3, a + 1, a, a + 2, a + 3)
+    for (const side of [1, -1]) {
+      const offset = bend + side * width
+      positions.push(LEAN + dirX * reach * 0.5 - dirZ * offset, arch, dirZ * reach * 0.5 + dirX * offset)
+      colors.push(...FROND_MID)
     }
+    positions.push(LEAN + dirX * reach, tip, dirZ * reach)
+    colors.push(...FROND_TIP)
+    indices.push(v, v + 3, v + 1, v, v + 2, v + 3, v + 2, v + 4, v + 3)
   }
   const geo = new THREE.BufferGeometry()
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))

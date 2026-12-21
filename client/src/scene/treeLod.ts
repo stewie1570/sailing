@@ -1,3 +1,4 @@
+import { buildTerrain, terrainMeshHeight } from './terrainGrid'
 import * as THREE from 'three'
 import type { MapData } from '../map/mapData'
 import { buildFarTreeGeometry, buildTreeGeometry } from './treeGeometry'
@@ -22,7 +23,8 @@ type TreeLod = {
   initialized: boolean
 }
 
-export function buildLod(map: MapData, fraction: number) {
+export function buildLod(map: MapData, fraction: number, segments: [number, number]) {
+  const terrain = buildTerrain(map, ...segments)
   const cells = new Map<string, TreeRec[]>()
   const m = new THREE.Matrix4()
   const q = new THREE.Quaternion()
@@ -30,13 +32,13 @@ export function buildLod(map: MapData, fraction: number) {
   const color = new THREE.Color()
   // Deterministic selection: stride through the list so thinning stays spatially uniform.
   eachVisibleTree(map, fraction, (i, x, z, scale) => {
-    const y = treeOriginY(map.heightAt(x, z))
+    const y = treeOriginY(terrainMeshHeight(terrain, x, z))
     q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, (i * 2.399) % (Math.PI * 2)) // golden-angle rotation
     const frame = treeFrame(i, scale)
     s.set(frame.sx, frame.sy, frame.sz)
     m.compose(new THREE.Vector3(x, y, z), q, s)
     const t = ((i * 48271) % 1000) / 1000
-    color.setRGB(0.88 + 0.12 * t, 0.9 + 0.1 * (1 - t), 0.82 + 0.1 * t)
+    color.setRGB(0.7 + 0.3 * t, 0.84 + 0.16 * t, 1 - 0.32 * t)
     // Keep the original instance index for all variation, even across cell boundaries.
     const key = Math.floor(x / 2000) + ',' + Math.floor(z / 2000)
     let trees = cells.get(key)
