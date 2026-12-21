@@ -4,19 +4,31 @@ import type { Air } from './sail'
 import type { VesselKind } from './vessel'
 import { steadyWaveScale } from './wind'
 
-// Spread wind energy across fixed directions. When the breeze veers we change
-// amplitudes, so the phases stay continuous even kilometres from the origin.
-const wavelengths = [18, 14, 22, 16, 24, 13, 19, 15, 23, 17, 21, 12]
-export const windWaves = wavelengths.map((length, i) => {
-  const angle = i * 2 * Math.PI / wavelengths.length
-  const k = 2 * Math.PI / length
-  return { x: Math.sin(angle), z: Math.cos(angle), k, omega: Math.sqrt(9.81 * k), phase: i * 2.4 }
-})
+// Stagger three wavelength bands by 15° so even a steady wind produces
+// groups of larger crests and gaps between them. Keep the directions and
+// frequencies fixed to avoid phase jumps when the wind veers.
+// Amplitudes in metres give about 8 cm RMS surface height at 18 knots.
+const bands = [
+  { amplitude: 0.052, lengths: [10, 12, 9.5, 11.5, 9, 12.5, 10.5, 11] },
+  { amplitude: 0.078, lengths: [17, 20, 15, 18, 21, 16, 19, 14] },
+  { amplitude: 0.068, lengths: [28, 24, 31, 26, 34, 27, 32, 25] },
+]
 
-/** Deep-water amplitude in metres. Only waves travelling downwind contribute. */
+export const windWaves = bands.flatMap(({ amplitude, lengths }, band) =>
+  lengths.map((length, i) => {
+    const angle = (i + band / bands.length) * 2 * Math.PI / lengths.length
+    const k = 2 * Math.PI / length
+    const phase = i * 2.4 + band * 1.7
+    return { x: Math.sin(angle), z: Math.cos(angle), k, omega: Math.sqrt(9.81 * k), phase, amplitude }
+  }),
+)
+
+/** Taper smoothly to zero at 60° off the wind. Each band has nearly
+ * constant total energy as the wind turns between adjacent directions. */
 export function waveAmplitude(wave: typeof windWaves[number], wx: number, wz: number, scale: number) {
   const alignment = wave.x * wx + wave.z * wz
-  return alignment > 0 ? 0.1 * scale * alignment ** 6 : 0
+  const weight = Math.max(0, 2 * alignment - 1)
+  return wave.amplitude * scale * weight * weight
 }
 
 function sinc(x: number) {

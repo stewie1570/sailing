@@ -1,3 +1,4 @@
+import { MathUtils } from 'three'
 import { rotateYaw } from './boat/physics'
 import { vesselView } from './boat/vessel'
 
@@ -6,6 +7,15 @@ import { vesselView } from './boat/vessel'
 export function facingForward(direction: { x: number; z: number }, yaw: number) {
   const local = rotateYaw(direction.x, direction.z, -yaw)
   return local.z > 0 && local.z + 1e-10 >= Math.abs(local.x)
+}
+
+/** Lift the picture at the sloop's helm, fading back to the deck for a wider or side view. */
+export function sailHelmPitch(direction: { x: number; z: number }, yaw: number, zoomOutMetres: number) {
+  // The view direction is a unit vector, so looking down over the deck also reduces the lift.
+  const forward = direction.x * Math.sin(yaw) + direction.z * Math.cos(yaw)
+  const ahead = MathUtils.smoothstep(forward, 0.5, 0.9)
+  const close = 1 - MathUtils.smoothstep(zoomOutMetres, 0, 3)
+  return MathUtils.degToRad(15) * ahead * close
 }
 
 /**

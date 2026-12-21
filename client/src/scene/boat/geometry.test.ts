@@ -1,6 +1,6 @@
 import { Matrix4, Ray, Raycaster, Triangle, Vector3 } from 'three'
 import { expect, it } from 'vitest'
-import { buildMainsail, buildSailboat, buildSpin, buildWheel, poseSpin, rigFrame, spinFrame } from './geometry'
+import { buildMainsail, buildSailboat, buildSpin, buildWheel, poseMainsail, poseSpin, rigFrame, spinFrame } from './geometry'
 import { SHEET_MAX, spinTrim } from './sail'
 import { RUDDER_LOCK } from './dynamics'
 import { MOTOR_Z } from './motorDynamics'
@@ -107,6 +107,64 @@ it('fits the motorboat deck to its hull and keeps the outboard inside the collis
   }
 })
 
+it('keeps the mainsail attachments and panel widths fixed as the leech slats', () => {
+  const main = buildMainsail()
+  const pos = main.geometry.attributes.position
+  const flat = pos.clone()
+  let min = 0
+  let max = 0
+  let stretch = 0
+  let pinned = 0
+  const identity = new Matrix4()
+  for (let frame = 0; frame < 120; frame++) {
+    poseMainsail(main, 0, 1, 1, 0, 12, 1 / 60)
+    main.updateMatrix()
+    expect(main.matrix.equals(identity)).toBe(true)
+    for (let i = 0; i < pos.count; i++) {
+      const first = i === 0 || flat.getY(i) !== flat.getY(i - 1)
+      if (first || flat.getY(i) === 0 || flat.getY(i) === flat.getY(pos.count - 1)) {
+        const drift = Math.hypot(pos.getX(i), pos.getY(i) - flat.getY(i), pos.getZ(i) - flat.getZ(i))
+        pinned = Math.max(pinned, drift)
+      }
+      if (first) continue
+      const width = Math.hypot(pos.getX(i) - pos.getX(i - 1), pos.getZ(i) - pos.getZ(i - 1))
+      stretch = Math.max(stretch, Math.abs(width - (flat.getZ(i - 1) - flat.getZ(i))))
+      if (i === pos.count - 1 || pos.getY(i) !== pos.getY(i + 1)) {
+        min = Math.min(min, pos.getX(i))
+        max = Math.max(max, pos.getX(i))
+      }
+    }
+  }
+  expect(pinned).toBe(0)
+  expect(stretch).toBeLessThan(1e-5)
+  expect(min).toBeLessThan(-0.2)
+  expect(max).toBeGreaterThan(0.2)
+  main.geometry.dispose()
+  if (!Array.isArray(main.material)) main.material.dispose()
+})
+
+it('fills to leeward through a tack, settles in calm air and rolls into the boom', () => {
+  const main = buildMainsail()
+  const pos = main.geometry.attributes.position
+  const middle = (pos.count - 1) / 2
+  poseMainsail(main, 0, 1, 0, 1, 9, 1 / 60)
+  const full = pos.getX(middle)
+  expect(full).toBeLessThan(0)
+  poseMainsail(main, 0, 1, 0, -1, 9, 1 / 60)
+  expect(pos.getX(middle)).toBeLessThan(0)
+  for (let i = 0; i < 60; i++) poseMainsail(main, 0, 1, 0, -1, 9, 1 / 60)
+  expect(pos.getX(middle)).toBeCloseTo(-full)
+  poseMainsail(main, 0, 0.5, 0, -1, 9, 1 / 60)
+  expect(main.scale.y).toBe(0.5)
+  expect(pos.getX(middle)).toBeCloseTo(-full / 2)
+  for (let i = 0; i < 60; i++) poseMainsail(main, 0, 1, 1, 0, 0, 1 / 60)
+  for (let i = 0; i < pos.count; i++) expect(pos.getX(i)).toBeCloseTo(0, 6)
+  poseMainsail(main, 0, 0, 0, 0, 9, 1 / 60)
+  expect(main.visible).toBe(false)
+  main.geometry.dispose()
+  if (!Array.isArray(main.material)) main.material.dispose()
+})
+
 it('keeps a fully trimmed spinnaker forward of the eased main', () => {
   const rig = rigFrame()
   const frame = spinFrame()
@@ -115,6 +173,7 @@ it('keeps a fully trimmed spinnaker forward of the eased main', () => {
   const ray = new Ray()
   const hit = new Vector3()
   function pierces(boom: number, center: number, half: number) {
+    poseMainsail(main, boom, 1, 0, Math.sign(boom) * Math.PI, 9, 1)
     poseSpin(spin, frame, center, half, 1, 0, 0)
     const deck = new Matrix4().makeRotationY(boom).setPosition(rig.boomX, rig.boomY, rig.boomZ)
     const pos = main.geometry.attributes.position
