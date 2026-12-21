@@ -1,6 +1,6 @@
 // Opens the water in front of the ferry linkspans just enough for the hull.
 // The keel reaches 1.7 m under the water, so a shoal stops the boat the same
-// way dry land does. The cut stops at that depth. Sail docks and moles stay.
+// way dry land does. The cut stops at that depth. Clear the old painted piers separately from the ferry cut.
 
 import sharp from 'sharp'
 import { readFileSync, writeFileSync } from 'node:fs'
@@ -36,10 +36,10 @@ const KEEP = [
   // The east shore mole is the beach the ferry quay sits on. That beach is cut
   // back with the berths, so it is not kept out of the dredge.
   { x0: 844, y0: 568, x1: 904, y1: 566, thick: 30 },
-  { x0: 92, y0: 227, x1: 116, y1: 227, thick: 14 },
-  { x0: 92, y0: 253, x1: 112, y1: 255, thick: 14 },
-  { x0: 860, y0: 523, x1: 894, y1: 523, thick: 14 },
-  { x0: 860, y0: 547, x1: 894, y1: 547, thick: 14 },
+  { x0: 98, y0: 227, x1: 124, y1: 227, thick: 14 },
+  { x0: 96, y0: 252, x1: 119, y1: 253, thick: 14 },
+  { x0: 846, y0: 523, x1: 882, y1: 523, thick: 14 },
+  { x0: 846, y0: 547, x1: 882, y1: 547, thick: 14 },
 ]
 
 function lipOf(id, along) {
@@ -417,9 +417,8 @@ export async function cutFerryApproaches(dir) {
   }
 
   const before = slipReport(W, H, heightAt, 'before')
-  if (before === 0) return { lowered: 0, landToWater: 0, trees: 0 }
   const mesh = buildMesh(heightAt, 256, 192, W * MPP, H * MPP)
-  const base = cutMask(W, H, height, mesh)
+  const base = before ? cutMask(W, H, height, mesh) : new Uint8Array(N)
   const applyMask = (source, bits) => {
     const next = Float32Array.from(source)
     for (let i = 0; i < N; i++) if (bits[i] && next[i] > FLOOR) next[i] = FLOOR
@@ -432,7 +431,7 @@ export async function cutFerryApproaches(dir) {
   let blocked = before
   let prev = Infinity
   let used = 0
-  for (let radius = 0; radius <= 1; radius++) {
+  for (let radius = 0; blocked > 0 && radius <= 1; radius++) {
     const bits = dilate(W, H, base, radius)
     const trial = applyMask(height, bits)
     const n = slipReport(W, H, (x, z) => fieldAt(trial, W, x, z), `dilate ${radius}px`)
@@ -454,7 +453,7 @@ export async function cutFerryApproaches(dir) {
   // Ease the rim over about 12 m so the bank slopes into the berth.
   const rim = new Float32Array(cut)
   const RIM = 1.6
-  for (let y = 0; y < H; y++) {
+  for (let y = 0; before && y < H; y++) {
     for (let x = 0; x < W; x++) {
       const i = y * W + x
       if (mask[i] || keepOut(x + 0.5, y + 0.5)) continue
@@ -479,6 +478,22 @@ export async function cutFerryApproaches(dir) {
       const u = nearest / RIM
       const target = FLOOR + (height[i] - FLOOR) * u * u
       if (target < rim[i]) rim[i] = target
+    }
+  }
+
+  // The source painting classified the old piers as islands. These bounds
+  // surround those marks only, clear of both shores and the breakwaters.
+  // Leave deep water alone and give the sailboat keel room under every row.
+  for (const [left, top, right, bottom] of [
+    [89, 218, 106, 232], // west north
+    [80, 238, 107, 263], // west south and the old pier in the cove
+    [855, 508, 885, 529], // east north
+  ]) {
+    for (let y = top; y < bottom; y++) {
+      for (let x = left; x < right; x++) {
+        const i = y * W + x
+        rim[i] = Math.min(rim[i], -5)
+      }
     }
   }
 
@@ -556,9 +571,38 @@ export async function cutFerryApproaches(dir) {
   return { lowered, landToWater, trees: trees.length - kept.length }
 }
 
+/** Bake the chart from the same 256 × 192 triangles used for sailing.
+ * Sample pixel centres after dredging so the lakebed never shows as land.
+ * Keep the original lakebed colours for the 3D terrain generator.
+ */
+export async function writeChart(dir) {
+  const { data, info } = await sharp(resolve(dir, 'heightmap.png')).raw().toBuffer({ resolveWithObject: true })
+  const { width, height } = info
+  const field = new Float32Array(width * height)
+  for (let i = 0; i < field.length; i++) field[i] = decodeHeight(data, i)
+  const mesh = buildMesh((x, z) => fieldAt(field, width, x, z), 256, 192, width * MPP, height * MPP)
+  const rgb = await sharp(resolve(dir, 'landcolor.jpg')).removeAlpha().raw().toBuffer()
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const p = worldOf(x + 0.5, y + 0.5, width, height)
+      const depth = -meshHeight(mesh, p.x, p.z)
+      if (depth <= 0) continue
+      // Light turquoise shallows grade into the deep blue of the open lake.
+      const t = Math.min(1, depth / 20)
+      const i = 3 * (y * width + x)
+      rgb[i] = Math.round(55 - 35 * t)
+      rgb[i + 1] = Math.round(151 - 74 * t)
+      rgb[i + 2] = Math.round(173 - 59 * t)
+    }
+  }
+  await sharp(rgb, { raw: { width, height, channels: 3 } })
+    .jpeg({ quality: 92, chromaSubsampling: '4:4:4' }).toFile(resolve(dir, 'chart.jpg'))
+}
+
 const direct = process.argv[1] && process.argv[1].endsWith('ferryCut.mjs')
 if (direct) {
   const dir = process.argv[2] ?? resolve(import.meta.dirname, '../../client/public/map')
   const result = await cutFerryApproaches(dir)
+  await writeChart(dir)
   console.log(result)
 }

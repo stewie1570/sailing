@@ -1,5 +1,5 @@
 // Soft meadow cover for the 3D terrain, with shrub-sized green clumps.
-// landcolor.jpg stays the nav chart. Beside the boat that chart is only about
+// The painting in landcolor.jpg has a resolution of only about
 // 8 m per pixel, so tree crowns and roads become hard blocks. This file blurs
 // the land and paints the same darker and lighter green thickets the shader
 // used to draw per pixel. The clumps live in this 1024×768 map so the tablet

@@ -85,6 +85,7 @@ are detected and inpainted). From the classification:
 - `heightmap.png` — land rises with distance from shore plus fractal noise; lakebed deepens with distance
   from shore, with shoals held to ~3 m. Encoded 16-bit in R/G, class in B.
 - `waterdepth.png` — 8-bit depth for the water shader (GPU-filterable).
+- `chart.jpg` — the navigation chart, shaded by water depth on the low terrain mesh after clearing the marinas.
 - `landcolor.jpg` — the painting itself, cleaned of overlays, with beach/lakebed colouring.
 - `waternormal.png`, `detail.png` — tileable procedural textures.
 - `mapdata.json` — scale (23.3 m/px from the chart's scale bar), 26 detected lateral buoys, harbours.

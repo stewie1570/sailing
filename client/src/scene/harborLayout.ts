@@ -26,6 +26,8 @@ interface Segment {
 export type DeckSeam = 0 | 1
 
 interface Comb {
+  /** The shore walk leaves this end of the main deck, running north or south. */
+  shore: { end: 'start' | 'finish'; y: number }
   x0: number
   y0: number
   x1: number
@@ -49,8 +51,8 @@ const MARINAS: { segments: Segment[]; combs: Comb[]; beacon: [number, number]; b
       { x0: 124, y0: 278, x1: 150, y1: 266, thickness: 28, kind: 'mole' },
     ],
     combs: [
-      { x0: 92, y0: 227, x1: 116, y1: 227, spacing: 4.4, length: 5.2, inset: 1.8, sides: [1, -1] },
-      { x0: 92, y0: 253, x1: 112, y1: 255, spacing: 4.4, length: 5.6, inset: 1.8, sides: [1, -1] },
+      { x0: 98, y0: 227, x1: 124, y1: 227, shore: { end: 'start', y: 210 }, spacing: 4.4, length: 5.2, inset: 3.6, sides: [1, -1] },
+      { x0: 96, y0: 252, x1: 119, y1: 253, shore: { end: 'start', y: 272 }, spacing: 4.4, length: 5.6, inset: 3.6, sides: [1, -1] },
     ],
   },
   {
@@ -63,21 +65,14 @@ const MARINAS: { segments: Segment[]; combs: Comb[]; beacon: [number, number]; b
       { x0: 844, y0: 568, x1: 904, y1: 566, thickness: 30, kind: 'mole' },
     ],
     combs: [
-      { x0: 860, y0: 523, x1: 894, y1: 523, spacing: 4.6, length: 5.4, inset: 2, sides: [1, -1] },
-      { x0: 860, y0: 547, x1: 894, y1: 547, spacing: 4.6, length: 5.4, inset: 2, sides: [1, -1] },
+      { x0: 846, y0: 523, x1: 882, y1: 523, shore: { end: 'finish', y: 500 }, spacing: 4.6, length: 5.4, inset: 3.8, sides: [1, -1] },
+      { x0: 846, y0: 547, x1: 882, y1: 547, shore: { end: 'finish', y: 565 }, spacing: 4.6, length: 5.4, inset: 3.8, sides: [1, -1] },
     ],
   },
 ]
 
-/** Water inside each basin, in chart pixels. The chart paints this before the docks. */
-export const HARBOR_BASINS: [number, number][][] = [
-  [[82, 214], [134, 214], [138, 232], [146, 252], [136, 268], [118, 276], [96, 270], [90, 248], [76, 242], [73, 234], [74, 220], [78, 216]],
-  [[834, 512], [848, 504], [902, 502], [914, 508], [914, 532], [908, 556], [900, 566], [844, 564], [828, 520]],
-]
-
-// Follow the breakwaters across the full sheltered area. The painted basins
-// stop short of the walls and would stow fenders while still alongside.
-const HARBOR_LIMITS = [
+// Follow the full breakwaters so fenders stay out while alongside.
+export const HARBOR_LIMITS = [
   // West entrance runs from the north hook to the south arm.
   [
     [73, 207], [136, 207], [134, 224], [146, 252], [150, 266], [124, 278], [98, 274],
@@ -339,6 +334,10 @@ export function harborPieces(metersPerPixel = CHART_MPP): HarborPiece[] {
     })
     for (const comb of marina.combs) {
       out.push({ x0: comb.x0, y0: comb.y0, x1: comb.x1, y1: comb.y1, thickness: WALK, kind: 'deck', harbor, seam: 0 })
+      // Leave a fairway behind the rows for ferries to turn out of their slips.
+      const start = comb.shore.end === 'start'
+      const x = start ? comb.x0 : comb.x1
+      out.push({ x0: x, y0: start ? comb.y0 : comb.y1, x1: x, y1: comb.shore.y, thickness: 6, kind: 'deck', harbor, seam: 1 })
       for (const finger of combFingers(comb, marina.basin)) {
         out.push({
           x0: finger.bx,
