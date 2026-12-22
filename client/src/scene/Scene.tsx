@@ -23,7 +23,7 @@ import { FogWisps } from './FogWisps'
 import { dockBoxes, dockPiles } from './harborLayout'
 import { NightLights } from './NightLights'
 import { Harbors } from './Harbors'
-import { MAX_FPS, perf, QUALITY_PRESETS, useQuality } from './quality'
+import { frameCapFps, perf, QUALITY_PRESETS, useQuality } from './quality'
 import { createFramePacer, notifyRenderFrame } from './framePacing'
 import { CameraGuard } from './CameraGuard'
 import { Sky } from './Sky'
@@ -51,7 +51,7 @@ function PerfMonitor() {
 }
 
 /**
- * Draws at most {@link MAX_FPS}. The canvas is `frameloop="never"`, so this loop is the only
+ * Draws at most {@link frameCapFps}. The canvas is `frameloop="never"`, so this loop is the only
  * one that renders — orbit-control invalidations cannot slip extra frames through.
  *
  * r3f reads `clock.getDelta()` before it applies the timestamp passed to `advance`, and that
@@ -61,13 +61,19 @@ function FrameCap() {
   const advance = useThree((s) => s.advance)
   const clock = useThree((s) => s.clock)
   useEffect(() => {
-    const pacer = createFramePacer(MAX_FPS)
+    let fps = frameCapFps
+    let pacer = createFramePacer(fps)
     const origin = performance.now()
     let raf = 0
     const previousGetDelta = clock.getDelta.bind(clock)
     clock.getDelta = () => 0
     const tick = (now: number) => {
       raf = requestAnimationFrame(tick)
+      // Change the schedule without resetting the simulation clock.
+      if (fps !== frameCapFps) {
+        fps = frameCapFps
+        pacer = createFramePacer(fps)
+      }
       if (!pacer.shouldAdvance(now)) return
       advance((now - origin) / 1000)
       notifyRenderFrame(now)

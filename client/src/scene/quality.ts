@@ -1,5 +1,11 @@
-/** The view never redraws faster than this. Thirty is enough for the water and the camera. */
-export const MAX_FPS = 30
+export type FrameCapFps = 30 | 40
+export let frameCapFps: FrameCapFps =
+  typeof localStorage !== 'undefined' && localStorage.getItem('sailing.fps') === '40' ? 40 : 30
+
+export function setFrameCapFps(fps: FrameCapFps) {
+  frameCapFps = fps
+  localStorage.setItem('sailing.fps', String(fps))
+}
 
 export type QualityLevel = 'low' | 'medium' | 'high'
 

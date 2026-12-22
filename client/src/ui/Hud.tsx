@@ -8,12 +8,13 @@ import { HelmDock } from './HelmDock'
 import { AisNote } from './AisNote'
 import { NavMap } from './NavMap'
 import { WheelSlider } from './WheelSlider'
-import { perf } from '../scene/quality'
+import { frameCapFps, perf, setFrameCapFps } from '../scene/quality'
 import { formatTime, gameMinutes } from '../scene/dayClock'
 import { subscribeRenderFrame } from '../scene/framePacing'
 import { canFullscreen, enterFullscreen, exitFullscreen, fullscreenElement } from './fullscreen'
 
 function SimMenu() {
+  const [fps, setFps] = useState(frameCapFps)
   const [open, setOpen] = useState(false)
   const [fullscreen, setFullscreen] = useState(() => !!fullscreenElement())
   const [fullscreenOk] = useState(canFullscreen)
@@ -82,6 +83,17 @@ function SimMenu() {
             }}
           >
             Challenge
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              const next = fps === 30 ? 40 : 30
+              setFrameCapFps(next)
+              setFps(next)
+            }}
+          >
+            Frame cap: {fps} FPS
           </button>
           {fullscreenOk && (
             <button

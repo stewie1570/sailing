@@ -2,6 +2,12 @@ import { describe, expect, it } from 'vitest'
 import { createFramePacer } from './framePacing'
 
 describe('createFramePacer', () => {
+  it.each([60, 120])('maintains 40 FPS on a jittery %i Hz display', (hz) => {
+    const pacer = createFramePacer(40)
+    const ticks = Array.from({ length: hz * 10 }, (_, i) => (i * 1000) / hz + (i % 2))
+    expect(ticks.filter((now) => pacer.shouldAdvance(now))).toHaveLength(400)
+  })
+
   it('locks to every second vsync on a jittery 60 Hz clock', () => {
     const pacer = createFramePacer(30)
     // Realistic 60 Hz timestamps with ±0.6 ms jitter around 16.67 ms steps.
