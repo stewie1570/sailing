@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { cleanName, filterCodeInput, isRoomCode } from '../net/protocol'
 import { hostGame, joinGame, leaveGame, sailAlone, useSession } from '../net/session'
-import { setVessel, useVessel } from '../scene/boat/vessel'
+import { expedition, setVessel, useVessel } from '../scene/boat/vessel'
 
 export function Menu({ onLearn, hidden = false }: { onLearn: () => void; hidden?: boolean }) {
   const session = useSession()
@@ -36,6 +36,15 @@ export function Menu({ onLearn, hidden = false }: { onLearn: () => void; hidden?
               {label}
             </button>
           ))}
+        </div>
+
+        <div role="status" aria-live="polite">
+          {expedition(vessel) && (
+            <p className="menu-notice">
+              <strong>Under construction</strong> — {vessel === 'eclipse' ? 'M/Y Eclipse' : 'Triton 3300/6'} is
+              playable, but its controls and handling may change.
+            </p>
+          )}
         </div>
 
         <label className="menu-field">
