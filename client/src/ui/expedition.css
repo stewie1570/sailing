@@ -13,13 +13,14 @@
 .expedition svg {
   display: block;
   width: 100%;
+  border-radius: 14px;
   fill: currentColor;
   font: 11px system-ui, sans-serif;
   text-anchor: middle;
   font-variant-numeric: tabular-nums;
   pointer-events: auto;
 }
-.expedition svg text { pointer-events: none; }
+.expedition svg text { pointer-events: none; text-shadow: 0 1px 2px #08121e; }
 .expedition g:focus:not(:focus-visible) { outline: none; }
 @media (max-width: 500px), (max-height: 500px) and (max-width: 950px) {
   .expedition {
@@ -38,7 +39,6 @@
 .expedition-bar { display: flex; gap: 4px; justify-content: flex-end; }
 .expedition-bar button {
   color: inherit;
-  background: #202831;
   border: 1px solid #66707c;
   border-radius: 8px;
   font: 600 12px system-ui, sans-serif;
@@ -49,4 +49,42 @@
 .expedition-bar button:disabled { color: #ffd492; }
 @media (max-width: 1240px) {
   .app:has(.expedition) .hud-bottom { display: none; }
+}
+
+.expedition:has(.bridge-views) { container-type: inline-size; }
+.bridge-views .short-view { display: none; }
+.bridge-label {
+  margin-right: auto;
+  align-self: center;
+  padding-left: 6px;
+  font: 700 11px system-ui, sans-serif;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-shadow: 0 1px 3px #08121e, 0 0 5px #08121e;
+}
+.bridge-views {
+  margin: 4px 0;
+  gap: 0;
+}
+.bridge-views button {
+  flex: 1 0 auto;
+  padding: 9px 3px;
+  border-radius: 0;
+}
+.bridge-views button + button { border-left: 0; }
+.bridge-views button:first-child { border-radius: 8px 0 0 8px; }
+.bridge-views button:last-child { border-radius: 0 8px 8px 0; }
+.bridge-views button[aria-pressed="true"] {
+  background: rgb(15 96 89 / 78%);
+  box-shadow: inset 0 -3px #74efc4;
+  color: white;
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .expedition:has(.bridge-views) { width: min(360px, calc(80vh - 78px)); }
+  .bridge-views button { padding: 7px 1px; }
+}
+@container (max-width: 272px) {
+  .bridge-label, .bridge-views button span:first-child { display: none; }
+  .bridge-views .short-view { display: inline; }
+  .bridge-views button { font-size: 11px; }
 }

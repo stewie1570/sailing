@@ -41,15 +41,18 @@ html:-webkit-full-screen {
   -webkit-touch-callout: none;
 }
 
+.hud, .expedition svg, .expedition-bar button {
+  background: rgba(8, 18, 30, 0.55);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
 .hud {
   position: absolute;
   pointer-events: none;
   padding: 10px 14px;
-  background: rgba(8, 18, 30, 0.55);
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 10px;
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
   font-size: 13px;
   line-height: 1.4;
 }
@@ -57,7 +60,7 @@ html:-webkit-full-screen {
 /* Tile-based mobile/tablet GPUs stall on backdrop-filter blur over a live WebGL
    canvas. Keep readability with a denser translucent backing on touch screens. */
 @media (pointer: coarse) {
-  .hud {
+  .hud, .expedition svg, .expedition-bar button {
     background: rgba(8, 18, 30, 0.72);
     backdrop-filter: none;
     -webkit-backdrop-filter: none;

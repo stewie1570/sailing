@@ -1,3 +1,4 @@
+import type { Matrix4, Vector3 } from 'three'
 import type { CameraBox, CameraDisc, ColliderWorld } from './boat/collision'
 import { CARGO_DECK, type BoatShape, type HullSlice, type Spar } from './boat/geometry'
 import { FERRY_CARGO } from './boat/ferryGeometry'
@@ -65,6 +66,8 @@ export interface ChaseHull {
 export interface ChaseBody extends ChaseHull {
   kind: VesselKind
   world: ColliderWorld
+  bridge?: { matrix: Matrix4; orbitYaw: number; eye: Vector3 }
+  cabin?: { matrix: Matrix4; orbitYaw: number; depth: number }
 }
 
 export interface ChaseQuery {
@@ -108,6 +111,8 @@ export function publishChaseBody(next: ChaseBody) {
   stored.shape = next.shape
   stored.mainsheet = next.mainsheet
   stored.world = next.world
+  stored.bridge = next.bridge
+  stored.cabin = next.cabin
   storedOn = true
 }
 

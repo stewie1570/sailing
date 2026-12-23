@@ -1,6 +1,6 @@
 import { useEffect, useReducer, useState, type PointerEvent } from 'react'
 import { useControllerLoop } from '../input/controller'
-import { actual, bridge, cradle, dive, setAzimuth, stick, sub, toggleCourse, toggleDepth } from '../scene/boat/expeditionControls'
+import { actual, bridge, bridgeCamera, cradle, dive, setAzimuth, stick, sub, toggleCourse, toggleDepth } from '../scene/boat/expeditionControls'
 import { bridgeOrders, triton } from '../scene/boat/expeditionDynamics'
 import { formatHeading } from '../scene/boat/telemetry'
 import type { ExpeditionKind } from '../scene/boat/vessel'
@@ -168,6 +168,19 @@ function DivePanel() {
   </>
 }
 
+function BridgeViews() {
+  return <div className="expedition-bar bridge-views" role="group" aria-label="Bridge view">
+    {([['outside', 'Outside'], ['port', 'Port wing'], ['center', 'Center'], ['starboard', 'Starboard wing']] as const)
+      .map(([view, label]) => <button key={view}
+        aria-label={label}
+        aria-pressed={bridgeCamera.active === view}
+        onClick={() => { bridgeCamera.request = view }}>
+        <span>{label}</span>
+        <span className="short-view">{view === 'starboard' ? 'Stbd' : view === 'port' ? 'Port' : label}</span>
+      </button>)}
+  </div>
+}
+
 export function ExpeditionPanel({ kind }: { kind: ExpeditionKind }) {
   useControllerLoop()
   const [, refresh] = useReducer(n => n + 1, 0)
@@ -182,14 +195,16 @@ export function ExpeditionPanel({ kind }: { kind: ExpeditionKind }) {
   const action = cradle.action
   return <section className="expedition" onPointerDown={() => refresh()} onClick={() => refresh()}>
     <div className="expedition-bar">
+      {yacht && <span className="bridge-label">Bridge view</span>}
       {yacht && <button onClick={() => Object.assign(bridge, bridgeOrders(), { az: bridge.az })}>All stop</button>}
       {action && <button disabled={!action.enabled} onClick={() => { cradle.request = action.target }}>{action.label}</button>}
       <button aria-expanded={!collapsed} onClick={() => collapse(!collapsed)}>
         {yacht ? 'Eclipse' : sub.carrier ? 'Aboard Eclipse' : 'Triton'} {collapsed ? '+' : '−'}
       </button>
     </div>
+    {yacht && <BridgeViews />}
     {!collapsed && !sub.carrier && <svg viewBox="0 0 360 384" aria-label={yacht ? 'Eclipse bridge' : 'Triton controls'}>
-      <rect x="2" y="2" width="356" height="380" rx="14" fill="#202831" stroke="#66707c" />
+      <rect x="2" y="2" width="356" height="380" rx="14" fill="none" stroke="#66707c" />
       {yacht ? <Bridge /> : <DivePanel />}
     </svg>}
   </section>

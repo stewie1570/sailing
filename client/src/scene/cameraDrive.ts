@@ -1,4 +1,4 @@
-import { MathUtils } from 'three'
+import { MathUtils, type Vector3, type Matrix4 } from 'three'
 import { rotateYaw } from './boat/physics'
 import { vesselView } from './boat/vessel'
 
@@ -7,6 +7,23 @@ import { vesselView } from './boat/vessel'
 export function facingForward(direction: { x: number; z: number }, yaw: number) {
   const local = rotateYaw(direction.x, direction.z, -yaw)
   return local.z > 0 && local.z + 1e-10 >= Math.abs(local.x)
+}
+
+const LOOK_UP = 0.34
+
+/** The outside orbit corresponding to a given look direction from the helm. */
+export function cockpitOffset(offset: Vector3, radius: number, yaw: number, pitch: number) {
+  return offset.setFromSphericalCoords(radius, Math.PI / 2 - LOOK_UP + pitch, yaw + Math.PI)
+}
+
+// Keep OrbitControls on its usual sphere. Use only its angles to look
+// around the cabin, with room above the usual chase angle to look up.
+export function cockpitDirection(offset: Vector3, yaw: number, cabin: Matrix4) {
+  const azimuth = Math.atan2(-offset.x, -offset.z) - yaw
+  const elevation = Math.atan2(offset.y, Math.hypot(offset.x, offset.z))
+  const pitch = LOOK_UP - elevation
+  return offset.set(Math.sin(azimuth) * Math.cos(pitch), Math.sin(pitch),
+    Math.cos(azimuth) * Math.cos(pitch)).transformDirection(cabin)
 }
 
 /** Lift the picture at the sloop's helm, fading back to the deck for a wider or side view. */

@@ -1,4 +1,5 @@
 import { Vector3 } from 'three'
+import { bubbleCenter, bubbleRadii } from './tritonView'
 import type { BoatShape } from './geometry'
 import { addBox, addCylinderBetween as tube, quad, toMesh, vert, type Geo, type RGB } from './meshParts'
 
@@ -106,9 +107,17 @@ export function buildEclipse() {
       [white, white, glass, glass, white, white], i === 3 ? white : teak)
   }
   for (const side of [-1, 1]) {
+    // Bridge wings reach the beam on either side of the upper deckhouse.
+    addBox(g, side * 8.6, 16.96, 24, 5.2, 0.28, 4, white)
+    const railX = side * 11.14
+    for (const z of [22.06, 25.94]) {
+      tube(g, railX, 17.1, z, railX, 18.05, z, 0.045, steel)
+      tube(g, railX, 18.05, z, side * 6, 18.05, z, 0.045, steel)
+    }
+    tube(g, railX, 18.05, 22, railX, 18.05, 26, 0.045, steel)
     for (let z = -54; z < 33; z += 4) addBox(g, 11 * side, 3.7, z, 0.23, 0.75, 2.7, glass)
     tube(g, side * 11, 6.9, -57, side * 11, 6.9, 32, 0.08, steel)
-    for (let z = -57; z < 33; z += 5) tube(g, side * 11, 6, z, side * 11, 6.9, z, 0.07, steel)
+    for (let z = -57; z < 33; z += 5) tube(g, side * 11, 6, z, side * 11, 6.9, z, 0.07, steel, { sides: 4 })
     tube(g, side * 3.5, 20, -7, side * 3.5, 26, -10, 1.7, white, { capped: true })
     dome(g, side * 3.5, 26.7, 2, 1.75, 1.75, 1.75, white)
     addBox(g, side * 1.5, 6.08, 60, 0.32, 0.12, 4, white)
@@ -141,7 +150,7 @@ export function buildEclipse() {
 
 export function buildTriton() {
   const g: Geo = { pos: [], col: [], idx: [] }
-  dome(g, 0, -0.25, 0.68, 1.2, 1.15, 1.59, glass)
+  dome(g, ...bubbleCenter.toArray(), ...bubbleRadii.toArray(), glass)
   dome(g, 0, -0.37, -1.05, 1.42, 0.82, 1.225, yellow)
   for (const side of [-1, 1]) {
     const x = side * 1.45
@@ -171,6 +180,20 @@ export function buildTriton() {
     tube(g, side * 0.8, 0.54, -1.58, side * 0.8, 0.54, -0.45, 0.035, steel)
     tube(g, side * 0.8, 0.54, -0.45, side * 0.8, 0, -0.45, 0.035, steel)
     addBox(g, side * 0.42, -0.25, -2.16, 0.45, 0.18, 0.11, side > 0 ? [1, 0.06, 0.03] : [0.05, 0.85, 0.4])
+  }
+  // Thin forward seal follows the ellipsoid around the panoramic window.
+  for (let i = 0; i < 32; i++) {
+    const a = i * Math.PI / 16, b = (i + 1) * Math.PI / 16
+    tube(g, Math.cos(a), 0.96 * Math.sin(a) - 0.25, 1.56,
+      Math.cos(b), 0.96 * Math.sin(b) - 0.25, 1.56, 0.026, steel)
+  }
+  addBox(g, 0, -0.58, 1.39, 1.18, 0.26, 0.32, navy)
+  addBox(g, 0, -0.45, 1.39, 1.2, 0.025, 0.34, steel)
+  for (const side of [-1, 1]) {
+    addBox(g, side * 0.32, -0.43, 1.39, 0.43, 0.018, 0.21, glass)
+    for (let i = 0; i < 4; i++) {
+      addBox(g, side * (0.2 + i * 0.08), -0.418, 1.39, 0.04, 0.01, 0.06 + i * 0.026, [0.14, 0.85, 0.82])
+    }
   }
   return toMesh(g, 'Triton')
 }

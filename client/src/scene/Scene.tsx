@@ -28,6 +28,7 @@ import { MAX_FPS, perf, QUALITY_PRESETS, useQuality } from './quality'
 import { createFramePacer, notifyRenderFrame } from './framePacing'
 import { CameraGuard } from './CameraGuard'
 import { Sky } from './Sky'
+import { Seaweed } from './Seaweed'
 import { Terrain } from './Terrain'
 import { Trees } from './Trees'
 import { Water } from './Water'
@@ -123,8 +124,9 @@ function Lighting() {
   const sky = useRef<THREE.HemisphereLight>(null)
   const sun = useRef<THREE.DirectionalLight>(null)
 
+  // Update shared shader inputs before the world, then light the final camera.
+  useFrame(() => updateEnvironment(gameMinutes(), fogAmount(fogSeconds())), -0.5)
   useFrame(({ scene, gl, camera }) => {
-    updateEnvironment(gameMinutes(), fogAmount(fogSeconds()))
     const { hemiSky, hemiGround, sunColor, sunDirection, fogColor } = environment
     sky.current!.color.copy(hemiSky)
     sky.current!.groundColor.copy(hemiGround)
@@ -200,7 +202,8 @@ function World({ mapPromise }: { mapPromise: Promise<MapData> }) {
 
   const camera = useThree((s) => s.camera)
   const controls = useThree((s) => s.controls)
-  const quarter = vessel === 'eclipse' && !phone ? 0.4 : 0
+  // Only choose the starting angle once. A resize must not leave the bridge.
+  const [quarter] = useState(vessel === 'eclipse' && !phone ? 0.4 : 0)
   useEffect(() => {
     const off = chaseOffset(spawn.yaw + quarter, view.back, view.height)
     camera.position.set(spawn.x + off.x, off.y, spawn.z + off.z)
@@ -231,9 +234,7 @@ function World({ mapPromise }: { mapPromise: Promise<MapData> }) {
 
   return (
     <>
-      <Lighting />
       <Sky cloudMap={map.textures.detail} />
-      <Terrain map={map} />
       <WindClock />
       <Trees map={map} />
       <Buoys map={map} />
@@ -263,6 +264,10 @@ function World({ mapPromise }: { mapPromise: Promise<MapData> }) {
       />
       <ChaseControlGain />
       <CameraGuard />
+      {/* Read the rendered eye after the guard has snapped it into the cabin. */}
+      <Lighting />
+      <Terrain map={map} />
+      {vessel === 'triton' && <Seaweed />}
     </>
   )
 }

@@ -5,11 +5,11 @@ import type { MapData } from '../../map/mapData'
 import type { ShipMessage, ShipVisual } from '../../net/protocol'
 import { eachFreshShip, myPlayerId, noteLocalShip, remoteShip, shipIsFresh } from '../../net/session'
 import { clearChaseBody, publishChaseBody } from '../cameraClip'
-import { stepChaseCamera } from '../cameraDrive'
+import { applyCameraNudge, stepChaseCamera } from '../cameraDrive'
 import { useRunningLights } from '../navigationLights'
 import { transfer } from './cradle'
 import { dockingTimer } from './docking'
-import { actual, bridge, cradle, dive, resetExpedition, sub } from './expeditionControls'
+import { actual, bridge, bridgeCamera, cradle, dive, resetExpedition, sub } from './expeditionControls'
 import { diveOrders, stepEclipse, stepTriton, triton } from './expeditionDynamics'
 import { buildEclipse, buildTriton, expeditionLights } from './expeditionGeometry'
 import { chaseYaw } from './physics'
@@ -52,14 +52,15 @@ const bare = { hoist: 0, boom: 0, jibHoist: 0, clew: 0, vane: 0, luff: 0, jibLuf
 
 function LocalExpedition({ kind, map, slot }: Props & { kind: ExpeditionKind }) {
   const { pose, origin, world, wreckRef, stepHull } = useLocalHull(map, slot, kind)
-  const { model, lights, lines, timer, rideWaves, group, wash } = useModel(map, kind)
+  const { model, lights, lines, timer, rideWaves, group, attitude, wash } = useModel(map, kind)
   const camera = useThree(s => s.camera)
   const controls = useThree(s => s.controls) as { target: Vector3 } | null
   const follow = useRef({ x: pose.x, y: 0, z: pose.z, yaw: pose.yaw })
   const look = useMemo(() => ({ x: 0, y: vesselView(kind).look, z: 0 }), [kind])
   const fleetRef = useRef<ShipMessage[]>([])
   const size = useThree(s => s.size)
-  // Keep the vessel above the controls on a portrait phone.
+  // Keep the vessel above the controls on a portrait phone. The wings
+  // already look down, so shift them less to leave the horizon visible.
   useEffect(() => {
     if (size.width > 500 || size.width >= size.height || !('setViewOffset' in camera)) return
     camera.setViewOffset(size.width, size.height, 0, size.height * 0.24, size.width, size.height)
@@ -114,15 +115,31 @@ function LocalExpedition({ kind, map, slot }: Props & { kind: ExpeditionKind }) 
     if (!diving) wash.yacht(pose, time, actual.port, actual.starboard, actual.az, actual.pod, actual.bow)
     const y = rideWaves(pose, time, wreck.depth, dock, 0, 0, diving ? sub : undefined)
     lights(enabled && !dock ? 'power' : 'off')
+    let bridgeEye: Vector3 | undefined
     if (controls?.target) {
       const prev = follow.current
       const yaw = chaseYaw(prev.yaw, pose.yaw, delta)
       const aim = stepChaseCamera(camera.position, prev, pose, y, yaw, look, look)
       controls.target.set(aim.x, aim.y, aim.z)
+      applyCameraNudge(camera, controls.target, vesselView(kind).minDistance)
+      if (!diving) {
+        bridgeEye = bridgeCamera.step(camera.position, controls.target, yaw, underway)
+        if ('setViewOffset' in camera && camera.view?.enabled) {
+          const wing = bridgeCamera.active === 'port' || bridgeCamera.active === 'starboard'
+          const offsetY = size.height * (wing ? 0.13 : 0.24)
+          if (camera.view.offsetY !== offsetY) camera.setViewOffset(size.width, size.height, 0, offsetY, size.width, size.height)
+        }
+      }
       camera.lookAt(controls.target)
       Object.assign(prev, { x: pose.x, y, z: pose.z, yaw })
     }
-    publishChaseBody({ x: pose.x, y, z: pose.z, yaw: pose.yaw, kind, shape: world.shape, world })
+    publishChaseBody({ x: pose.x, y, z: pose.z, yaw: pose.yaw, kind, shape: world.shape, world,
+      bridge: bridgeEye && attitude.current
+        ? { matrix: attitude.current.matrixWorld, orbitYaw: follow.current.yaw, eye: bridgeEye }
+        : undefined,
+      cabin: diving && underway && !sub.carrier && attitude.current
+        ? { matrix: attitude.current.matrixWorld, orbitYaw: follow.current.yaw, depth: sub.depth }
+        : undefined })
   })
   return <>
     <group ref={group}>{model}</group>

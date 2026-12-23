@@ -1,4 +1,5 @@
 import { deflection, type PadSample } from '../../input/gamepad'
+import { createBridgeCamera } from './eclipseBridge'
 import type { Transfer } from './cradle'
 import { bridgeOrders, diveOrders, subState, wrap } from './expeditionDynamics'
 import { telemetry } from './telemetry'
@@ -6,6 +7,7 @@ import type { ExpeditionKind } from './vessel'
 
 // Only the local helm writes orders. Remote models use ShipVisual exclusively.
 export const bridge = bridgeOrders()
+export const bridgeCamera = createBridgeCamera()
 export const actual = bridgeOrders()
 export const dive = diveOrders()
 export const sub = subState()
@@ -33,6 +35,7 @@ const owned = new Set<string>()
 let depthButton = false, courseButton = false
 
 export function resetExpedition() {
+  bridgeCamera.reset()
   Object.assign(bridge, bridgeOrders())
   Object.assign(actual, bridgeOrders())
   Object.assign(dive, diveOrders())
