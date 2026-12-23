@@ -224,6 +224,28 @@ describe('fleet and controls', () => {
     expect(c.phase).toBe('recovering')
   })
 
+  it.each([-1, 1])('picks up a surfaced, idle sub with ballast order %i still selected', ballast => {
+    const c = newCradle()
+    c.phase = 'away'
+    c.travel = 1
+    const p = { ...idle, z: 8 }
+    const tick = () => stepCradle(c, dt, p, sub, recoveryReady(p, sub, dive))
+    tick()
+    p.z = 5
+    sub.ballast = 0
+    dive.ballast = ballast
+    for (let i = 0; i < HOLD_SECONDS / dt; i++) {
+      stepTriton(p, sub, dive, dt)
+      tick()
+    }
+    expect(c.phase).toBe('recovering')
+  })
+
+  it('blocks pickup during vertical motion even with idle jets', () => {
+    sub.down = 0.3
+    expect(recoveryReady(idle, sub, dive)).toBe(false)
+  })
+
   it('requires a departure, then an uninterrupted stable stop before lifting back aboard', () => {
     const c = newCradle()
     c.home = aft({ x: 3, z: 9, yaw: Math.PI / 2 })

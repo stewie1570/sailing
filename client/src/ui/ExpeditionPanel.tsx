@@ -191,7 +191,6 @@ function pickupHint() {
   }
   if (sub.depth > 0.1) return 'Surface inside the circle'
   if (dive.ahead || dive.turn) return 'Center joystick for pickup'
-  if (dive.ballast) return 'Set ballast to Hold'
   if (dive.up || Math.abs(sub.lift) >= 0.01) return 'Idle vertical thrust for pickup'
   if (dive.headingTarget !== null && Math.max(Math.abs(sub.port), Math.abs(sub.starboard)) >= 0.01) return 'Release heading hold'
   return 'Stay still for pickup'

@@ -39,9 +39,10 @@ export function launchReady(yacht: Pose, powered: boolean) {
   return !powered && Math.hypot(yacht.speed, yacht.sway) <= 0.35 && Math.abs(yacht.yawRate) <= 0.01
 }
 
+// A ballast command can stay latched even with empty tanks. Check actual vertical motion.
 export function recoveryReady(pose: Pose, sub: SubState, orders: ReturnType<typeof diveOrders>) {
   return sub.depth <= 0.1 && Math.abs(sub.down) < 0.1 && Math.hypot(pose.speed, pose.sway) <= 0.25
-    && Math.abs(pose.yawRate) <= 0.035 && !orders.ahead && !orders.turn && !orders.up && !orders.ballast
+    && Math.abs(pose.yawRate) <= 0.035 && !orders.ahead && !orders.turn && !orders.up
     && Math.max(Math.abs(sub.port), Math.abs(sub.starboard), Math.abs(sub.lift)) < 0.01
 }
 

@@ -89,10 +89,10 @@ use the original three boats and their berths.
    Triton into the water. You take control of Triton once the hook is clear.
 2. Leave the highlighted circle or dive deeper than 1 m to enable pickup. The chart marks
    the pickup point about 13 m behind the stern.
-3. Surface inside the circle, center the joystick, release vertical thrust and set ballast
-   to **Hold**. Switch off any automatic holds that are applying thrust. Stay steady below
-   0.25 m/s (about 0.49 kn) for two seconds. The crane lifts Triton back onto the stern
-   and you return to your previous bridge station.
+3. Surface inside the circle, center the joystick and release vertical thrust. Switch off
+   any automatic holds that are applying thrust. Leave the ballast selector in any position
+   that keeps Triton at the surface. Stay steady below 0.25 m/s (about 0.49 kn) for two
+   seconds. The crane lifts Triton onto the stern and you return to your previous bridge station.
 
 ### Simulation assumptions
 
