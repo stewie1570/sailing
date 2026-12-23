@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import type { MapData } from '../map/mapData'
 import { MAX_SAILORS } from '../net/protocol'
+import { expeditionLights } from './boat/expeditionGeometry'
 import { FERRY_LIGHTS } from './boat/ferryGeometry'
 import { SLOOP_LIGHTS } from './boat/geometry'
 import { environment, updateEnvironment } from './environment'
@@ -82,7 +83,7 @@ describe('navigation lights', () => {
     }
   })
 
-  it('fits every dock and a full room of powered boats into one point buffer', () => {
+  it('fits every dock and a full room of yachts with surfaced tenders into one point buffer', () => {
     const posts = dockPiles(dockBoxes(map))
     const caps = posts.filter(p => p.lamp)
     expect(caps.some(p => p.dock.ferryTerminal)).toBe(true)
@@ -91,14 +92,14 @@ describe('navigation lights', () => {
     const camera = new THREE.Camera()
     camera.position.z = 100
     camera.updateMatrixWorld()
-    for (let i = 0; i < MAX_SAILORS; i++) {
+    for (let i = 0; i < MAX_SAILORS * 2; i++) {
       const hull = new THREE.Object3D()
       hull.position.z = -i * 50
       hull.updateMatrixWorld()
-      fleet.add({ hull, mounts: i % 2 ? FERRY_LIGHTS : SLOOP_LIGHTS, mode: { current: 'power' } })
+      fleet.add({ hull, mounts: i % 2 ? expeditionLights.triton : expeditionLights.eclipse, mode: { current: 'power' } })
     }
     update(camera, 1)
-    const count = caps.length + MAX_SAILORS * 3
+    const count = caps.length + MAX_SAILORS * 2 * 3
     expect(points.geometry.drawRange.count).toBe(count)
     expect(points.geometry.getAttribute('position').count).toBe(count)
     for (const ship of fleet) ship.mode.current = 'off'

@@ -1589,7 +1589,7 @@ html:-webkit-full-screen {
   line-height: 1.45;
 }
 .menu-vessel button { grid-column: span 2; }
-.menu-vessel button:nth-child(n+4) { grid-column: span 3; }
+.menu-vessel button:nth-child(4) { grid-column: 1 / -1; }
 .menu-vessel {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));

@@ -23,7 +23,7 @@ export function Menu({ onLearn, hidden = false }: { onLearn: () => void; hidden?
 
         <div className="menu-vessel" role="radiogroup" aria-label="Boat">
           {([['sail', 'Sailboat'], ['motor', 'Motorboat'], ['ferry', 'Vehicle ferry'],
-            ['eclipse', 'M/Y Eclipse'], ['triton', 'Triton 3300/6']] as const).map(([kind, label]) => (
+            ['eclipse', 'M/Y Eclipse + Triton 3300/6']] as const).map(([kind, label]) => (
             <button
               key={kind}
               type="button"
@@ -41,8 +41,7 @@ export function Menu({ onLearn, hidden = false }: { onLearn: () => void; hidden?
         <div role="status" aria-live="polite">
           {expedition(vessel) && (
             <p className="menu-notice">
-              <strong>Under construction</strong> — {vessel === 'eclipse' ? 'M/Y Eclipse' : 'Triton 3300/6'} is
-              playable, but its controls and handling may change.
+              <strong>Under construction</strong> — Launch Triton from the bridge and return to the marked area behind Eclipse to recover it.
             </p>
           )}
         </div>

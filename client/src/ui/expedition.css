@@ -53,15 +53,23 @@
 
 .expedition:has(.bridge-views) { container-type: inline-size; }
 .bridge-views .short-view { display: none; }
-.bridge-label {
-  margin-right: auto;
-  align-self: center;
-  padding-left: 6px;
-  font: 700 11px system-ui, sans-serif;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  text-shadow: 0 1px 3px #08121e, 0 0 5px #08121e;
+.expedition-bar .launch {
+  flex: 1;
+  color: #b8fff0;
+  border-color: #76d6bb;
+  background: rgb(9 73 72 / 76%);
 }
+.expedition-bar .launch:disabled { border-color: #66707c; background: rgb(8 18 30 / 65%); }
+.lift-status, .pickup-info {
+  background: rgb(8 18 30 / 72%);
+  padding: 8px;
+  border-radius: 8px;
+  font: 600 12px system-ui, sans-serif;
+  text-align: center;
+  color: #afffe9;
+}
+.lift-status progress { display: block; width: 100%; margin-top: 6px; accent-color: #74efc4; }
+.pickup-info { flex: 1; align-self: center; }
 .bridge-views {
   margin: 4px 0;
   gap: 0;
@@ -84,7 +92,7 @@
   .bridge-views button { padding: 7px 1px; }
 }
 @container (max-width: 272px) {
-  .bridge-label, .bridge-views button span:first-child { display: none; }
+  .bridge-views button span:first-child { display: none; }
   .bridge-views .short-view { display: inline; }
-  .bridge-views button { font-size: 11px; }
+  .expedition-bar button { font-size: 11px; padding-inline: 3px; }
 }

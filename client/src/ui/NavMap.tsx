@@ -6,6 +6,7 @@ import { openAis, setAisChartWide, useAisMail } from '../net/aisMail'
 import { formatHeading, formatKnots, propulsionLabel, telemetry } from '../scene/boat/telemetry'
 import { berthEnds, getChallenge, packageWorld } from '../scene/challenge'
 import { HARBOR_LIMITS, harborPieces, type HarborPiece } from '../scene/harborLayout'
+import { cradle } from '../scene/boat/expeditionControls'
 import { getVessel } from '../scene/boat/vessel'
 import { compassPoint, getWind, MS_TO_KN, windFromDegrees } from '../scene/boat/wind'
 import { subscribeRenderFrame } from '../scene/framePacing'
@@ -428,6 +429,21 @@ export function NavMap() {
         ctx.restore()
 
         drawChallenge(ctx, toScreen, cssW, cssH)
+        if (cradle.phase === 'away') {
+          const home = toScreen(cradle.home.x, cradle.home.z)
+          ctx.save()
+          ctx.strokeStyle = '#69ffe0'
+          ctx.lineWidth = 2
+          ctx.beginPath()
+          ctx.arc(home.x, home.y, 7, 0, Math.PI * 2)
+          ctx.stroke()
+          ctx.strokeStyle = '#102033'
+          ctx.lineWidth = 3
+          ctx.strokeText('Eclipse', home.x, home.y - 12)
+          ctx.fillStyle = '#69ffe0'
+          ctx.fillText('Eclipse', home.x, home.y - 12)
+          ctx.restore()
+        }
 
         const hdg = formatHeading(telemetry.yaw)
         const spd = formatKnots(telemetry.speed, telemetry.sway)

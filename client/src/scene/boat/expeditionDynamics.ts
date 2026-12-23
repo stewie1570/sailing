@@ -38,7 +38,6 @@ type Dive = ReturnType<typeof diveOrders>
 export function subState() {
   return {
     port: 0, starboard: 0, lift: 0, ballast: triton.neutral,
-    carrier: undefined as string | undefined,
     depth: 0, down: 0, integral: 0,
     pitch: 0, roll: 0, pitchRate: 0, rollRate: 0,
   }

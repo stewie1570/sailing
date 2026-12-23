@@ -80,10 +80,9 @@ function deck(g: Geo, plan: number[][], layers: number[][], colors: RGB[], cap: 
   for (let i = 2; i < top.length; i++) g.idx.push(top[0], top[i], top[i - 1])
 }
 
-function dome(g: Geo, x: number, y: number, z: number, rx: number, ry: number, rz: number, color: RGB) {
-  const sectors = 16
-  for (let i = 0; i <= 10; i++) {
-    const a = Math.PI * i / 10
+function dome(g: Geo, x: number, y: number, z: number, rx: number, ry: number, rz: number, color: RGB, sectors = 16, bands = 10) {
+  for (let i = 0; i <= bands; i++) {
+    const a = Math.PI * i / bands
     for (let j = 0; j < sectors; j++) {
       const b = 2 * Math.PI * j / sectors
       const v = vert(g, x + rx * Math.sin(a) * Math.cos(b), y + ry * Math.cos(a),
@@ -115,17 +114,54 @@ export function buildEclipse() {
       tube(g, railX, 18.05, z, side * 6, 18.05, z, 0.045, steel)
     }
     tube(g, railX, 18.05, 22, railX, 18.05, 26, 0.045, steel)
-    for (let z = -54; z < 33; z += 4) addBox(g, 11 * side, 3.7, z, 0.23, 0.75, 2.7, glass)
+    // Flush glazing only needs the outer face.
+    for (let z = -54; z < 33; z += 4) {
+      const x = 11.15 * side
+      quad(g, vert(g, x, 3.3, z + side * 1.35, glass), vert(g, x, 3.3, z - side * 1.35, glass),
+        vert(g, x, 4.05, z - side * 1.35, glass), vert(g, x, 4.05, z + side * 1.35, glass))
+    }
     tube(g, side * 11, 6.9, -57, side * 11, 6.9, 32, 0.08, steel)
     for (let z = -57; z < 33; z += 5) tube(g, side * 11, 6, z, side * 11, 6.9, z, 0.07, steel, { sides: 4 })
     tube(g, side * 3.5, 20, -7, side * 3.5, 26, -10, 1.7, white, { capped: true })
-    dome(g, side * 3.5, 26.7, 2, 1.75, 1.75, 1.75, white)
-    addBox(g, side * 1.5, 6.08, 60, 0.32, 0.12, 4, white)
+    dome(g, side * 3.5, 26.7, 2, 1.75, 1.75, 1.75, white, 10, 6)
+    // Continue the rail along the tapered bow, with intermediate stanchions.
+    for (let i = 4; i < yacht.length; i++) {
+      const [a, w] = yacht[i - 1], [b, v] = yacht[i]
+      const x = side * (w - 0.12), end = side * (v - 0.12)
+      tube(g, x, 6.9, a, end, 6.9, b, 0.075, white, { sides: 4 })
+      tube(g, x, 6.18, a, end, 6.18, b, 0.14, white, { sides: 4 })
+      for (const f of [0, 0.33, 0.66]) {
+        const at = x + f * (end - x), z = a + f * (b - a)
+        tube(g, at, 6.1, z, at, 6.9, z, 0.06, steel, { sides: 4 })
+      }
+    }
+    // Twin windlasses, chain runs, bow fairleads and mooring bitts.
+    const x = side * 2.05
+    addBox(g, x, 6.09, 71.4, 1.8, 0.18, 3, steel)
+    tube(g, x, 6.15, 71, x, 6.95, 71, 0.56, navy, { sides: 8, capped: true })
+    tube(g, x, 6.86, 71, x, 7.03, 71, 0.68, steel, { sides: 8, capped: true })
+    tube(g, x, 6.33, 71, side * 1.15, 6.33, 78, 0.14, navy, { sides: 4 })
+    addBox(g, side * 1.15, 6.25, 77.6, 0.78, 0.5, 1.1, steel)
+    for (const z of [52, 66]) {
+      const bx = side * (z === 52 ? 8.5 : 5.5)
+      addBox(g, bx, 6.1, z, 0.85, 0.2, 1.7, navy)
+      for (const dz of [-0.5, 0.5]) addBox(g, bx, 6.41, z + dz, 0.4, 0.6, 0.4, steel)
+    }
+    addBox(g, side * 1.5, 6.13, 60, 0.42, 0.04, 4, white)
   }
-  addBox(g, 0, 6.08, 60, 3, 0.12, 0.32, white)
-  for (let i = 0; i < 24; i++) {
-    const a = i * Math.PI / 12, b = (i + 1) * Math.PI / 12
-    tube(g, 6 * Math.cos(a), 6.06, 60 + 6 * Math.sin(a), 6 * Math.cos(b), 6.06, 60 + 6 * Math.sin(b), 0.13, white)
+  tube(g, 0, 6, 80.2, 0, 8.5, 80.2, 0.07, steel)
+  // Paint the helideck markings as flat strips instead of tubular geometry.
+  addBox(g, 0, 6.13, 60, 3, 0.04, 0.42, white)
+  const center = vert(g, 0, 6.04, 60, steel)
+  for (let i = 0; i < 32; i++) {
+    const a = i * Math.PI / 16, b = (i + 1) * Math.PI / 16
+    const mark = (angle: number, r: number, y: number, color: RGB) =>
+      vert(g, r * Math.cos(angle), y, 60 + r * Math.sin(angle), color)
+    g.idx.push(center, mark(b, 6.65, 6.04, steel), mark(a, 6.65, 6.04, steel))
+    quad(g, mark(a, 5.85, 6.08, white), mark(b, 5.85, 6.08, white),
+      mark(b, 6.12, 6.08, white), mark(a, 6.12, 6.08, white))
+    if (i % 2 === 0) quad(g, mark(a, 6.38, 6.08, yellow), mark(b, 6.38, 6.08, yellow),
+      mark(b, 6.63, 6.08, yellow), mark(a, 6.63, 6.08, yellow))
   }
   tube(g, 0, 20, 6, 0, 35, 2, 0.55, white)
   tube(g, -5, 25, 2, 5, 25, 2, 0.33, white)
@@ -143,7 +179,9 @@ export function buildEclipse() {
       addBox(g, side * 6.7, 6.64, z + 2, 1.3, 0.25, 0.8, glass)
     }
   }
-  // Aft cradle, clear of the deckhouse.
+  // Slewing crane pedestal and aft cradle.
+  tube(g, -5, 6, -77, -5, 9, -77, 0.79, white, { sides: 8, capped: true })
+  tube(g, -5, 8.5, -77, -5, 9.05, -77, 0.84, steel, { sides: 8, capped: true })
   for (const side of [-1, 1]) addBox(g, side * 1.1, 6.15, -70, 0.35, 0.3, 5, steel)
   return toMesh(g, 'Eclipse')
 }

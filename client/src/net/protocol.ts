@@ -39,6 +39,8 @@ export interface RoomMessage {
  * controls, the same way `rudder` is the sloop's. They are not forces.
  */
 export interface ShipVisual {
+  /** During a lift this is the water endpoint. At travel=1 it is the free sub. */
+  tender?: TenderVisual
   /** Missing on an older packet. Treat that as the sloop. */
   kind?: VesselKind
   x: number
@@ -81,6 +83,13 @@ export interface ShipVisual {
   sternAz?: number
   bowThrust?: number
   sternThrust?: number
+}
+
+export type TenderVisual = Pick<ShipVisual, 'x' | 'z' | 'yaw' | 'speed' | 'sway' | 'sink' | 'port' | 'starboard'> & {
+  travel: number
+  depth: number
+  pitch: number
+  roll: number
 }
 
 export interface ShipMessage extends ShipVisual {

@@ -1,8 +1,9 @@
 import { useEffect, useReducer, useState, type PointerEvent } from 'react'
 import { useControllerLoop } from '../input/controller'
 import { actual, bridge, bridgeCamera, cradle, dive, setAzimuth, stick, sub, toggleCourse, toggleDepth } from '../scene/boat/expeditionControls'
+import { HOLD_SECONDS, PICKUP_RADIUS } from '../scene/boat/cradle'
 import { bridgeOrders, triton } from '../scene/boat/expeditionDynamics'
-import { formatHeading } from '../scene/boat/telemetry'
+import { formatHeading, telemetry } from '../scene/boat/telemetry'
 import type { ExpeditionKind } from '../scene/boat/vessel'
 import { subscribeRenderFrame } from '../scene/framePacing'
 import './expedition.css'
@@ -136,11 +137,11 @@ function DivePanel() {
       <text x="180" y="221">BALLAST CONTROL</text>
     </g>
     <g transform="translate(112 114)" role="group" aria-label="Horizontal joystick"
-      {...drag((x, y) => stick(limit(-y / 39), limit(x / 39)),
-        () => stick(0, 0))}>
+      {...drag((x, y) => stick(-y / 39, x / 39))}>
       <circle r="48" fill="#131c25" stroke="#758799" strokeWidth="2" />
       <path d="M0 -47 V47 M-47 0 H47" stroke="#647482" strokeDasharray="3 4" />
       <circle r="31" fill="#354352" stroke="#697b8b" />
+      <circle r="7" fill="none" stroke="#b6e8ef" strokeDasharray="2 2" />
       <g transform={`translate(${dive.turn * 33 / length} ${-dive.ahead * 33 / length})`}>
         <circle r="21" fill="#8695a5" stroke="#bccad6" />
         <circle cx="-4" cy="-5" r="15" fill="#9dabb9" />
@@ -181,6 +182,21 @@ function BridgeViews() {
   </div>
 }
 
+function pickupHint() {
+  if (cradle.hold > 0) return 'Pickup in ' + Math.ceil(HOLD_SECONDS - cradle.hold) + ' s'
+  if (!cradle.armed) return 'Leave the circle or dive past 1 m'
+  if (cradle.distance > PICKUP_RADIUS) {
+    const bearing = Math.atan2(cradle.home.x - telemetry.x, cradle.home.z - telemetry.z)
+    return `Eclipse · ${Math.round(cradle.distance)} m · ${formatHeading(bearing)}`
+  }
+  if (sub.depth > 0.1) return 'Surface inside the circle'
+  if (dive.ahead || dive.turn) return 'Center joystick for pickup'
+  if (dive.ballast) return 'Set ballast to Hold'
+  if (dive.up || Math.abs(sub.lift) >= 0.01) return 'Idle vertical thrust for pickup'
+  if (dive.headingTarget !== null && Math.max(Math.abs(sub.port), Math.abs(sub.starboard)) >= 0.01) return 'Release heading hold'
+  return 'Stay still for pickup'
+}
+
 export function ExpeditionPanel({ kind }: { kind: ExpeditionKind }) {
   useControllerLoop()
   const [, refresh] = useReducer(n => n + 1, 0)
@@ -192,18 +208,23 @@ export function ExpeditionPanel({ kind }: { kind: ExpeditionKind }) {
       if (now - previous >= 65) { refresh(); previous = now }
     })
   }, [])
-  const action = cradle.action
+  const lifting = cradle.phase === 'launching' || cradle.phase === 'recovering'
+  if (lifting) return <div className="expedition lift-status" role="status">
+    {cradle.phase === 'launching' ? 'Launching Triton' : 'Recovering Triton'}
+    <progress max={1} value={cradle.phase === 'launching' ? cradle.travel : 1 - cradle.travel} />
+  </div>
   return <section className="expedition" onPointerDown={() => refresh()} onClick={() => refresh()}>
     <div className="expedition-bar">
-      {yacht && <span className="bridge-label">Bridge view</span>}
+      {yacht && <button className="launch" disabled={!!cradle.reason}
+        onClick={() => { cradle.requested = true }}>{cradle.reason || 'Launch Triton'}</button>}
+      {!yacht && <span className="pickup-info">{pickupHint()}</span>}
       {yacht && <button onClick={() => Object.assign(bridge, bridgeOrders(), { az: bridge.az })}>All stop</button>}
-      {action && <button disabled={!action.enabled} onClick={() => { cradle.request = action.target }}>{action.label}</button>}
       <button aria-expanded={!collapsed} onClick={() => collapse(!collapsed)}>
-        {yacht ? 'Eclipse' : sub.carrier ? 'Aboard Eclipse' : 'Triton'} {collapsed ? '+' : '−'}
+        {yacht ? 'Eclipse' : 'Triton'} {collapsed ? '+' : '−'}
       </button>
     </div>
     {yacht && <BridgeViews />}
-    {!collapsed && !sub.carrier && <svg viewBox="0 0 360 384" aria-label={yacht ? 'Eclipse bridge' : 'Triton controls'}>
+    {!collapsed && <svg viewBox="0 0 360 384" aria-label={yacht ? 'Eclipse bridge' : 'Triton controls'}>
       <rect x="2" y="2" width="356" height="380" rx="14" fill="none" stroke="#66707c" />
       {yacht ? <Bridge /> : <DivePanel />}
     </svg>}

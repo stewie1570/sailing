@@ -122,6 +122,7 @@ export function CameraGuard() {
       camera: camera.position,
       target: target.current,
       hull: body,
+      anchored: body.anchored,
       allowInsideHull,
       boxes,
       discs: around.discs,

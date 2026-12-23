@@ -4,7 +4,7 @@ import { Suspense, use, useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { loadMapData, type MapData } from '../map/mapData'
 import { useMySlot } from '../net/session'
-import { Eclipse, Triton } from './boat/Expedition'
+import { Eclipse } from './boat/Expedition'
 import { Motorboat } from './boat/Motorboat'
 import { Boat } from './boat/Boat'
 import { Ferry } from './boat/Ferry'
@@ -184,8 +184,10 @@ function World({ mapPromise }: { mapPromise: Promise<MapData> }) {
   // Keep the initial berth for the camera and the hull even if the roster changes.
   const assignedSlot = useMySlot()
   const [slot] = useState(assignedSlot)
-  const vessel = useVessel()
-  const PlayerBoat = vessel === 'eclipse' ? Eclipse : vessel === 'triton' ? Triton :
+  const pilot = useVessel()
+  // The expedition stays mounted at its original berth through both handoffs.
+  const vessel = pilot === 'triton' ? 'eclipse' : pilot
+  const PlayerBoat = vessel === 'eclipse' ? Eclipse :
     vessel === 'motor' ? Motorboat : vessel === 'ferry' ? Ferry : Boat
   const view = vesselView(vessel)
   const phone = usePhoneHelm()
@@ -193,7 +195,7 @@ function World({ mapPromise }: { mapPromise: Promise<MapData> }) {
   // off the stern. The same floor, measured from the wheel, lands just behind it.
   const minDistance = phone && vessel === 'sail'
     ? helmMinDistance(helmLookLocal(helmHardware().wheel, WHEEL_RADIUS))
-    : view.minDistance
+    : vesselView(pilot).minDistance
 
   // Start just astern of the boat, close enough to read the hull. The boat keeps this
   // offset, and the view yaws with the helm about a second behind.
@@ -267,7 +269,7 @@ function World({ mapPromise }: { mapPromise: Promise<MapData> }) {
       {/* Read the rendered eye after the guard has snapped it into the cabin. */}
       <Lighting />
       <Terrain map={map} />
-      {vessel === 'triton' && <Seaweed />}
+      {pilot === 'triton' && <Seaweed />}
     </>
   )
 }

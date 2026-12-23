@@ -3,7 +3,7 @@ import type { MapData } from '../../map/mapData'
 import { MAX_SAILORS } from '../../net/protocol'
 import { eachFreshShip, myPlayerId } from '../../net/session'
 import { QUALITY_PRESETS, useQuality } from '../quality'
-import { blocked, colliderWorld, hullClearance, hullOverlap, hullPenetration } from './collision'
+import { type ColliderWorld, blocked, colliderWorld, hullClearance, hullOverlap, hullPenetration } from './collision'
 import type { DockingStatus } from './docking'
 import { diveHeight, integrate, spawnPose, type Pose } from './physics'
 import {
@@ -15,12 +15,12 @@ import { publishTelemetry } from './telemetry'
 import type { VesselKind } from './vessel'
 
 /** Each local hull supplies its own drive step. All use the same contact and respawn rules. */
-export function useLocalHull(map: MapData, slot: number, kind: VesselKind) {
+export function useLocalHull(map: MapData, slot: number, kind: VesselKind, shared?: ColliderWorld) {
   const quality = useQuality()
   const preset = QUALITY_PRESETS[quality]
   const world = useMemo(
-    () => colliderWorld(map, preset.terrainSegments, preset.treeFraction, hullShape(kind)),
-    [map, preset.terrainSegments, preset.treeFraction, kind],
+    () => shared ? { ...shared, shape: hullShape(kind) } : colliderWorld(map, preset.terrainSegments, preset.treeFraction, hullShape(kind)),
+    [map, preset.terrainSegments, preset.treeFraction, kind, shared],
   )
   const origin = useMemo(() => spawnPose(map, slot, kind), [map, slot, kind])
   const pose = useMemo<Pose>(() => ({ ...origin }), [origin])
@@ -43,6 +43,7 @@ export function useLocalHull(map: MapData, slot: number, kind: VesselKind) {
     time: number, delta: number, follow: { yaw: number }, docking: DockingStatus,
     advance: (pose: Pose, dt: number) => void,
     dive?: { depth: number; down: number },
+    anchored?: Pose,
   ) {
     const wreck = wreckRef.current
     if (wreck.phase !== 'sail') {
@@ -58,7 +59,7 @@ export function useLocalHull(map: MapData, slot: number, kind: VesselKind) {
       // the pose they published, the way it stops against a dock. If a late packet
       // left us inside them, a move that climbs back out is still allowed. A bow
       // that drives into them names them; the named hull sinks and respawns.
-      const fleet = fleetRef.current ??= Array.from({ length: MAX_SAILORS }, () => ({
+      const fleet = fleetRef.current ??= Array.from({ length: MAX_SAILORS * 2 }, () => ({
         id: '', x: 0, z: 0, yaw: 0, speed: 0, heave: 0, sink: 0, ram: '', kind: 'sail', sunk: 0, pushed: false,
       }))
       let fleetCount = 0
@@ -91,6 +92,9 @@ export function useLocalHull(map: MapData, slot: number, kind: VesselKind) {
       const hit = (x: number, z: number, yaw: number, probe = false) => {
         const heave = diveHeight(x, z, time, dive?.depth)
         if (blocked(world, x, z, yaw, heave)) return true
+        if (anchored && hullPenetration(world.shape, x, z, yaw, heave,
+          anchored.x, anchored.z, anchored.yaw, diveHeight(anchored.x, anchored.z, time),
+          0.001, hullShape('eclipse')) > 0) return true
         for (let i = 0; i < fleetCount; i++) {
           const other = fleet[i]
           const pen = hullPenetration(

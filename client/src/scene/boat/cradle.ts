@@ -1,19 +1,23 @@
 import type { ShipMessage } from '../../net/protocol'
 import { blocked, hullPenetration, type ColliderWorld } from './collision'
-import { subState, type SubState } from './expeditionDynamics'
+import type { diveOrders, SubState } from './expeditionDynamics'
 import { diveHeight, rotateYaw, type Pose } from './physics'
-import { resumeBerth } from './ram'
 import { hullShape } from './shapes'
 
-function aft(ship: ShipMessage, distance: number) {
+export const DROP_DISTANCE = 94
+export const PICKUP_RADIUS = 5.5
+export const LIFT_SECONDS = 8
+export const HOLD_SECONDS = 2
+export type Phase = 'aboard' | 'launching' | 'away' | 'recovering'
+
+type Location = Pick<Pose, 'x' | 'z' | 'yaw'>
+
+export function aft(ship: Location, distance = DROP_DISTANCE) {
   const offset = rotateYaw(0, -distance, ship.yaw)
   return { x: ship.x + offset.x, z: ship.z + offset.z, yaw: ship.yaw }
 }
 
-const slow = (p: Pick<Pose, 'speed' | 'sway'>) => Math.hypot(p.speed, p.sway) <= 0.35
-const gap = (a: Pick<Pose, 'x' | 'z'>, b: Pick<Pose, 'x' | 'z'>) => Math.hypot(a.x - b.x, a.z - b.z)
-
-function launchClear(world: ColliderWorld, site: ReturnType<typeof aft>, fleet: ShipMessage[], time: number) {
+export function launchClear(world: ColliderWorld, site: Location, fleet: ShipMessage[], time: number) {
   const { x, z, yaw } = site
   const y = diveHeight(x, z, time)
   return !blocked(world, x, z, yaw, y) && !fleet.some(s => !s.carrier && hullPenetration(
@@ -22,53 +26,41 @@ function launchClear(world: ColliderWorld, site: ReturnType<typeof aft>, fleet: 
   ) > 0)
 }
 
-export interface Transfer {
-  target: string
-  label: string
-  enabled: boolean
+export function newCradle() {
+  return {
+    phase: 'aboard' as Phase, travel: 0, requested: false, reason: '',
+    armed: false, hold: 0, distance: 0, home: { x: 0, z: 0, yaw: 0 },
+  }
 }
 
-/** The sub pilot owns the transfer. Only the initial berth allows boarding
- * across slots. After departure, come to rest at the transom to be lifted. */
-export function transfer(sub: SubState, pose: Pose, origin: Pose, fleet: ShipMessage[],
-  id: string, world: ColliderWorld, time: number, request?: string): Transfer | null {
-  if (sub.carrier) {
-    const ship = fleet.find(s => s.playerId === sub.carrier && s.kind === 'eclipse' && !s.sink)
-    // Stable tie-break if two observers board on the same packet.
-    if (!ship || fleet.some(s => s.carrier === sub.carrier && s.playerId < id)) {
-      Object.assign(sub, subState())
-      resumeBerth(pose, origin)
-      return null
-    }
-    resumeBerth(pose, aft(ship, 70))
-    const site = aft(ship, 88)
-    const clear = slow(ship) && launchClear(world, site, fleet, time)
-    if (clear && request === 'launch') {
-      resumeBerth(pose, site)
-      sub.carrier = undefined
-      return null
-    }
-    return { target: 'launch', enabled: clear, label: clear ? 'Launch astern'
-      : slow(ship) ? 'Launch blocked' : 'Stop Eclipse to launch' }
+export type Cradle = ReturnType<typeof newCradle>
+
+export function launchReady(yacht: Pose, powered: boolean) {
+  return !powered && Math.hypot(yacht.speed, yacht.sway) <= 0.35 && Math.abs(yacht.yawRate) <= 0.01
+}
+
+export function recoveryReady(pose: Pose, sub: SubState, orders: ReturnType<typeof diveOrders>) {
+  return sub.depth <= 0.1 && Math.abs(sub.down) < 0.1 && Math.hypot(pose.speed, pose.sway) <= 0.25
+    && Math.abs(pose.yawRate) <= 0.035 && !orders.ahead && !orders.turn && !orders.up && !orders.ballast
+    && Math.max(Math.abs(sub.port), Math.abs(sub.starboard), Math.abs(sub.lift)) < 0.01
+}
+
+/** travel=0 is secured on deck, travel=1 is free of the cable.
+ * A launch inside the circle cannot itself start the recovery timer. */
+export function stepCradle(c: Cradle, dt: number, pose: Pose, sub: SubState, stable: boolean) {
+  if (c.phase === 'aboard') {
+    if (c.requested && !c.reason) c.phase = 'launching'
+    c.requested = false
+  } else if (c.phase === 'launching') {
+    c.travel = Math.min(1, c.travel + dt / LIFT_SECONDS)
+    if (c.travel === 1) c.phase = 'away'
+  } else if (c.phase === 'away') {
+    c.distance = Math.hypot(pose.x - c.home.x, pose.z - c.home.z)
+    if (c.distance > PICKUP_RADIUS || sub.depth > 1) c.armed = true
+    c.hold = c.armed && c.distance <= PICKUP_RADIUS && stable ? c.hold + dt : 0
+    if (c.hold >= HOLD_SECONDS) c.phase = 'recovering'
+  } else {
+    c.travel = Math.max(0, c.travel - dt / LIFT_SECONDS)
+    if (c.travel === 0) Object.assign(c, newCradle())
   }
-  if (!slow(pose) || sub.depth > 0.1 || Math.abs(sub.down) > 0.1) return null
-  const boarding = gap(pose, origin) < 3
-  let best = boarding ? 260 : 12
-  let carrier: ShipMessage | undefined
-  for (const s of fleet) {
-    if (s.kind !== 'eclipse' || s.sink || !slow(s) || fleet.some(other => other.carrier === s.playerId)) continue
-    const range = gap(pose, aft(s, 88))
-    if (range < best) {
-      best = range
-      carrier = s
-    }
-  }
-  if (!carrier) return null
-  if (request === carrier.playerId) {
-    Object.assign(sub, subState(), { carrier: carrier.playerId })
-    resumeBerth(pose, aft(carrier, 70))
-    return null
-  }
-  return { target: carrier.playerId, enabled: true,
-    label: (boarding ? 'Board Eclipse' : 'Recover aboard Eclipse') + ' · ' + carrier.name }
 }

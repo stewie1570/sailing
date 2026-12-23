@@ -82,7 +82,8 @@ export function createLampBatch(posts: DockPile[]) {
   const caps = posts.filter(p => p.lamp)
   const intensityUniform = { value: 0 }
   const lanterns = createLanterns(caps, intensityUniform)
-  const capacity = caps.length + 3 * MAX_SAILORS
+  // Each sailor can have a yacht and a surfaced tender in the water.
+  const capacity = caps.length + 2 * 3 * MAX_SAILORS
   const geometry = new THREE.BufferGeometry()
   const positions = new THREE.BufferAttribute(new Float32Array(capacity * 3), 3)
   const colors = new THREE.BufferAttribute(new Float32Array(capacity * 3), 3)

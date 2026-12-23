@@ -1,16 +1,18 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import { Vector3 } from 'three'
 import type { PadSample } from '../../input/gamepad'
 import type { MapData } from '../../map/mapData'
 import type { ShipMessage } from '../../net/protocol'
 import { CHART_MPP, type DockBox } from '../harborLayout'
 import { blocked, hullPenetration, type ColliderWorld } from './collision'
-import { transfer } from './cradle'
+import { aft, HOLD_SECONDS, launchClear, launchReady, LIFT_SECONDS, newCradle, recoveryReady, stepCradle } from './cradle'
 import { dockingTimer } from './docking'
-import { bridge, dive, expeditionPad, resetExpedition, sub } from './expeditionControls'
+import { bridge, dive, expeditionPad, resetExpedition, stick, sub } from './expeditionControls'
 import { bridgeOrders, diveOrders, eclipse, stepEclipse, stepTriton, subState, triton, wrap, yachtLoad } from './expeditionDynamics'
 import { buildEclipse, buildTriton, eclipseShape, tritonShape } from './expeditionGeometry'
 import { spawnPose } from './physics'
 import { hullShape } from './shapes'
+import { slingPosition } from './useSternRig'
 import { MS_TO_KN } from './wind'
 
 const idle = { x: 0, z: 0, yaw: 0, speed: 0, sway: 0, yawRate: 0 }
@@ -170,31 +172,113 @@ describe('fleet and controls', () => {
     }
   })
 
-  it('boards, rides, blocks unsafe launch, deploys, recovers and handles a lost carrier', () => {
-    const p = { ...idle }, state = subState(), world = lake()
-    const ship: ShipMessage = { ...idle, kind: 'eclipse', sink: 0, playerId: 'Y', name: 'Y',
+  it('rejects a moving, powered, shallow or obstructed launch', () => {
+    const site = aft(idle)
+    const other: ShipMessage = { ...idle, ...site, kind: 'motor', sink: 0, playerId: 'M', name: 'M',
       rudder: 0, port: 0, starboard: 0, ram: '', hoist: 0, boom: 0, jibHoist: 0, clew: 0,
       vane: 0, luff: 0, jibLuff: 0, spinHoist: 0, spinLuff: 0 }
-    const tick = (request?: string, fleet = [ship]) => transfer(state, p, idle, fleet, 'T', world, 0, request)
-    tick('Y')
-    expect(state.carrier).toBe('Y')
-    ship.x = 20
-    ship.speed = 1
-    expect(tick('launch')?.enabled).toBe(false)
-    expect(p.x).toBe(20)
-    ship.speed = 0
-    expect(tick('launch', [ship, { ...ship, kind: 'motor', playerId: 'M', z: -88 }])?.enabled).toBe(false)
-    tick('launch')
-    expect(p.z).toBe(-88)
-    expect(state.carrier).toBeUndefined()
-    state.depth = 1
-    expect(tick('Y')).toBeNull()
-    state.depth = 0
-    tick('Y')
-    expect(state.carrier).toBe('Y')
-    tick(undefined, [])
-    expect(state.carrier).toBeUndefined()
-    expect(p).toEqual(idle)
+    expect(launchReady(idle, false)).toBe(true)
+    expect(launchReady(idle, true)).toBe(false)
+    expect(launchReady({ ...idle, speed: 1 }, false)).toBe(false)
+    expect(launchReady({ ...idle, yawRate: 0.1 }, false)).toBe(false)
+    expect(launchClear(lake(1), site, [], 0)).toBe(false)
+    expect(launchClear(lake(), site, [other], 0)).toBe(false)
+    expect(launchClear(lake(), site, [], 0)).toBe(true)
+    const cradle = { ...newCradle(), requested: true, reason: 'Stern blocked' }
+    stepCradle(cradle, dt, idle, sub, true)
+    expect(cradle.phase).toBe('aboard')
+    expect(cradle.requested).toBe(false)
+  })
+
+  it('clears the stern rail and connects to the actual pickup position at the waterline', () => {
+    const hook = new Vector3()
+    for (const water of [new Vector3(0, 0, -94), new Vector3(-3, 0.25, -90)]) {
+      slingPosition(hook, water, 0)
+      expect(hook.distanceTo(new Vector3(0, 7.8, -70))).toBeLessThan(1e-6)
+      for (let i = 0; i <= 100; i++) {
+        slingPosition(hook, water, i / 100)
+        if (Math.abs(hook.z + 81.25) < 2.5) expect(hook.y).toBeGreaterThan(9)
+      }
+      expect(hook.distanceTo(water)).toBeLessThan(1e-6)
+    }
+  })
+
+  it('can dive inside the circle, surface, idle and be recovered without driving away', () => {
+    const c = newCradle()
+    c.phase = 'away'
+    c.travel = 1
+    const p = { ...idle }
+    function pilot(up: number, steps: number) {
+      dive.up = up
+      for (let i = 0; i < steps && c.phase === 'away'; i++) {
+        stepTriton(p, sub, dive, dt)
+        stepCradle(c, dt, p, sub, recoveryReady(p, sub, dive))
+      }
+    }
+    pilot(-1, 120)
+    expect(c.armed).toBe(true)
+    pilot(1, 300)
+    expect(sub.depth).toBe(0)
+    expect(c.hold).toBe(0)
+    pilot(0, 65)
+    expect(c.phase).toBe('recovering')
+  })
+
+  it('requires a departure, then an uninterrupted stable stop before lifting back aboard', () => {
+    const c = newCradle()
+    c.home = aft({ x: 3, z: 9, yaw: Math.PI / 2 })
+    expect(c.home.x).toBeCloseTo(-91)
+    const p = { ...idle, ...c.home }
+    const tick = (dt: number) => stepCradle(c, dt, p, sub, recoveryReady(p, sub, dive))
+    c.requested = true
+    tick(0)
+    tick(LIFT_SECONDS / 2)
+    expect(c.travel).toBeCloseTo(0.5)
+    tick(LIFT_SECONDS / 2)
+    tick(10)
+    expect(c.phase).toBe('away')
+    expect(c.armed).toBe(false)
+    p.z += 9
+    tick(1)
+    p.z -= 9
+    tick(HOLD_SECONDS / 2)
+    expect(c.hold).toBeGreaterThan(0)
+    stick(0.8, 0)
+    tick(5)
+    expect(c.hold).toBe(0)
+    stick(0, 0)
+    sub.lift = 0.08
+    tick(5)
+    sub.lift = 0
+    sub.port = 0.1
+    tick(5)
+    sub.port = 0
+    sub.depth = 2
+    tick(5)
+    sub.depth = 0
+    p.yawRate = 0.1
+    tick(5)
+    p.yawRate = 0
+    p.speed = 0.5
+    tick(5)
+    p.speed = 0
+    expect(c.phase).toBe('away')
+    tick(HOLD_SECONDS)
+    expect(c.phase).toBe('recovering')
+    tick(LIFT_SECONDS / 2)
+    expect(c.travel).toBeCloseTo(0.5)
+    tick(LIFT_SECONDS / 2)
+    expect(c).toEqual(newCradle())
+  })
+
+  it('latches the stick, limits diagonal input and snaps to neutral near center', () => {
+    stick(0.6, -0.4)
+    expeditionPad('triton', undefined, dt)
+    expect(dive).toMatchObject({ ahead: 0.6, turn: -0.4 })
+    stick(1, 1)
+    expect(Math.hypot(dive.ahead, dive.turn)).toBeCloseTo(1)
+    stick(0.12, -0.09)
+    expect(dive).toMatchObject({ ahead: 0, turn: 0 })
   })
 
   it('maps pad buttons once, releases on disconnect and leaves idle touch axes alone', () => {

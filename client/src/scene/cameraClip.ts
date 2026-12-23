@@ -66,6 +66,7 @@ export interface ChaseHull {
 export interface ChaseBody extends ChaseHull {
   kind: VesselKind
   world: ColliderWorld
+  anchored?: ChaseHull
   bridge?: { matrix: Matrix4; orbitYaw: number; eye: Vector3 }
   cabin?: { matrix: Matrix4; orbitYaw: number; depth: number }
 }
@@ -74,6 +75,7 @@ export interface ChaseQuery {
   camera: Vec
   target: Vec
   hull?: ChaseHull | null
+  anchored?: ChaseHull
   /**
    * The ferry chair and motorboat helm are open spaces inside the
    * collision shape. Keep the world and cargo checks there.
@@ -111,6 +113,7 @@ export function publishChaseBody(next: ChaseBody) {
   stored.shape = next.shape
   stored.mainsheet = next.mainsheet
   stored.world = next.world
+  stored.anchored = next.anchored
   stored.bridge = next.bridge
   stored.cabin = next.cabin
   storedOn = true
@@ -211,6 +214,8 @@ export function resolveChaseCamera(query: ChaseQuery): ChasePose {
   const hull = query.hull ?? null
   const allow = query.allowInsideHull === true
 
+  // When reversing through the pickup circle the orbit can cross the transom.
+  if (query.anchored) point = escapeHull(point, target, query.anchored, margin)
   point = relaxWorld(point, target, boxes, discs, query.groundAt, margin)
   if (hull && !allow) {
     point = escapeHull(point, target, hull, margin)
@@ -245,6 +250,7 @@ export function resolveChaseCamera(query: ChaseQuery): ChasePose {
     point = pose(clear(edge) ? edge : shortestEscape(zoom, target, clear, limit, aft))
     gap = mainsheetGap(sheet, point)
   }
+  if (query.anchored) gap = Math.min(gap, hullSkinGap(query.anchored, point))
   const clearance = Math.min(gap, measure(point, hull, boxes, discs, query.groundAt))
   return { x: point.x, y: point.y, z: point.z, clearance }
 }

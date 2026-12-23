@@ -46,12 +46,15 @@ cd tools/mapgen && npm install && npm run build   # writes client/public/map/*
 
 ## Eclipse and Triton
 
-Choose **M/Y Eclipse** or **Triton 3300/6** before starting a solo outing or joining a room.
+Choose **M/Y Eclipse + Triton 3300/6** before starting a solo outing or joining a room.
+You start at the yacht's helm with Triton secured in the stern cradle.
 Tap the vessel name on the panel to collapse the controls. The existing cargo challenges
 use the original three boats and their berths.
 
 ### Eclipse bridge
 
+- Select **Center**, **Port wing** or **Starboard wing** to move between bridge stations.
+  Zooming all the way in from **Outside** also takes you to the center station.
 - Drag either main lever independently through neutral. The grey grips are orders, cyan dots show
   actual positions or normalized RPM. **All stop** orders neutral and centres the helm. Allow for coasting.
 - The helm moves both rudders. They work in moving water with the pod off, including when coasting.
@@ -66,8 +69,10 @@ use the original three boats and their berths.
 
 ### Triton dive controls
 
-- Move the joystick for forward/reverse and turn. The vertical lever drives both lift jets together.
-  Both controls spring back on release. Vertical speed is positive on ascent.
+- The on-screen joystick holds forward, reverse and turn settings when released. Drag or tap
+  near the center to snap both axes to neutral. The vertical lever drives both lift jets
+  together and springs back on release. Vertical speed is positive on ascent.
+- Zoom all the way in to see through the cockpit bubble. The dive lights switch on underwater.
 - **Flood** adds water, **Blow** removes it and **Hold** stops the transfer. The centre tick marks
   neutral trim at 125 kg. A little less ballast gives a passive rise.
 - **Hold depth** captures the current depth and uses thrust to compensate for drift. **Hold heading**
@@ -77,13 +82,17 @@ use the original three boats and their berths.
   LB/RB to flood/blow while held, A for depth hold and B for heading hold.
   These two vessels have dedicated mappings. They leave saved sail, motor and ferry bindings unchanged.
 
-### Two-player launch and recovery
+### Launch and recovery
 
-One sailor takes Eclipse, the other takes Triton. At the initial berth the sub pilot can choose
-**Board Eclipse** when a slow yacht is nearby. The sub rides on the aft cradle. With the stern clear,
-choose **Launch astern**. To recover, surface, stop within 12 m of the launch point (about 7 m behind
-the transom) and choose **Recover aboard Eclipse**. Both craft should be below 0.35 m/s, about
-0.68 kn. Losing the carrier while aboard returns the sub to its berth. Transfers are instantaneous.
+1. Find clear water behind the stern, press **All stop** and let Eclipse slow below 0.35 m/s
+   (about 0.68 kn). Press **Launch Triton**. Eclipse holds position while the crane lowers
+   Triton into the water. You take control of Triton once the hook is clear.
+2. Leave the highlighted circle or dive deeper than 1 m to enable pickup. The chart marks
+   the pickup point about 13 m behind the stern.
+3. Surface inside the circle, center the joystick, release vertical thrust and set ballast
+   to **Hold**. Switch off any automatic holds that are applying thrust. Stay steady below
+   0.25 m/s (about 0.49 kn) for two seconds. The crane lifts Triton back onto the stern
+   and you return to your previous bridge station.
 
 ### Simulation assumptions
 
