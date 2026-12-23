@@ -109,6 +109,9 @@ export function CameraGuard() {
       discs: around.discs,
       groundAt: (x, z) => cameraGround(body.world, x, z),
     })
+    if (body.kind === 'triton') {
+      resolved.y = Math.max(resolved.y, cameraGround(body.world, resolved.x, resolved.z) + 0.45)
+    }
     camera.position.set(resolved.x, resolved.y, resolved.z)
     camera.lookAt(target.current)
     if (body.kind === 'sail') {

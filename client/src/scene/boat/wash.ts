@@ -111,6 +111,13 @@ export function createEngineWash() {
       first.set(pose, time, port, portScrew.x, port < 0 ? portScrew.z : blade.z, port < 0 ? 0.35 : helm, 0, 0.56, 11)
       second.set(pose, time, starboard, starboardScrew.x, starboard < 0 ? starboardScrew.z : blade.z, starboard < 0 ? -0.35 : helm, 0, 0.56, 11)
     },
+    yacht(pose: WavePose, time: number, port: number, starboard: number, az: number, pod: number, bow: number) {
+      // Reuse two jets. At low speed show the lateral manoeuvring devices.
+      if (Math.abs(bow) > Math.abs(port)) first.set(pose, time, bow, 0, 61, -Math.PI / 2, 0, 2, 24)
+      else first.set(pose, time, port, 6, -65, 0, 0, 2.6, 42)
+      if (Math.abs(pod) > Math.abs(starboard)) second.set(pose, time, pod, 0, -65, az, 0, 2.4, 38)
+      else second.set(pose, time, starboard, -6, -65, 0, 0, 2.6, 42)
+    },
     outboard(pose: WavePose, time: number, rpm: number, steering: number) {
       first.set(pose, time, rpm, 0, MOTOR_Z, steering * RUDDER_LOCK, PROP_Z, rpm < 0 ? 1.1 : 0.76, 14)
     },

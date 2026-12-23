@@ -1,0 +1,196 @@
+import { useEffect, useReducer, useState, type PointerEvent } from 'react'
+import { useControllerLoop } from '../input/controller'
+import { actual, bridge, cradle, dive, setAzimuth, stick, sub, toggleCourse, toggleDepth } from '../scene/boat/expeditionControls'
+import { bridgeOrders, triton } from '../scene/boat/expeditionDynamics'
+import { formatHeading } from '../scene/boat/telemetry'
+import type { ExpeditionKind } from '../scene/boat/vessel'
+import { subscribeRenderFrame } from '../scene/framePacing'
+import './expedition.css'
+
+const port = '#ff9b9b', stbd = '#86d5ae', readout = '#92d9ff'
+const limit = (v: number) => Math.abs(v) < 0.065 ? 0 : Math.max(-1, Math.min(1, v))
+const percent = (v: number) => Math.round(v * 100) + '%'
+const degrees = (az: number) => (360 - Math.round(az * 180 / Math.PI)) % 360
+
+function drag(move: (x: number, y: number) => void, release?: () => void) {
+  function track(e: PointerEvent<SVGGElement>) {
+    const g = e.currentTarget
+    if (!g.hasPointerCapture(e.pointerId)) return
+    const matrix = g.getScreenCTM()
+    if (!matrix) return
+    const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(matrix.inverse())
+    move(p.x, p.y)
+  }
+  return {
+    onPointerDown(e: PointerEvent<SVGGElement>) {
+      e.currentTarget.setPointerCapture(e.pointerId)
+      track(e)
+    },
+    onPointerMove: track, onLostPointerCapture: release,
+  }
+}
+
+function Button({ x, y, w, label, onClick, active, fill = '#293d4b' }: {
+  x: number; y: number; w: number; label: string; onClick: () => void; active?: boolean; fill?: string
+}) {
+  return <g role="button" tabIndex={0} aria-label={label} aria-pressed={active} onClick={onClick}
+    onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick() } }}>
+    <rect x={x} y={y} width={w} height="31" rx="5" fill={active ? '#117666' : fill} stroke={active ? stbd : '#658299'} />
+    <text x={x + w / 2} y={y + 19} fontWeight="bold">{label}</text>
+  </g>
+}
+
+function Lever({ x, y, name, value, set, response, horizontal = false, span = 46, spring = false }: {
+  x: number; y: number; name: string; value: number; set: (n: number) => void
+  response: number; horizontal?: boolean; span?: number; spring?: boolean
+}) {
+  return <g transform={`translate(${x} ${y})`} role="slider" aria-label={name} tabIndex={0}
+    aria-orientation={horizontal ? 'horizontal' : 'vertical'} aria-valuenow={Math.round(value * 100)}
+    aria-valuemin={-100} aria-valuemax={100}
+    onKeyDown={e => {
+      const up = e.key === 'ArrowUp' || e.key === 'ArrowRight'
+      if (up || e.key === 'ArrowDown' || e.key === 'ArrowLeft' || e.key === 'Home') {
+        e.preventDefault()
+        set(e.key === 'Home' ? 0 : limit(value + (up ? 0.1 : -0.1)))
+      }
+    }}
+    onKeyUp={() => { if (spring) set(0) }}
+    {...drag((dx, dy) => set(limit((horizontal ? dx : -dy) / span)), spring ? () => set(0) : undefined)}>
+    <g transform={horizontal ? 'rotate(90)' : undefined}>
+      <rect x="-26" y={-span - 10} width="52" height={span * 2 + 20} fill="transparent" />
+      <rect x="-7" y={-span} width="14" height={span * 2} rx="7" fill="#111820" stroke="#738391" />
+      <path d="M-21 0H21" stroke="#aebfce" />
+      <rect x="-15" y={-span * value - 10} width="30" height="20" rx="5" fill="#8d9dab" stroke="#c4d0da" />
+      <circle cx="-20" cy={-span * response} r="3.5" fill={readout} />
+    </g>
+  </g>
+}
+
+function Bridge() {
+  const dialAngle = degrees(bridge.az)
+  return <>
+    <g fill="none" stroke="#536473">
+      <rect x="11" y="11" width="164" height="185" rx="8" />
+      <rect x="184" y="11" width="165" height="185" rx="8" />
+      <rect x="11" y="204" width="338" height="169" rx="8" />
+    </g>
+    {(['port', 'starboard'] as const).map((key, i) => {
+      const x = 52 + i * 81
+      return <g key={key}>
+        <text x={x} y="30" fill={i ? stbd : port} fontWeight="bold">{i ? 'STBD MAIN' : 'PORT MAIN'}</text>
+        <text x={x} y="48">AHEAD</text>
+        <Lever x={x} y={105} name={i ? 'Starboard main' : 'Port main'} value={bridge[key]}
+          set={v => { bridge[key] = v }} response={actual[key]} />
+        <text x={x} y="168">ASTERN</text>
+        <text x={x} y="185" fill={readout}>{percent(actual[key])}</text>
+      </g>
+    })}
+    <text x="266" y="30" fontWeight="bold">BOW THRUSTER</text>
+    <Lever x={266} y={65} name="Bow thruster" horizontal span={57} value={bridge.bow}
+      set={v => { bridge.bow = v }} response={actual.bow} />
+    <text x="213" y="98" fill={port}>PORT</text><text x="319" y="98" fill={stbd}>STBD</text>
+    <text x="266" y="98" fill={readout}>{percent(actual.bow)}</text>
+    <text x="266" y="119" fontWeight="bold">RUDDERS</text>
+    <Lever x={266} y={152} name="Rudder helm" horizontal span={57} value={bridge.rudder}
+      set={v => { bridge.rudder = v }} response={actual.rudder} />
+    <text x="213" y="185" fill={port}>PORT</text><text x="319" y="185" fill={stbd}>STBD</text>
+    <text x="266" y="185" fill={readout}>{Math.round(35 * actual.rudder)}°</text>
+    <text x="65" y="222" fontWeight="bold">AZIPOD</text>
+    <text x="65" y="239">AHEAD</text>
+    <Lever x={65} y={295} name="Azipod thrust" value={bridge.pod} set={v => { bridge.pod = v }} response={actual.pod} />
+    <text x="65" y="359">ASTERN</text>
+    <text x="117" y="299" fill={readout}>{percent(actual.pod)}</text>
+    <g transform="translate(244 280)" role="slider" tabIndex={0} aria-label="Azipod azimuth"
+      aria-valuemin={0} aria-valuemax={360} aria-valuenow={dialAngle}
+      onKeyDown={e => {
+        if (e.key === 'Home') setAzimuth(0)
+        else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+          setAzimuth(bridge.az + (e.key === 'ArrowLeft' ? 1 : -1) * Math.PI / 36)
+        }
+      }}
+      {...drag((x, y) => { if (Math.hypot(x, y) > 7) setAzimuth(Math.atan2(-x, -y)) })}>
+      <circle r="62" fill="#111820" stroke="#738391" strokeWidth="2" />
+      {Array.from({ length: 24 }, (_, i) => <path key={i} transform={`rotate(${15 * i})`}
+        stroke="#98aab9" d={i % 6 ? 'M0 -61v5' : 'M0 -61v10'} />)}
+      <text y="-37">0°</text><text y="45">180°</text>
+      <text x="-43" y="4" fill={port}>P</text><text x="43" y="4" fill={stbd}>S</text>
+      <path transform={`rotate(${dialAngle})`} d="M-6 -62L0 -50 6 -62Z" fill="white" />
+      <path transform={`rotate(${-actual.az * 180 / Math.PI})`} d="M-5 7L0 -34 5 7Z" fill={readout} />
+      <circle r="5" fill="#8497a9" stroke="white" />
+    </g>
+    <text x="244" y="360">SET {dialAngle}°<tspan fill={readout}> · ACTUAL {degrees(actual.az)}°</tspan></text>
+  </>
+}
+
+function DivePanel() {
+  const length = Math.max(1, Math.hypot(dive.ahead, dive.turn))
+  return <>
+    <g fill="none" stroke="#495666">
+      <rect x="12" y="12" width="201" height="183" rx="8" />
+      <rect x="221" y="12" width="127" height="183" rx="8" />
+      <rect x="12" y="203" width="336" height="96" rx="8" />
+    </g>
+    <g fontWeight="bold">
+      <text x="112" y="30">HORIZONTAL MANEUVERING</text>
+      <text x="284" y="30">VERTICAL THRUST</text>
+      <text x="180" y="221">BALLAST CONTROL</text>
+    </g>
+    <g transform="translate(112 114)" role="group" aria-label="Horizontal joystick"
+      {...drag((x, y) => stick(limit(-y / 39), limit(x / 39)),
+        () => stick(0, 0))}>
+      <circle r="48" fill="#131c25" stroke="#758799" strokeWidth="2" />
+      <path d="M0 -47 V47 M-47 0 H47" stroke="#647482" strokeDasharray="3 4" />
+      <circle r="31" fill="#354352" stroke="#697b8b" />
+      <g transform={`translate(${dive.turn * 33 / length} ${-dive.ahead * 33 / length})`}>
+        <circle r="21" fill="#8695a5" stroke="#bccad6" />
+        <circle cx="-4" cy="-5" r="15" fill="#9dabb9" />
+      </g>
+    </g>
+    <text x="112" y="54">FORWARD</text><text x="112" y="180">REVERSE</text>
+    <text x="37" y="108">TURN</text><text x="37" y="121" fill={port}>PORT</text>
+    <text x="184" y="108">TURN</text><text x="184" y="121" fill={stbd}>STBD</text>
+    <Lever x={285} y={114} name="Vertical thrust" value={dive.up} set={v => { dive.up = v }} response={sub.lift} spring />
+    <text x="285" y="56">ASCEND</text><text x="313" y="118">0</text><text x="285" y="179">DESCEND</text>
+    <Button x={24} y={235} w={91} label="FLOOD" fill="#1d506e" active={dive.ballast === 1} onClick={() => { dive.ballast = 1 }} />
+    <Button x={123} y={235} w={113} label="HOLD" active={!dive.ballast} onClick={() => { dive.ballast = 0 }} />
+    <Button x={244} y={235} w={92} label="BLOW" fill="#206354" active={dive.ballast === -1} onClick={() => { dive.ballast = -1 }} />
+    <rect x="105" y="278" width="150" height="6" rx="3" fill="#536473" />
+    <rect x="105" y="278" width={150 * sub.ballast / triton.variable} height="6" rx="3" fill="#38bdf8" />
+    <path d="M180 276v10" stroke="white" />
+    <text x="180" y="295" fontSize="9" fill="#adc1d4">VARIABLE BALLAST LEVEL · {Math.round(sub.ballast)} kg</text>
+    <Button x={12} y={307} w={164} label={dive.depthTarget === null ? 'HOLD DEPTH' : 'HOLD DEPTH · ' + dive.depthTarget.toFixed(1) + ' m'}
+      active={dive.depthTarget !== null} onClick={toggleDepth} />
+    <Button x={184} y={307} w={164} label={dive.headingTarget === null ? 'HOLD HEADING' : 'HOLD HEADING · ' + formatHeading(dive.headingTarget)}
+      active={dive.headingTarget !== null} onClick={toggleCourse} />
+    <rect x="12" y="344" width="336" height="25" rx="5" fill="#111820" stroke="#495666" />
+    <text x="26" y="360" textAnchor="start" fill={readout}>DEPTH: {sub.depth.toFixed(1)} m</text>
+    <text x="334" y="360" textAnchor="end" fill={readout}>VERTICAL SPEED: {(-sub.down).toFixed(1)} m/s</text>
+  </>
+}
+
+export function ExpeditionPanel({ kind }: { kind: ExpeditionKind }) {
+  useControllerLoop()
+  const [, refresh] = useReducer(n => n + 1, 0)
+  const [collapsed, collapse] = useState(false)
+  const yacht = kind === 'eclipse'
+  useEffect(() => {
+    let previous = 0
+    return subscribeRenderFrame(now => {
+      if (now - previous >= 65) { refresh(); previous = now }
+    })
+  }, [])
+  const action = cradle.action
+  return <section className="expedition" onPointerDown={() => refresh()} onClick={() => refresh()}>
+    <div className="expedition-bar">
+      {yacht && <button onClick={() => Object.assign(bridge, bridgeOrders(), { az: bridge.az })}>All stop</button>}
+      {action && <button disabled={!action.enabled} onClick={() => { cradle.request = action.target }}>{action.label}</button>}
+      <button aria-expanded={!collapsed} onClick={() => collapse(!collapsed)}>
+        {yacht ? 'Eclipse' : sub.carrier ? 'Aboard Eclipse' : 'Triton'} {collapsed ? '+' : '−'}
+      </button>
+    </div>
+    {!collapsed && !sub.carrier && <svg viewBox="0 0 360 384" aria-label={yacht ? 'Eclipse bridge' : 'Triton controls'}>
+      <rect x="2" y="2" width="356" height="380" rx="14" fill="#202831" stroke="#66707c" />
+      {yacht ? <Bridge /> : <DivePanel />}
+    </svg>}
+  </section>
+}

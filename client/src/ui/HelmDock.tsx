@@ -4,7 +4,8 @@ import { setHelmMode, useController, useControllerLoop } from '../input/controll
 import { toggleHeadingHold, useHelm, useHelmKeyboard } from '../scene/boat/helm'
 import { enginesRunning, formatHeading, telemetry } from '../scene/boat/telemetry'
 import { subscribeRenderFrame } from '../scene/framePacing'
-import { useVessel } from '../scene/boat/vessel'
+import { ExpeditionPanel } from './ExpeditionPanel'
+import { expedition, useVessel } from '../scene/boat/vessel'
 import { ControllerSetup } from './ControllerSetup'
 import { PodPanel } from './PodPanel'
 import { SailingControls } from './SailingControls'
@@ -23,6 +24,7 @@ function GearIcon() {
 
 export function HelmDock() {
   const vessel = useVessel()
+  if (expedition(vessel)) return <ExpeditionPanel kind={vessel} />
   if (vessel === 'ferry') return <FerryHelm />
   return <WheelHelm single={vessel === 'motor'} />
 }

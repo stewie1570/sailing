@@ -195,6 +195,10 @@ export function noteLocalShip(visual: ShipVisual) {
   localShip.sternAz = visual.sternAz ?? 0
   localShip.bowThrust = visual.bowThrust ?? 0
   localShip.sternThrust = visual.sternThrust ?? 0
+  localShip.depth = visual.depth
+  localShip.pitch = visual.pitch
+  localShip.roll = visual.roll
+  localShip.carrier = visual.carrier
   localShip.fresh = true
 }
 
@@ -265,6 +269,10 @@ function rememberShip(ship: ShipMessage) {
     known.sink = Number.isFinite(ship.sink) ? ship.sink : 0
     known.ram = typeof ship.ram === 'string' ? ship.ram : ''
     known.kind = vesselKind(ship.kind)
+    known.depth = ship.depth
+    known.pitch = ship.pitch
+    known.roll = ship.roll
+    known.carrier = ship.carrier
     known.bowAz = ship.bowAz || 0
     known.sternAz = ship.sternAz || 0
     known.bowThrust = ship.bowThrust || 0
@@ -469,6 +477,12 @@ async function sendShip() {
     speed: round(localShip.speed, 2),
     sway: round(localShip.sway, 2),
     sink: round(localShip.sink, 2),
+    ...(localShip.kind === 'triton' && {
+      depth: round(localShip.depth ?? 0, 2),
+      pitch: round(localShip.pitch ?? 0, 4),
+      roll: round(localShip.roll ?? 0, 4),
+      carrier: localShip.carrier,
+    }),
     ram: localShip.ram,
     kind: vesselKind(localShip.kind),
     bowAz: round(localShip.bowAz ?? 0, 4),

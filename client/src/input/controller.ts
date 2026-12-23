@@ -2,7 +2,8 @@ import { useEffect, useSyncExternalStore } from 'react'
 import { nudgeCamera } from '../scene/cameraDrive'
 import { controlDrag, getHelm, toggleHeadingHold, updateHelm, type Helm, type HelmMode } from '../scene/boat/helm'
 import { ferryStickPatch, podDrag, updatePods, type StickMemory } from '../scene/boat/pods'
-import { getVessel } from '../scene/boat/vessel'
+import { expeditionPad } from '../scene/boat/expeditionControls'
+import { expedition, getVessel } from '../scene/boat/vessel'
 import {
   actionsFor,
   axisLever,
@@ -542,6 +543,11 @@ function apply(pads: readonly PadSample[], dt: number) {
 
 /** Run one sample. `held` remembers the last button values so a hold does not repeat. */
 export function driveController(pads: readonly PadSample[], dt: number, held: Map<ActionId, number>) {
+  const kind = getVessel()
+  if (expedition(kind)) {
+    expeditionPad(kind, drivingPad(pads), dt)
+    return
+  }
   const activeEdge = rising('toggleActive', pads, held)
   const helmEdge = rising('toggleHelm', pads, held)
   const holdEdge = rising('toggleHeadingHold', pads, held)
@@ -585,6 +591,8 @@ export function useControllerLoop() {
 
       const listening = state.listening
       if (pads.length === 0 && !listening) {
+        const kind = getVessel()
+        if (expedition(kind)) expeditionPad(kind, undefined, dt)
         seen.clear()
         raf = 0
         return

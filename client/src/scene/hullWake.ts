@@ -13,7 +13,7 @@ const profiles = {
   motor: { row: 1, bow: 2.9, stern: -3.77, entry: 0.24, quarter: 1, scale: 1 },
   ferry: { row: 2, bow: 21.6, stern: -21.6, entry: 2.1, quarter: 2.1, scale: 2 },
 }
-type Profile = typeof profiles[VesselKind]
+type Profile = typeof profiles[keyof typeof profiles]
 const WIDTH = 96
 const HEIGHT = 256
 const ROWS = Object.keys(profiles).length
@@ -104,7 +104,10 @@ export function createWakeMap() {
 export function createHullWake(kind: VesselKind) {
   let lastYaw = 0, lastTime = -1, turn = 0
   return {
-    profile: profiles[kind],
+    // Reuse the baked profiles at the new waterlines without extra texture rows.
+    profile: kind === 'eclipse' ? { ...profiles.ferry, bow: 71.5, stern: -71.5, scale: 6.62 }
+      : kind === 'triton' ? { ...profiles.motor, bow: 2, stern: -2.3, scale: 0.65 }
+        : profiles[kind],
     wash: createEngineWash(),
     spread: 1,
     x: 0, z: 0, yaw: 0, strength: 0, reach: 0, bend: 0,

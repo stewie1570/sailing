@@ -5,7 +5,7 @@ import { eachFreshShip, myPlayerId } from '../../net/session'
 import { QUALITY_PRESETS, useQuality } from '../quality'
 import { blocked, colliderWorld, hullClearance, hullOverlap, hullPenetration } from './collision'
 import type { DockingStatus } from './docking'
-import { integrate, spawnPose, swell, type Pose } from './physics'
+import { diveHeight, integrate, spawnPose, type Pose } from './physics'
 import {
   beginSink, clearWreck, decideRam, freshWreck, holdStill, noteClaim,
   RAM_TOUCH, RESPAWN_SAFE_MS, resumeBerth, stepWreck, type RamContact,
@@ -22,7 +22,7 @@ export function useLocalHull(map: MapData, slot: number, kind: VesselKind) {
     () => colliderWorld(map, preset.terrainSegments, preset.treeFraction, hullShape(kind)),
     [map, preset.terrainSegments, preset.treeFraction, kind],
   )
-  const origin = useMemo(() => spawnPose(map, slot), [map, slot])
+  const origin = useMemo(() => spawnPose(map, slot, kind), [map, slot, kind])
   const pose = useMemo<Pose>(() => ({ ...origin }), [origin])
   const wreckRef = useRef(freshWreck())
   const fleetRef = useRef<{
@@ -42,11 +42,13 @@ export function useLocalHull(map: MapData, slot: number, kind: VesselKind) {
   function stepHull(
     time: number, delta: number, follow: { yaw: number }, docking: DockingStatus,
     advance: (pose: Pose, dt: number) => void,
+    dive?: { depth: number; down: number },
   ) {
     const wreck = wreckRef.current
     if (wreck.phase !== 'sail') {
       if (stepWreck(wreck, delta)) {
         resumeBerth(pose, origin)
+        if (dive) dive.depth = dive.down = 0
         clearWreck(wreck)
         wreck.safeUntil = performance.now() + RESPAWN_SAFE_MS
         follow.yaw = origin.yaw
@@ -61,7 +63,7 @@ export function useLocalHull(map: MapData, slot: number, kind: VesselKind) {
       }))
       let fleetCount = 0
       eachFreshShip((ship) => {
-        if (fleetCount >= fleet.length) return
+        if (ship.carrier || fleetCount >= fleet.length) return
         const other = fleet[fleetCount++]
         other.id = ship.playerId
         other.x = ship.x
@@ -71,10 +73,10 @@ export function useLocalHull(map: MapData, slot: number, kind: VesselKind) {
         other.sink = ship.sink || 0
         other.ram = ship.ram || ''
         other.kind = ship.kind ?? 'sail'
-        other.heave = swell(ship.x, ship.z, time) - other.sink
+        other.heave = diveHeight(ship.x, ship.z, time, ship.depth) - other.sink
         other.pushed = false
       })
-      const started = swell(pose.x, pose.z, time)
+      const started = diveHeight(pose.x, pose.z, time, dive?.depth)
       for (let i = 0; i < fleetCount; i++) {
         const other = fleet[i]
         other.sunk = hullPenetration(
@@ -86,8 +88,8 @@ export function useLocalHull(map: MapData, slot: number, kind: VesselKind) {
       }
       let boatHit = false
       let ramSpeed = pose.speed
-      integrate(pose, delta, (x, z, yaw, probe) => {
-        const heave = swell(x, z, time)
+      const hit = (x: number, z: number, yaw: number, probe = false) => {
+        const heave = diveHeight(x, z, time, dive?.depth)
         if (blocked(world, x, z, yaw, heave)) return true
         for (let i = 0; i < fleetCount; i++) {
           const other = fleet[i]
@@ -108,9 +110,21 @@ export function useLocalHull(map: MapData, slot: number, kind: VesselKind) {
           }
         }
         return false
-      }, advance, (x, z, yaw) => hullOverlap(world, x, z, yaw, swell(x, z, time)))
+      }
+      // Resolve vertical travel at the previous XZ before the planar sweep.
+      // This also stops an ascent beneath a ship or pontoon.
+      const drive = !dive ? advance : (body: Pose, dt: number) => {
+        const { x, z, yaw } = body
+        const before = dive.depth
+        advance(body, dt)
+        if (dive.depth !== before && hit(x, z, yaw, true)) {
+          dive.depth = before
+          dive.down = 0
+        }
+      }
+      integrate(pose, delta, hit, drive, (x, z, yaw) => hullOverlap(world, x, z, yaw, diveHeight(x, z, time, dive?.depth)))
       if (fleetCount > 0) {
-        const here = swell(pose.x, pose.z, time)
+        const here = diveHeight(pose.x, pose.z, time, dive?.depth)
         const contacts: RamContact[] = []
         for (let i = 0; i < fleetCount; i++) {
           const other = fleet[i]
@@ -147,7 +161,7 @@ export function useLocalHull(map: MapData, slot: number, kind: VesselKind) {
           performance.now() < wreck.safeUntil,
         )
         if (decision.sink) {
-          beginSink(wreck, map.heightAt(pose.x, pose.z))
+          beginSink(wreck, map.heightAt(pose.x, pose.z) + (dive?.depth ?? 0))
           holdStill(pose)
         } else if (decision.claim) {
           noteClaim(wreck, decision.claim, performance.now())
@@ -159,5 +173,5 @@ export function useLocalHull(map: MapData, slot: number, kind: VesselKind) {
     return docking
   }
 
-  return { pose, world, wreckRef, stepHull }
+  return { pose, origin, world, wreckRef, stepHull }
 }

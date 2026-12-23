@@ -1,3 +1,4 @@
+import type { VesselKind } from './vessel'
 import type { MapData } from '../../map/mapData'
 import { chartToWorld } from '../harborLayout'
 
@@ -26,8 +27,14 @@ export const MOTION = {
 /** Metres of beam between boats in a room, so the fleet does not spawn inside one hull. */
 const FLEET_GAP = 22
 
-export function spawnPose(map: MapData, slot = 0): Pose {
+export function spawnPose(map: MapData, slot = 0, kind?: VesselKind): Pose {
   const p = chartToWorld(map, SPAWN_CHART[0], SPAWN_CHART[1])
+  // Deep water east of the fleet. Leave room for a launch astern
+  // and separate adjacent 22.4 m beams, even with all eight seats.
+  if (kind === 'eclipse' || kind === 'triton') {
+    return { x: p.x + (kind === 'eclipse' ? 150 : 238), z: p.z + 34 * slot,
+      yaw: SPAWN_YAW, speed: 0, sway: 0, yawRate: 0 }
+  }
   let z = p.z
   // Line the room up along the beam, south of the harbor mouth, and step over any shore.
   for (let n = 0; n < slot; n++) {
@@ -343,6 +350,11 @@ function settle(
 // Use the midpoint of the original 0.55–1.0 range everywhere. Varying the
 // rate by position makes nearby points drift out of phase as time passes.
 export const SWELL_RATE = 0.775
+
+/** Dives are measured from the surface. Attenuate wave following underwater. */
+export function diveHeight(x: number, z: number, time: number, depth = 0) {
+  return swell(x, z, time) * Math.max(0, 1 - depth / 2) - depth
+}
 
 /** Standing swell with a spatial phase offset, mirrored in Water.tsx. */
 export function swell(x: number, z: number, t: number): number {

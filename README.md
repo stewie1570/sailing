@@ -44,6 +44,67 @@ Regenerate map assets after editing `tools/mapgen/mapgen.mjs` or the source char
 cd tools/mapgen && npm install && npm run build   # writes client/public/map/*
 ```
 
+## Eclipse and Triton
+
+Choose **M/Y Eclipse** or **Triton 3300/6** before starting a solo outing or joining a room.
+Tap the vessel name on the panel to collapse the controls. The existing cargo challenges
+use the original three boats and their berths.
+
+### Eclipse bridge
+
+- Drag either main lever independently through neutral. The grey grips are orders, cyan dots show
+  actual positions or normalized RPM. **All stop** orders neutral and centres the helm. Allow for coasting.
+- The helm moves both rudders. They work in moving water with the pod off, including when coasting.
+  The two bow tunnels share one lever and lose effectiveness as speed increases.
+- Drag the dial around its circumference to point the stern pod relative to the bow. The white marker
+  sets the direction and the cyan arrow tracks the actual angle. Its lever can drive either way.
+  For sideways motion try both mains idle, full starboard bow thrust and about 75% pod ahead at 90°.
+  Adjust for wind and yaw. Approach a long, clear face parallel and slow, then idle all propulsion to tie up.
+- On a standard gamepad the left and right sticks control port and starboard power vertically.
+  Move the left stick horizontally for rudder and the right for bow thrust. D-pad left/right slews
+  the pod order. RT drives it ahead and LT reverses it.
+
+### Triton dive controls
+
+- Move the joystick for forward/reverse and turn. The vertical lever drives both lift jets together.
+  Both controls spring back on release. Vertical speed is positive on ascent.
+- **Flood** adds water, **Blow** removes it and **Hold** stops the transfer. The centre tick marks
+  neutral trim at 125 kg. A little less ballast gives a passive rise.
+- **Hold depth** captures the current depth and uses thrust to compensate for drift. **Hold heading**
+  captures the current course. Manual vertical or turn commands release the corresponding hold.
+  The lakebed limits dives well before the reference depth.
+- On a standard gamepad steer and drive with the left stick. Use right stick Y for lift,
+  LB/RB to flood/blow while held, A for depth hold and B for heading hold.
+  These two vessels have dedicated mappings. They leave saved sail, motor and ferry bindings unchanged.
+
+### Two-player launch and recovery
+
+One sailor takes Eclipse, the other takes Triton. At the initial berth the sub pilot can choose
+**Board Eclipse** when a slow yacht is nearby. The sub rides on the aft cradle. With the stern clear,
+choose **Launch astern**. To recover, surface, stop within 12 m of the launch point (about 7 m behind
+the transom) and choose **Recover aboard Eclipse**. Both craft should be below 0.35 m/s, about
+0.68 kn. Losing the carrier while aboard returns the sub to its berth. Transfers are instantaneous.
+
+### Simulation assumptions
+
+The designs are game references. Eclipse's actual underwater layout and carried sub are unverified.
+See [expeditionDynamics.ts](client/src/scene/boat/expeditionDynamics.ts) for tunable pulls, drag,
+inertias and device offsets. These are original game panels and simplified shapes.
+
+| Reference | M/Y Eclipse | Triton 3300/6 |
+| --- | --- | --- |
+| Dimensions | 162.5 m long, 143 m waterline, 22.4 m beam, 5.9 m draft | 4.55 × 3.6 × 2.4 m |
+| Mass | 11,600 t displacement | 11,000 kg at neutral trim |
+| Speed target | 21–25 kn | 3 kn |
+| Propulsion | Two 6.5 MW screws and rudders, 3.8 MW CO1400 pod, two 500 kW Brunvoll bow tunnels | Two horizontal and two vertical 12.5 kW thrusters |
+| Reference data | Blohm + Voss, 2010, 13,564 GT, diesel-electric, four roughly 6 MW generators | Six seats, 1,000 m depth limit, 4,000 kg main and 250 kg variable ballast, 45 kWh, 10+ h endurance |
+
+The screws and pod sit 65 m aft, with the screws 6 m either side. The linked rudders are 70 m aft
+behind the screws. The tunnels are 65 and 57 m forward. The sub uses a fixed main-ballast condition
+and a variable trim tank. The assumed buoyancy centre sits 0.25 m above the centre of gravity.
+Restoring torque and water damping stabilize pitch and roll. Endurance, generator dispatch and
+passenger loading are reference data only.
+
 ## Engine choice: three.js (via react-three-fiber)
 
 The goal is "looks realistic, runs on a 5-year-old iPad". three.js was chosen over Babylon.js / PlayCanvas /

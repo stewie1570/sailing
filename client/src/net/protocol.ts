@@ -69,6 +69,11 @@ export interface ShipVisual {
   sway: number
   /** Metres the hull is held under the swell. 0 is afloat. */
   sink: number
+  /** Controlled dive is separate from wreck animation. Carrier is the Eclipse player's id. */
+  depth?: number
+  pitch?: number
+  roll?: number
+  carrier?: string
   /** Player id this helm is driving into, or empty when it claims nobody. */
   ram: string
   /** Ferry pods. 0 azimuth is ahead; positive aims that push toward port. Unused on a sloop. */

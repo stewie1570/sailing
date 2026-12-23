@@ -1,0 +1,52 @@
+.expedition {
+  position: absolute;
+  bottom: max(8px, env(safe-area-inset-bottom));
+  right: max(8px, env(safe-area-inset-right));
+  z-index: 7;
+  width: min(360px, calc(100vw - 16px), calc(82vh - 60px));
+  color: #e5edf4;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  pointer-events: none;
+}
+.expedition svg {
+  display: block;
+  width: 100%;
+  fill: currentColor;
+  font: 11px system-ui, sans-serif;
+  text-anchor: middle;
+  font-variant-numeric: tabular-nums;
+  pointer-events: auto;
+}
+.expedition svg text { pointer-events: none; }
+.expedition g:focus:not(:focus-visible) { outline: none; }
+@media (max-width: 500px), (max-height: 500px) and (max-width: 950px) {
+  .expedition {
+    bottom: calc(max(6px, env(safe-area-inset-bottom)) + 46px);
+    width: min(360px, calc(100vw - 16px), calc(47vh - 40px));
+  }
+  .app:has(.expedition) .hud.navmap:not(.off) {
+    z-index: 9;
+    bottom: calc(max(6px, env(safe-area-inset-bottom)) + 46px);
+  }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .expedition { width: calc(80vh - 66px); }
+}
+.expedition g[role] { cursor: pointer; }
+.expedition-bar { display: flex; gap: 4px; justify-content: flex-end; }
+.expedition-bar button {
+  color: inherit;
+  background: #202831;
+  border: 1px solid #66707c;
+  border-radius: 8px;
+  font: 600 12px system-ui, sans-serif;
+  padding: 7px 10px;
+  pointer-events: auto;
+  cursor: pointer;
+}
+.expedition-bar button:disabled { color: #ffd492; }
+@media (max-width: 1240px) {
+  .app:has(.expedition) .hud-bottom { display: none; }
+}

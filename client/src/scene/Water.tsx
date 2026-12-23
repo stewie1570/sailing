@@ -5,6 +5,7 @@ import type { MapData } from '../map/mapData'
 import { environment, skyGlsl, skyUniforms } from './environment'
 import { SWELL_RATE } from './boat/physics'
 import { washGlsl } from './boat/wash'
+import { useVessel } from './boat/vessel'
 import { getWind } from './boat/wind'
 import { createWakeBatch, createWakeMap, FleetWakes, wakeGlsl } from './hullWake'
 import { QUALITY_PRESETS, useQuality } from './quality'
@@ -122,6 +123,10 @@ const fragmentShader = /* glsl */ `
     float depth = depthAt(vWorldPos.xz);
     if (depth <= -0.6) discard;
 
+    if (!gl_FrontFacing) {
+      gl_FragColor = vec4(0.1, 0.36, 0.42, 0.95);
+      return;
+    }
     vec3 toCam = cameraPosition - vWorldPos;
     float dist = length(toCam);
     vec3 V = toCam / dist;
@@ -229,12 +234,15 @@ export function Water({ map, children }: { map: MapData; children: ReactNode }) 
   const geometry = useMemo(() => waterGeometry(map.worldWidth, map.worldDepth, preset.waterSegments), [map, preset.waterSegments])
   const waves = useMemo(() => new Float32Array(4 * SURFACE_WAVES), [])
 
+  const underwater = useVessel() === 'triton'
   const material = useMemo(() => {
     return new THREE.ShaderMaterial({
       vertexShader,
       fragmentShader,
       fog: true,
       transparent: true,
+      side: underwater ? THREE.DoubleSide : THREE.FrontSide,
+      forceSinglePass: true,
       depthWrite: false,
       uniforms: {
         ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
@@ -259,7 +267,7 @@ export function Water({ map, children }: { map: MapData; children: ReactNode }) 
         uWaves: { value: waves },
       },
     })
-  }, [map, waves, wakes, wakeMap])
+  }, [map, waves, wakes, wakeMap, underwater])
 
   useFrame((state) => {
     const time = state.clock.elapsedTime

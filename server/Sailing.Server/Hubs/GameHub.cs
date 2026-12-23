@@ -231,6 +231,10 @@ public sealed class GameHub(ILogger<GameHub> logger) : Hub<IGameClient>
         && Finite(ship.Sway, -40, 40)
         && Finite(ship.Sink, -1, 80)
         && KnownHull(ship.Kind)
+        && Finite(ship.Depth, 0, ship.Kind == "triton" ? 1000 : 0)
+        && Finite(ship.Pitch, -3.15, 3.15)
+        && Finite(ship.Roll, -3.15, 3.15)
+        && (ship.Carrier is null || (ship.Kind == "triton" && ship.Depth == 0 && NormalizeId(ship.Carrier) is not null))
         && Finite(ship.BowAz, -8, 8)
         && Finite(ship.SternAz, -8, 8)
         && Finite(ship.BowThrust, -1.5, 1.5)
@@ -241,7 +245,7 @@ public sealed class GameHub(ILogger<GameHub> logger) : Hub<IGameClient>
 
     /// <summary>Missing means the sloop, which is what older helms still send.</summary>
     private static bool KnownHull(string? kind)
-        => kind is null or "" or "sail" or "motor" or "ferry";
+        => kind is null or "" or "sail" or "motor" or "ferry" or "eclipse" or "triton";
 
     internal static string? NormalizeCode(string? raw)
     {
@@ -346,6 +350,10 @@ public sealed record ShipRelay(
     double JibPort = 0,
     double JibStarboard = 0,
     double SpinHalf = 0,
-    int PoleSide = 0);
+    int PoleSide = 0,
+    double Depth = 0,
+    double Pitch = 0,
+    double Roll = 0,
+    string? Carrier = null);
 
 public sealed record PongMessage(long ClientSentAt, long ServerTime);

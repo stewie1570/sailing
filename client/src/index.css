@@ -1585,9 +1585,11 @@ html:-webkit-full-screen {
   font-size: 15px;
   line-height: 1.45;
 }
+.menu-vessel button { grid-column: span 2; }
+.menu-vessel button:nth-child(n+4) { grid-column: span 3; }
 .menu-vessel {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 8px;
   margin: 0 0 16px;
 }

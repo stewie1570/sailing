@@ -108,7 +108,7 @@ export function NavMap() {
   const [span, setSpan] = useState<ChartSpan>('lake')
   const [wide, setWide] = useState(false)
   // On phones, leave the small motorboat visible until the sailor picks a scale.
-  const [open, setOpen] = useState(() => getVessel() !== 'motor')
+  const [open, setOpen] = useState(() => getVessel() === 'sail' || getVessel() === 'ferry')
   const phone = usePhoneHelm()
   const chartOn = !phone || open
   const grown = wide && !phone
@@ -923,7 +923,10 @@ function placeTip(
   const { ship } = other
   nameNode.textContent = ship.name || 'Sailor'
   speedNode.textContent = formatKnots(ship.speed, ship.sway)
-  driveNode.textContent = propulsionLabel(ship.port, ship.starboard, ship.hoist, ship.jibHoist, ship.spinHoist)
+  driveNode.textContent = ship.kind === 'triton'
+    ? ship.carrier ? 'Aboard Eclipse' : 'Depth ' + (ship.depth ?? 0).toFixed(1) + ' m'
+    : ship.kind === 'eclipse' && (Math.abs(ship.bowThrust ?? 0) + Math.abs(ship.sternThrust ?? 0) > 0.02)
+      ? 'Maneuvering' : propulsionLabel(ship.port, ship.starboard, ship.hoist, ship.jibHoist, ship.spinHoist)
   tip.hidden = false
   const frame = canvas.closest('.navmap')
   if (!(frame instanceof HTMLElement)) return
