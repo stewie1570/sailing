@@ -949,10 +949,15 @@ function placeTip(
   const { ship } = other
   nameNode.textContent = ship.name || 'Sailor'
   speedNode.textContent = formatKnots(ship.speed, ship.sway)
-  driveNode.textContent = ship.kind === 'triton'
-    ? ship.carrier ? 'Aboard Eclipse' : 'Depth ' + (ship.depth ?? 0).toFixed(1) + ' m'
-    : ship.kind === 'eclipse' && (Math.abs(ship.bowThrust ?? 0) + Math.abs(ship.sternThrust ?? 0) > 0.02)
-      ? 'Maneuvering' : propulsionLabel(ship.port, ship.starboard, ship.hoist, ship.jibHoist, ship.spinHoist)
+  if (ship.kind === 'triton') {
+    driveNode.textContent = ship.carrier ? 'Aboard Eclipse' : 'Depth ' + (ship.depth ?? 0).toFixed(1) + ' m'
+  } else if (ship.kind === 'eclipse' && ship.tender) {
+    driveNode.textContent = 'Anchored'
+  } else if (ship.kind === 'eclipse' && Math.abs(ship.bowThrust ?? 0) + Math.abs(ship.sternThrust ?? 0) > 0.02) {
+    driveNode.textContent = 'Maneuvering'
+  } else {
+    driveNode.textContent = propulsionLabel(ship.port, ship.starboard, ship.hoist, ship.jibHoist, ship.spinHoist)
+  }
   tip.hidden = false
   const frame = canvas.closest('.navmap')
   if (!(frame instanceof HTMLElement)) return

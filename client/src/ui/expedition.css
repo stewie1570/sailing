@@ -83,7 +83,8 @@
   color: #afffe9;
 }
 .lift-status progress { display: block; width: 100%; margin-top: 6px; accent-color: #74efc4; }
-.pickup-info { flex: 1; align-self: center; }
+.pickup-info { flex: 1; align-self: center; padding-block: 4px; }
+.anchor-status { display: block; font-size: 11px; color: #d9e5ef; }
 .bridge-views {
   margin: 4px 0;
   gap: 0;

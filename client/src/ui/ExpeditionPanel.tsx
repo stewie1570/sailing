@@ -189,7 +189,7 @@ function pickupHint() {
   if (!cradle.armed) return 'Exit circle or dive past 1\u00a0m'
   if (cradle.distance > PICKUP_RADIUS) {
     const bearing = Math.atan2(cradle.home.x - telemetry.x, cradle.home.z - telemetry.z)
-    return `Eclipse · ${Math.round(cradle.distance)} m · ${formatHeading(bearing)}`
+    return `Pickup · ${Math.round(cradle.distance)} m · ${formatHeading(bearing)}`
   }
   if (sub.depth > 0.1) return 'Surface inside the circle'
   if (dive.ahead || dive.turn) return 'Center joystick for pickup'
@@ -212,14 +212,17 @@ export function ExpeditionPanel({ kind }: { kind: ExpeditionKind }) {
     })
   }, [])
   if (lifting) return <div className="expedition lift-status" role="status">
-    {cradle.phase === 'launching' ? 'Launching Triton' : 'Recovering Triton'}
+    Eclipse anchored · {cradle.phase === 'launching' ? 'Launching Triton' : 'Recovering Triton'}
     <progress max={1} value={cradle.phase === 'launching' ? cradle.travel : 1 - cradle.travel} />
   </div>
   return <section className="expedition" onPointerDown={() => refresh()} onClick={() => refresh()}>
     <div className="expedition-bar">
       {yacht && <button className="launch" disabled={!!cradle.reason}
         onClick={() => { cradle.requested = true }}>{cradle.reason || 'Launch Triton'}</button>}
-      {!yacht && <span className="pickup-info">{pickupHint()}</span>}
+      {!yacht && <span className="pickup-info">
+        <span className="anchor-status">Eclipse anchored</span>
+        {pickupHint()}
+      </span>}
       {yacht && <button onClick={allStop}>All stop</button>}
       <ControllerButton open={editing} onOpen={() => setEditing(true)} />
       <button aria-expanded={!collapsed} onClick={() => collapse(!collapsed)}>

@@ -83,6 +83,26 @@ describe('navigation lights', () => {
     }
   })
 
+  it('replaces the yacht running lights with two all-round white lights at anchor', () => {
+    const { points, fleet, update } = createLampBatch([])
+    const hull = new THREE.Object3D()
+    const camera = new THREE.Camera()
+    const mounts = expeditionLights.eclipse
+    fleet.add({ hull, mounts, mode: { current: 'anchor' } })
+    const colors = points.geometry.getAttribute('color')
+    const positions = points.geometry.getAttribute('position')
+    for (const z of [-120, 120]) {
+      camera.position.z = z
+      camera.updateMatrixWorld()
+      update(camera, 1)
+      expect(points.geometry.drawRange.count).toBe(2)
+      for (const [i, mount] of [mounts.mast, mounts.stern].entries()) {
+        expect(positions.getY(i)).toBeCloseTo(mount.y)
+        expect(colors.getZ(i)).toBeGreaterThan(0.8)
+      }
+    }
+  })
+
   it('fits every dock and a full room of yachts with surfaced tenders into one point buffer', () => {
     const posts = dockPiles(dockBoxes(map))
     const caps = posts.filter(p => p.lamp)

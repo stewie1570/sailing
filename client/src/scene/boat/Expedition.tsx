@@ -7,7 +7,7 @@ import { eachFreshShip, noteLocalShip, remoteShip, shipIsFresh } from '../../net
 import { clearChaseBody, publishChaseBody } from '../cameraClip'
 import { applyCameraNudge, stepChaseCamera } from '../cameraDrive'
 import { useRunningLights } from '../navigationLights'
-import { aft, launchClear, launchReady, recoveryReady, stepCradle } from './cradle'
+import { aft, anchorYacht, launchClear, launchReady, recoveryReady, stepCradle } from './cradle'
 import { PickupMarker } from './PickupMarker'
 import { useSternRig } from './useSternRig'
 import { buildEclipseDrive } from './eclipseDrive'
@@ -79,6 +79,7 @@ export function Eclipse({ map, slot }: Props) {
     const wind = getWind()
     const before = cradle.phase
     const ship = yacht.pose, boat = tender.pose
+    if (before !== 'aboard') anchorYacht(cradle, ship)
     const afloat = yacht.wreckRef.current.phase === 'sail'
     const powered = !!(bridge.port || bridge.starboard || bridge.bow || bridge.pod) ||
       enginesRunning(actual.port, actual.starboard) || enginesRunning(actual.bow, actual.pod)
@@ -103,7 +104,7 @@ export function Eclipse({ map, slot }: Props) {
         eachFreshShip(s => fleet.push(s))
         cradle.reason = launchClear(tender.world, site, fleet, time) ? '' : 'Stern blocked'
         if (cradle.requested && !cradle.reason) {
-          holdStill(ship)
+          anchorYacht(cradle, ship)
           // Keep the pod and rudders where the skipper left them during the dive.
           const parked = { ...bridgeOrders(), az: actual.az, rudder: actual.rudder }
           Object.assign(bridge, parked)
@@ -155,7 +156,7 @@ export function Eclipse({ map, slot }: Props) {
     drive?.update(delta, actual.port, actual.starboard, actual.rudder, actual.az, actual.pod, actual.bow)
     wash.yacht(ship, time, actual.port, actual.starboard, actual.az, actual.pod, actual.bow)
     const surface = rideWaves(ship, time, wreck.depth, dock)
-    lights(afloat && !dock ? 'power' : 'off')
+    lights(!afloat || dock ? 'off' : cradle.anchor ? 'anchor' : 'power')
     rig.update(attitude.current, ship.yaw, payload, time)
 
     if (!controls?.target) return
@@ -285,7 +286,7 @@ export function RemoteExpedition({ map, kind, playerId }: { map: MapData; kind: 
       const tender = t?.travel === 1 ? { ...t, ...interpolateSub(t, Math.min(delta, 0.1)) } : t
       rig.update(attitude.current, pose.yaw, tender, time)
     }
-    lights(enabled && !dock ? 'power' : 'off')
+    lights(!enabled || dock ? 'off' : ship.tender ? 'anchor' : 'power')
   })
 
   return <>

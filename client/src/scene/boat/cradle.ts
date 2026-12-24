@@ -2,6 +2,7 @@ import type { ShipMessage } from '../../net/protocol'
 import { blocked, hullPenetration, type ColliderWorld } from './collision'
 import type { diveOrders, SubState } from './expeditionDynamics'
 import { diveHeight, rotateYaw, type Pose } from './physics'
+import { resumeBerth } from './ram'
 import { hullShape } from './shapes'
 
 export const DROP_DISTANCE = 94
@@ -29,11 +30,19 @@ export function launchClear(world: ColliderWorld, site: Location, fleet: ShipMes
 export function newCradle() {
   return {
     phase: 'aboard' as Phase, travel: 0, requested: false, reason: '',
+    anchor: null as Location | null,
     armed: false, hold: 0, distance: 0, home: { x: 0, z: 0, yaw: 0 },
   }
 }
 
 export type Cradle = ReturnType<typeof newCradle>
+
+// The crew drops anchor when launch is cleared. Lock the horizontal pose
+// through both lifts and the dive. Wave heave and roll remain independent.
+export function anchorYacht(c: Cradle, ship: Pose) {
+  c.anchor ??= { x: ship.x, z: ship.z, yaw: ship.yaw }
+  resumeBerth(ship, c.anchor)
+}
 
 export function launchReady(yacht: Pose, powered: boolean) {
   return !powered && Math.hypot(yacht.speed, yacht.sway) <= 0.35 && Math.abs(yacht.yawRate) <= 0.01

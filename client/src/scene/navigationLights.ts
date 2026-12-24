@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { MAX_SAILORS } from '../net/protocol'
 import type { DockPile } from './harborLayout'
 
-type Mode = 'off' | 'sail' | 'power'
+type Mode = 'off' | 'sail' | 'power' | 'anchor'
 type Mounts = { port: THREE.Vector3; stern: THREE.Vector3; mast: THREE.Vector3 }
 interface Vessel {
   hull: THREE.Object3D
@@ -160,6 +160,12 @@ export function createLampBatch(posts: DockPile[]) {
     for (const { hull, mounts, mode } of fleet) {
       if (mode.current === 'off') continue
       const matrix = hull.matrixWorld
+      if (mode.current === 'anchor') {
+        // Two all-round white lights, with the aft one lower.
+        add(matrix, mounts.mast, white)
+        add(matrix, mounts.stern, white)
+        continue
+      }
       // Keep both rail lights on as the camera orbits. The depth test hides
       // a lamp only when the hull or another object blocks the view.
       add(matrix, mounts.port, port)

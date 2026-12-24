@@ -5,7 +5,7 @@ import type { MapData } from '../../map/mapData'
 import type { ShipMessage } from '../../net/protocol'
 import { CHART_MPP, type DockBox } from '../harborLayout'
 import { blocked, hullPenetration, type ColliderWorld } from './collision'
-import { aft, HOLD_SECONDS, launchClear, launchReady, LIFT_SECONDS, newCradle, recoveryReady, stepCradle } from './cradle'
+import { aft, anchorYacht, HOLD_SECONDS, launchClear, launchReady, LIFT_SECONDS, newCradle, recoveryReady, stepCradle } from './cradle'
 import { dockingTimer } from './docking'
 import { bridge, dive, driveExpedition, resetExpedition, stick, sub } from './expeditionControls'
 import { bridgeOrders, diveOrders, eclipse, stepEclipse, stepTriton, subState, triton, wrap, yachtLoad } from './expeditionDynamics'
@@ -188,6 +188,43 @@ describe('fleet and controls', () => {
     stepCradle(cradle, dt, idle, sub, true)
     expect(cradle.phase).toBe('aboard')
     expect(cradle.requested).toBe(false)
+    expect(cradle.anchor).toBeNull()
+  })
+
+  it('holds Eclipse at the launch heading and position until Triton is secured, then can re-anchor elsewhere', () => {
+    const c = newCradle()
+    const start = { ...idle, x: 241, z: -26, yaw: 1.2 }
+    const ship = { ...start, speed: 0.15, sway: -0.1, yawRate: 0.002 }
+    c.home = aft(ship)
+    const boat = { ...idle, ...c.home }
+    c.requested = true
+    anchorYacht(c, ship)
+    expect(ship).toEqual(start)
+    stepCradle(c, 0, boat, sub, true)
+
+    const hold = (seconds: number) => {
+      // A disturbance to the mutable hull must never shift the pickup site.
+      Object.assign(ship, { x: -5, z: 80, yaw: 0, speed: 1, sway: 2, yawRate: -0.3 })
+      anchorYacht(c, ship)
+      expect(ship).toEqual(start)
+      expect(aft(ship)).toEqual(c.home)
+      stepCradle(c, seconds, boat, sub, true)
+    }
+    expect(c.phase).toBe('launching')
+    hold(LIFT_SECONDS)
+    boat.x += 40
+    hold(3600)
+    expect(c.phase).toBe('away')
+    expect(c.armed).toBe(true)
+    boat.x = c.home.x
+    hold(HOLD_SECONDS)
+    expect(c.phase).toBe('recovering')
+    hold(LIFT_SECONDS)
+    expect(c.phase).toBe('aboard')
+    expect(c.anchor).toBeNull()
+    ship.x += 100
+    anchorYacht(c, ship)
+    expect(ship.x).toBe(start.x + 100)
   })
 
   it('clears the stern rail and connects to the actual pickup position at the waterline', () => {
