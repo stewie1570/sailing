@@ -146,7 +146,9 @@ export function CameraGuard() {
 
     const persp = camera as THREE.PerspectiveCamera
     if (persp.isPerspectiveCamera) {
-      const next = cameraNear(seated.current ? 0 : resolved.clearance)
+      // The open bridge has nearly a metre to its nearest rail. Give the
+      // depth buffer more precision than the close bubble cockpit allows.
+      const next = cameraNear(body.bridge ? 0.85 : seated.current ? 0 : resolved.clearance)
       if (Math.abs(persp.near - next) > 0.02) {
         persp.near = next
         persp.updateProjectionMatrix()

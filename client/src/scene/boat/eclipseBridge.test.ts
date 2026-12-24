@@ -19,7 +19,7 @@ describe('Eclipse bridge', () => {
       const direction = cockpitDirection(orbit.clone(), 0.6, new Matrix4())
       expect(new Raycaster(eye, direction).intersectObject(hull)).toHaveLength(0)
       const deck = new Raycaster(eye, new Vector3(0, -1, 0)).intersectObject(hull)[0]
-      expect(deck.distance).toBeCloseTo(eye.y - 17.1)
+      expect(deck.distance).toBeCloseTo(eye.y - (name === 'center' ? 17.1 : 17.18))
       expect(direction.z).toBeGreaterThan(0.9)
       if (name === 'center') {
         expect(eye.x).toBe(0)

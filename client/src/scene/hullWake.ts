@@ -108,6 +108,7 @@ export function createHullWake(kind: VesselKind) {
     profile: kind === 'eclipse' ? { ...profiles.ferry, bow: 71.5, stern: -71.5, scale: 6.62 }
       : kind === 'triton' ? { ...profiles.motor, bow: 2, stern: -2.3, scale: 0.65 }
         : profiles[kind],
+    range: kind === 'eclipse' ? 600 : 100,
     wash: createEngineWash(),
     spread: 1,
     x: 0, z: 0, yaw: 0, strength: 0, reach: 0, bend: 0,
@@ -181,7 +182,7 @@ export function createWakeBatch() {
     for (const wake of fleet) {
       if (!wake.strength || count === MAX_SAILORS) continue
       const distance = Math.hypot(camera.x - wake.x, camera.z - wake.z, camera.y)
-      if (distance >= 100) continue
+      if (distance >= wake.range) continue
       // Only the nearest moving hull gets sub-grid shading.
       let i = count++
       if (distance < nearest) {
@@ -194,7 +195,7 @@ export function createWakeBatch() {
       const { bow, stern, row, scale } = wake.profile
       frames[i].set(wake.x, wake.z, Math.sin(wake.yaw), Math.cos(wake.yaw))
       shapes[i].set(bow, stern, row, 1 / scale)
-      const strength = wake.strength * (1 - smooth(distance, 65, 100))
+      const strength = wake.strength * (1 - smooth(distance, wake.range * 0.65, wake.range))
       motion[i].set(strength, 5 + 17 * wake.reach, wake.bend, wake.spread)
     }
     uniforms.uWakeCount.value = count

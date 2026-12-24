@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { RUDDER_LOCK } from './dynamics'
+import { eclipse } from './expeditionDynamics'
 import { POD_Z } from './ferryDynamics'
 import { helmHardware } from './geometry'
 import { MOTOR_Z } from './motorDynamics'
@@ -8,8 +9,9 @@ import type { WavePose } from './waves'
 export const PROP_Z = -0.34
 export const POD_SCREW_OFFSET = 1.05
 const MIN_STEP = 1 / 30
-const MAX_GAP = 0.2
-const MAX_STEPS = Math.ceil(MAX_GAP / MIN_STEP) + 1
+// Fill a longer gap between rendered frames for the heavy yacht.
+const YACHT_GAP = 0.85
+const MAX_STEPS = Math.ceil(YACHT_GAP / MIN_STEP) + 1
 const LIFETIME = 3
 const CAPACITY = Math.ceil(LIFETIME / MIN_STEP) + 1
 
@@ -33,7 +35,7 @@ function createJet(phase = 0) {
   }
 
   function set(pose: WavePose, time: number, throttle: number, x: number, z: number,
-               angle: number, offset: number, radius: number, reach: number) {
+               angle: number, offset: number, radius: number, reach: number, maxGap = 0.2) {
     const dt = time - previous
     if (!Number.isFinite(time + pose.x + pose.z + pose.yaw + pose.speed + pose.sway)) {
       clear()
@@ -67,7 +69,7 @@ function createJet(phase = 0) {
     const interval = THREE.MathUtils.clamp(0.6 * radius / separation, MIN_STEP, 0.125)
     // Fill between frames at low FPS, but never bridge gear changes,
     // sudden changes of direction or a paused tab.
-    if (!running || dt > MAX_GAP || sign * (dx * frame.z + dz * frame.w) < 0.9) next = time
+    if (!running || dt > maxGap || sign * (dx * frame.z + dz * frame.w) < 0.9) next = time
     for (let i = 0; i < MAX_STEPS && next <= time + 1e-8; i++) {
       const t = dt > 0 ? Math.max(0, (time - next) / dt) : 0
       const sample = samples[cursor]
@@ -97,11 +99,13 @@ function createJet(phase = 0) {
 
 export function createEngineWash() {
   const first = createJet(), second = createJet(7)
+  const jets = [first, second]
+  let largeHull = false
   return {
-    jets: [first, second],
+    get largeHull() { return largeHull },
+    jets,
     hide() {
-      first.clear()
-      second.clear()
+      for (const jet of jets) jet.clear()
     },
     screws(pose: WavePose, time: number, port: number, starboard: number, rudder: number) {
       const { portScrew, starboardScrew, rudder: blade } = helmHardware()
@@ -112,11 +116,17 @@ export function createEngineWash() {
       second.set(pose, time, starboard, starboardScrew.x, starboard < 0 ? starboardScrew.z : blade.z, starboard < 0 ? -0.35 : helm, 0, 0.56, 11)
     },
     yacht(pose: WavePose, time: number, port: number, starboard: number, az: number, pod: number, bow: number) {
-      // Reuse two jets. At low speed show the lateral manoeuvring devices.
-      if (Math.abs(bow) > Math.abs(port)) first.set(pose, time, bow, 0, 61, -Math.PI / 2, 0, 2, 24)
-      else first.set(pose, time, port, 6, -65, 0, 0, 2.6, 42)
-      if (Math.abs(pod) > Math.abs(starboard)) second.set(pose, time, pod, 0, -65, az, 0, 2.4, 38)
-      else second.set(pose, time, starboard, -6, -65, 0, 0, 2.6, 42)
+      // The screws, pod and both bow tunnels can all run together.
+      if (!largeHull) {
+        largeHull = true
+        jets.push(createJet(11), createJet(17), createJet(23))
+      }
+      first.set(pose, time, port, eclipse.screwX, eclipse.screwZ, 0, 0, 2.8, 56, YACHT_GAP)
+      second.set(pose, time, starboard, -eclipse.screwX, eclipse.screwZ, 0, 0, 2.8, 56, YACHT_GAP)
+      jets[2].set(pose, time, pod, 0, eclipse.podZ, az, -1.6, 2.4, 46, YACHT_GAP)
+      for (let i = 0; i < eclipse.bowZ.length; i++) {
+        jets[3 + i].set(pose, time, bow, Math.sign(bow) * 5, eclipse.bowZ[i], -Math.PI / 2, 0, 1.8, 24, YACHT_GAP)
+      }
     },
     outboard(pose: WavePose, time: number, rpm: number, steering: number) {
       first.set(pose, time, rpm, 0, MOTOR_Z, steering * RUDDER_LOCK, PROP_Z, rpm < 0 ? 1.1 : 0.76, 14)
@@ -128,11 +138,9 @@ export function createEngineWash() {
   }
 }
 
-// One byte per half-metre cell around the orbit target. Draw only the small disks
+// One byte per cell around the orbit target. Draw only the small disks
 // covered by live samples. No loop over boats or history in the shader.
 const SIZE = 256
-const CELL = 0.5
-const RANGE = SIZE * CELL / 2
 
 export function createWashBatch() {
   const data = new Uint8Array(SIZE * SIZE)
@@ -141,19 +149,30 @@ export function createWashBatch() {
   const origin = new THREE.Vector2()
   const uniforms = {
     uWashMap: { value: map },
+    uWashSpan: { value: SIZE * 0.5 },
     uWashOrigin: { value: origin },
     uHasWash: { value: false },
   }
 
   function update(fleet: Set<{ wash: ReturnType<typeof createEngineWash> }>, target: THREE.Vector3, metresPerPixel = 0) {
     uniforms.uHasWash.value = false
-    // At map scale, fade as one pixel covers one to four wash cells.
-    const visibility = 1 - THREE.MathUtils.smoothstep(metresPerPixel, CELL, 4 * CELL)
-    if (!visibility) return
-    // The lens can be well outside this patch while both pods are in view.
-    // Snap to lake cells so following the boat never drags old wash along.
-    origin.set(Math.floor(target.x / CELL) - SIZE / 2, Math.floor(target.z / CELL) - SIZE / 2).multiplyScalar(CELL)
+    // Cover the full 162.5 m yacht and its trailing plume in the same 64 KiB.
+    // Keep half-metre detail on small craft when no yacht is churning nearby.
+    let cell = 0.5
     for (const { wash } of fleet) {
+      if (wash.largeHull && wash.jets.some(jet => jet.active &&
+        (jet.frame.x - target.x) ** 2 + (jet.frame.y - target.z) ** 2 < 160 ** 2)) {
+        cell = 1.25
+        break
+      }
+    }
+    const range = SIZE * cell / 2
+    uniforms.uWashSpan.value = range * 2
+    origin.set(Math.floor(target.x / cell) - SIZE / 2, Math.floor(target.z / cell) - SIZE / 2).multiplyScalar(cell)
+    for (const { wash } of fleet) {
+      const scale = wash.largeHull ? 3 : 1
+      const visibility = 1 - THREE.MathUtils.smoothstep(metresPerPixel, 0.5 * scale, 2 * scale)
+      if (!visibility) continue
       for (const jet of wash.jets) {
         if (!jet.active) continue
         const time = jet.time
@@ -163,8 +182,8 @@ export function createWashBatch() {
           const x = sample.x + sample.vx * age
           const z = sample.z + sample.vz * age
           const d2 = (x - target.x) ** 2 + (z - target.z) ** 2
-          if (d2 >= RANGE ** 2) continue
-          const fade = 1 - THREE.MathUtils.smoothstep(d2, 45 ** 2, RANGE ** 2)
+          if (d2 >= range ** 2) continue
+          const fade = 1 - THREE.MathUtils.smoothstep(d2, (range * 0.7) ** 2, range ** 2)
           const t = age / sample.life
           const strength = 255 * visibility * sample.power * fade * THREE.MathUtils.smoothstep(t, 0, 0.09)
             * (1 - THREE.MathUtils.smoothstep(t, 0.05, 1))
@@ -173,8 +192,8 @@ export function createWashBatch() {
             data.fill(0)
             uniforms.uHasWash.value = true
           }
-          stamp((x - origin.x) / CELL - 0.5, (z - origin.y) / CELL - 0.5,
-            (sample.radius + sample.spread * age) / CELL, strength)
+          stamp((x - origin.x) / cell - 0.5, (z - origin.y) / cell - 0.5,
+            (sample.radius + sample.spread * age) / cell, strength)
         }
       }
     }
@@ -202,9 +221,10 @@ export function createWashBatch() {
 export const washGlsl = /* glsl */ `
   uniform sampler2D uWashMap;
   uniform vec2 uWashOrigin;
+  uniform float uWashSpan;
   uniform bool uHasWash;
   float washAt(vec2 p) {
-    vec2 uv = (p - uWashOrigin) / ${(SIZE * CELL).toFixed(1)};
+    vec2 uv = (p - uWashOrigin) / uWashSpan;
     if (any(greaterThan(abs(uv - 0.5), vec2(0.5)))) return 0.0;
     return texture2D(uWashMap, uv).r;
   }

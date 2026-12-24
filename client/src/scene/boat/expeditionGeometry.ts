@@ -1,4 +1,5 @@
 import { Vector3 } from 'three'
+import { eclipse } from './expeditionDynamics'
 import { bubbleCenter, bubbleRadii } from './tritonView'
 import type { BoatShape } from './geometry'
 import { addBox, addCylinderBetween as tube, quad, toMesh, vert, type Geo, type RGB } from './meshParts'
@@ -10,10 +11,19 @@ const steel: RGB = [0.26, 0.33, 0.38]
 const navy: RGB = [0.012, 0.027, 0.046]
 const yellow: RGB = [1, 0.56, 0.012]
 
-// Longitudinal station, half beam. The loft, collision samples and
-// mooring points all use the same origin as the propulsion model.
-const yacht = [[-81.25, 8], [-74, 10], [-57, 11.2], [32, 11.2], [50, 10.1],
-  [62, 8.1], [74, 4.4], [81.25, 0.16]]
+// Longitudinal station, half beam at -1 m, keel height and bottom half beam.
+const stations = [
+  [-81.25 * 0.93, 8 * 0.93, -1.4, 7],
+  [-74 * 0.93, 10 * 0.93, -1.65, 8],
+  [-60, 9.93, -1.95, 8.4],
+  [-57 * 0.93, 11.2 * 0.93, -5.9, 8.8],
+  [32 * 0.93, 11.2 * 0.93, -5.9, 8.8],
+  [50 * 0.93, 10.1 * 0.93, -5.9, 7.4],
+  [53, 8.3, -5.9, 6.8], [61, 6.5, -5.9, 5], [69, 4, -5.9, 2.5],
+  [81.25 * 0.93, 0.16 * 0.93, -2.4, 0.09],
+]
+// Share the deck outline between the loft, rail and collision envelope.
+const yacht = stations.map(([z, width]) => [z / 0.93, width / 0.93])
 const sub = [[-2.275, 1.2], [-1.5, 1.8], [1.25, 1.8], [2.275, 0.75]]
 
 function outline(stations: number[][]) {
@@ -71,8 +81,6 @@ function deck(g: Geo, plan: number[][], layers: number[][], colors: RGB[], cap: 
         const next = (j + 1) % ring.length
         quad(g, previous[j], ring[j], ring[next], previous[next])
       }
-    } else {
-      for (let j = 2; j < ring.length; j++) g.idx.push(ring[0], ring[j - 1], ring[j])
     }
     previous = ring
   }
@@ -93,10 +101,74 @@ function dome(g: Geo, x: number, y: number, z: number, rx: number, ry: number, r
   }
 }
 
+// Below the boot stripe the stern rises clear of the drive train. Keep the
+// transom, shaft supports and propeller tips inside the 5.9 m draft.
+function underwaterHull(g: Geo) {
+  const paint: RGB = [0.055, 0.105, 0.16]
+  const point = (i: number, side: number, bottom: boolean) => {
+    const [z, width, y, keel] = stations[i]
+    return vert(g, side * (bottom ? keel : width), bottom ? y : -1, z, paint)
+  }
+  for (let i = 1; i < stations.length; i++) {
+    const a = i - 1
+    quad(g, point(a, 1, true), point(i, 1, true), point(i, -1, true), point(a, -1, true))
+    const z = (stations[a][0] + stations[i][0]) / 2
+    if (eclipse.bowZ.includes(z)) {
+      tunnel(g, z, stations[a][1], stations[i][1], paint)
+      continue
+    }
+    for (const side of [-1, 1]) {
+      const start = side > 0 ? a : i, end = side > 0 ? i : a
+      quad(g, point(start, side, true), point(start, side, false), point(end, side, false), point(end, side, true))
+    }
+  }
+  for (const i of [0, stations.length - 1]) {
+    const side = i === 0 ? -1 : 1
+    quad(g, point(i, side, true), point(i, side, false), point(i, -side, false), point(i, -side, true))
+  }
+}
+
+// Join a circular opening on each side to the edges of the tapered hull
+// panel. The steel lip and inner wall are visible from either end.
+function tunnel(g: Geo, z: number, aft: number, forward: number, paint: RGB) {
+  const rings = [-1, 1].map(side => {
+    const ring = []
+    for (let i = 0; i < 12; i++) {
+      // Rays through all four corners keep the rectangular perimeter closed.
+      const angle = (i + 0.5) * Math.PI / 6
+      const c = Math.cos(angle), s = Math.sin(angle)
+      const m = Math.max(Math.abs(c), Math.abs(s))
+      function at(dz: number, dy: number, color: RGB) {
+        const width = aft + (forward - aft) * (dz + 4) / 8 - 1.5 * (2.45 - dy) / 4.9
+        return vert(g, side * width, -3.45 + dy, z + dz, color)
+      }
+      ring.push({
+        edge: at(4 * c / m, 2.45 * s / m, paint),
+        rim: at(1.63 * c, 1.63 * s, paint),
+        outer: at(1.63 * c, 1.63 * s, steel),
+        inner: at(1.4 * c, 1.4 * s, steel),
+        bore: at(1.4 * c, 1.4 * s, [0.11, 0.17, 0.21]),
+      })
+    }
+    for (let i = 0; i < ring.length; i++) {
+      const a = ring[i], b = ring[(i + side + ring.length) % ring.length]
+      quad(g, a.rim, b.rim, b.edge, a.edge)
+      quad(g, a.inner, b.inner, b.outer, a.outer)
+    }
+    return ring
+  })
+  const [right, left] = rings
+  for (let i = 0; i < left.length; i++) {
+    const j = (i + 1) % left.length
+    quad(g, left[i].bore, right[i].bore, right[j].bore, left[j].bore)
+  }
+}
+
 export function buildEclipse() {
   const g: Geo = { pos: [], col: [], idx: [] }
-  deck(g, yacht, [[-5.9, 0.83, 0], [-1, 0.93, 0], [0.3, 0.95, 0], [0.55, 0.96, 0],
-    [5.7, 1, 0], [6, 1, 0]], [navy, navy, navy, white, white, white], teak)
+  underwaterHull(g)
+  deck(g, yacht, [[-1, 0.93, 0], [0.3, 0.95, 0], [0.55, 0.96, 0],
+    [5.7, 1, 0], [6, 1, 0]], [navy, navy, white, white, white], teak)
   for (let i = 0; i < 4; i++) {
     const y = 6 + 3.7 * i, w = 10.3 - i * 0.78
     const aft = -56 + i * 11, bow = 46 - i * 6
@@ -106,11 +178,12 @@ export function buildEclipse() {
       [white, white, glass, glass, white, white], i === 3 ? white : teak)
   }
   for (const side of [-1, 1]) {
-    // Bridge wings reach the beam on either side of the upper deckhouse.
-    addBox(g, side * 8.6, 16.96, 24, 5.2, 0.28, 4, white)
+    // Raise the wing floor 8 cm above the overlapping deck at 17.10 m.
+    // Equal depths here flicker as the boat rolls.
+    addBox(g, side * 8.6, 17, 24, 5.2, 0.36, 4, white)
     const railX = side * 11.14
     for (const z of [22.06, 25.94]) {
-      tube(g, railX, 17.1, z, railX, 18.05, z, 0.045, steel)
+      tube(g, railX, 17.18, z, railX, 18.05, z, 0.045, steel)
       tube(g, railX, 18.05, z, side * 6, 18.05, z, 0.045, steel)
     }
     tube(g, railX, 18.05, 22, railX, 18.05, 26, 0.045, steel)
@@ -125,12 +198,14 @@ export function buildEclipse() {
     tube(g, side * 3.5, 20, -7, side * 3.5, 26, -10, 1.7, white, { capped: true })
     dome(g, side * 3.5, 26.7, 2, 1.75, 1.75, 1.75, white, 10, 6)
     // Continue the rail along the tapered bow, with intermediate stanchions.
-    for (let i = 4; i < yacht.length; i++) {
+    for (let i = 5; i < yacht.length; i++) {
       const [a, w] = yacht[i - 1], [b, v] = yacht[i]
       const x = side * (w - 0.12), end = side * (v - 0.12)
       tube(g, x, 6.9, a, end, 6.9, b, 0.075, white, { sides: 4 })
       tube(g, x, 6.18, a, end, 6.18, b, 0.14, white, { sides: 4 })
-      for (const f of [0, 0.33, 0.66]) {
+      const posts = Math.ceil((b - a) / 5)
+      for (let j = 0; j < posts; j++) {
+        const f = j / posts
         const at = x + f * (end - x), z = a + f * (b - a)
         tube(g, at, 6.1, z, at, 6.9, z, 0.06, steel, { sides: 4 })
       }

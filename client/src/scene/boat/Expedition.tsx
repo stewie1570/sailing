@@ -10,6 +10,7 @@ import { useRunningLights } from '../navigationLights'
 import { aft, launchClear, launchReady, recoveryReady, stepCradle } from './cradle'
 import { PickupMarker } from './PickupMarker'
 import { useSternRig } from './useSternRig'
+import { buildEclipseDrive } from './eclipseDrive'
 import { dockingTimer } from './docking'
 import { actual, bridge, bridgeCamera, cradle, dive, resetExpedition, sub } from './expeditionControls'
 import { bridgeOrders, diveOrders, stepEclipse, stepTriton, subState } from './expeditionDynamics'
@@ -31,15 +32,18 @@ function useModel(map: MapData, kind: ExpeditionKind) {
   const motion = useHullMotion(map, kind)
   const timer = useMemo(() => dockingTimer(kind), [kind])
   const hull = useMemo(() => kind === 'eclipse' ? buildEclipse() : buildTriton(), [kind])
+  const drive = useMemo(() => kind === 'eclipse' ? buildEclipseDrive() : null, [kind])
   const lights = useRunningLights(hull, expeditionLights[kind])
   useEffect(() => () => {
     hull.geometry.dispose()
     hull.material.dispose()
-  }, [hull])
+    drive?.mesh.geometry.dispose()
+    drive?.mesh.material.dispose()
+  }, [hull, drive])
   const { attitude, lines } = motion
-  const model = <><group ref={attitude}><primitive object={hull} /></group>
+  const model = <><group ref={attitude}><primitive object={hull} />{drive && <primitive object={drive.mesh} />}</group>
     <primitive object={lines.mesh} /></>
-  return { ...motion, timer, lights, model }
+  return { ...motion, timer, lights, model, drive }
 }
 
 const bare = { hoist: 0, boom: 0, jibHoist: 0, clew: 0, vane: 0, luff: 0, jibLuff: 0, spinHoist: 0, spinLuff: 0 }
@@ -47,7 +51,7 @@ const bare = { hoist: 0, boom: 0, jibHoist: 0, clew: 0, vane: 0, luff: 0, jibLuf
 export function Eclipse({ map, slot }: Props) {
   const yacht = useLocalHull(map, slot, 'eclipse')
   const tender = useLocalHull(map, slot, 'triton', yacht.world)
-  const { group, model, timer, lines, wash, rideWaves, lights, attitude } = useModel(map, 'eclipse')
+  const { group, model, timer, lines, wash, rideWaves, lights, attitude, drive } = useModel(map, 'eclipse')
   const rig = useSternRig()
   const away = useVessel() === 'triton'
   const camera = useThree(s => s.camera)
@@ -100,8 +104,10 @@ export function Eclipse({ map, slot }: Props) {
         cradle.reason = launchClear(tender.world, site, fleet, time) ? '' : 'Stern blocked'
         if (cradle.requested && !cradle.reason) {
           holdStill(ship)
-          Object.assign(bridge, bridgeOrders())
-          Object.assign(actual, bridgeOrders())
+          // Keep the pod and rudders where the skipper left them during the dive.
+          const parked = { ...bridgeOrders(), az: actual.az, rudder: actual.rudder }
+          Object.assign(bridge, parked)
+          Object.assign(actual, parked)
           station.current = bridgeCamera.active
           bridgeCamera.reset()
           cradle.home = site
@@ -146,6 +152,7 @@ export function Eclipse({ map, slot }: Props) {
       bowThrust: actual.bow, sternAz: actual.az, sternThrust: actual.pod, tender: payload,
       sink: wreck.depth, ram: activeClaim(diving ? subWreck : wreck, performance.now()),
     })
+    drive?.update(delta, actual.port, actual.starboard, actual.rudder, actual.az, actual.pod, actual.bow)
     wash.yacht(ship, time, actual.port, actual.starboard, actual.az, actual.pod, actual.bow)
     const surface = rideWaves(ship, time, wreck.depth, dock)
     lights(afloat && !dock ? 'power' : 'off')
@@ -239,7 +246,7 @@ function SuspendedParticles() {
 }
 
 export function RemoteExpedition({ map, kind, playerId }: { map: MapData; kind: ExpeditionKind; playerId: string }) {
-  const { group, attitude, lights, model, rideWaves, lines, timer, setVisible, wash } = useModel(map, kind)
+  const { group, attitude, lights, model, rideWaves, lines, timer, setVisible, wash, drive } = useModel(map, kind)
   const rig = useSternRig()
   const interpolate = useRemotePose()
   const interpolateSub = useRemotePose()
@@ -269,6 +276,7 @@ export function RemoteExpedition({ map, kind, playerId }: { map: MapData; kind: 
     const powered = enginesRunning(ship.port, ship.starboard) || enginesRunning(ship.bowThrust ?? 0, ship.sternThrust ?? 0)
     const status = timer(time, enabled ? lines.docks : [], { ...pose, yawRate: 0 }, powered, false)
     const dock = status?.state === 'moored' && !ship.speed && !ship.sway ? status.dock : null
+    drive?.update(delta, ship.port, ship.starboard, ship.rudder, ship.sternAz ?? 0, ship.sternThrust ?? 0, ship.bowThrust ?? 0)
     if (kind === 'eclipse') wash.yacht(pose, time, ship.port, ship.starboard, ship.sternAz ?? 0,
       ship.sternThrust ?? 0, ship.bowThrust ?? 0)
     rideWaves(pose, time, pose.sink, dock, 0, 0, kind === 'triton' ? { ...pose, carrier: ship.carrier } : undefined)
