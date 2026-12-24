@@ -120,11 +120,13 @@ export const eclipseCameraShape: BoatShape = {
   ...eclipseShape,
   slices: [
     ...eclipseShape.slices.filter((slice) => slice.y1 <= 6),
-    { y0: 5.7, y1: 7.25, xz: outline(yacht.map(([z, w]) => [z + Math.sign(z || 1) * 0.2, w * 1.02])) },
+    { y0: 5.7, y1: 15.2, xz: outline(yacht.map(([z, w]) => [z + Math.sign(z || 1) * 0.2, w * 1.02])) },
     deckHouse(0), deckHouse(1), deckHouse(2), deckHouse(3),
     boxSlice(-11.25, -5.95, 21.9, 26.1, 16.8, 18.15),
     boxSlice(5.95, 11.25, 21.9, 26.1, 16.8, 18.15),
     boxSlice(-5.9, -4.1, -77.9, -76.1, 6, 9.1),
+    // Parked crane boom runs from the pedestal up over the stern cradle.
+    boxSlice(-5.7, 0.7, -77.7, -69.3, 8.6, 14.7),
     boxSlice(-5.35, -1.65, -11.8, -5.2, 19.9, 26.8),
     boxSlice(1.65, 5.35, -11.8, -5.2, 19.9, 26.8),
     boxSlice(-5.4, -1.6, 0.1, 3.9, 24.8, 28.6),

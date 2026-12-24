@@ -24,6 +24,10 @@ it('encloses the rendered sub, underwater hull and moving gear within a millimet
     expect(outside(tender, tritonShape)).toBeLessThan(0.001)
     expect(outside(ship, eclipseShape, -1)).toBeLessThan(0.001)
     expect(outside(ship, eclipseCameraShape)).toBeLessThan(0.001)
+    const boom = { x: 0, y: 0, z: 0, yaw: 0, shape: eclipseCameraShape }
+    expect(hullSkinGap(boom, { x: -5, y: 9, z: -77 })).toBeLessThan(0)
+    expect(hullSkinGap(boom, { x: 0, y: 14.3, z: -70 })).toBeLessThan(0)
+    expect(hullSkinGap(boom, { x: 0, y: 8.5, z: -72 })).toBeLessThan(0)
     for (let i = 0; i < 12; i++) {
       drive.update(0.17, 1, -1, i % 2 ? 1 : -1, i * Math.PI / 6, 0.5, 1)
       expect(outside(drive.mesh, eclipseShape)).toBeLessThan(0.001)

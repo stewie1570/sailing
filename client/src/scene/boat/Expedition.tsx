@@ -201,7 +201,10 @@ export function Eclipse({ map, slot }: Props) {
     publishChaseBody({
       x: pose.x, y, z: pose.z, yaw: pose.yaw, kind,
       shape: diving ? world.shape : eclipseCameraShape, world,
-      anchored: diving ? { x: ship.x, z: ship.z, y: surface, yaw: ship.yaw, shape: eclipseCameraShape } : undefined,
+      anchored: diving ? {
+        x: ship.x, z: ship.z, y: surface + (attitude.current?.position.y ?? 0),
+        yaw: ship.yaw, shape: eclipseCameraShape,
+      } : undefined,
       bridge: eye && attitude.current
         ? { matrix: attitude.current.matrixWorld, orbitYaw: yaw, eye } : undefined,
       cabin: diving && subWreck.phase === 'sail'

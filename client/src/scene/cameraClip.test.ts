@@ -40,20 +40,60 @@ it('keeps the Triton chase camera clear of the anchored stern during pickup', ()
   expect(hullSkinGap(sub, resolved)).toBeGreaterThanOrEqual(CAMERA_MARGIN)
 })
 
+function overYachtDeck(point: { x: number; y: number; z: number }) {
+  const deck = eclipseCameraShape.slices.find((slice) => slice.y0 === 5.7)
+  if (!deck) return false
+  let inside = true
+  let edge = Infinity
+  for (let i = 0; i < deck.xz.length; i += 2) {
+    const j = (i + 2) % deck.xz.length
+    const ax = deck.xz[i], az = deck.xz[i + 1], bx = deck.xz[j], bz = deck.xz[j + 1]
+    if ((ax - point.x) * (bz - point.z) - (az - point.z) * (bx - point.x) < -1e-6) inside = false
+    const abx = bx - ax, abz = bz - az
+    const len2 = abx * abx + abz * abz
+    const t = len2 > 1e-12 ? Math.min(1, Math.max(0, ((point.x - ax) * abx + (point.z - az) * abz) / len2)) : 0
+    edge = Math.min(edge, Math.hypot(ax + abx * t - point.x, az + abz * t - point.z))
+  }
+  const gap = inside ? -edge : edge
+  return gap < CAMERA_MARGIN - 0.03 && point.y < deck.y1 + CAMERA_MARGIN
+}
+
 it('keeps the Triton outside camera out of the yacht decks, crane and bridge wings', () => {
   const anchored = { x: 0, y: 0, z: 0, yaw: 0, shape: eclipseCameraShape }
   const sub = { x: 16, y: 0, z: -70, yaw: 0, shape: tritonShape }
   for (const camera of [
     { x: 0, y: 6.6, z: -70 },
+    { x: 0, y: 8.6, z: -70 },
+    { x: 0, y: 13, z: -67 },
     { x: -5, y: 8.4, z: -77 },
+    { x: -2.2, y: 12.4, z: -73 },
     { x: 0, y: 6.5, z: 62 },
     { x: 10.4, y: 17.4, z: 24 },
     { x: 0, y: 12, z: 0 },
   ]) {
     expect(hullSkinGap(anchored, camera), JSON.stringify(camera)).toBeLessThan(CAMERA_MARGIN)
     const resolved = resolveChaseCamera({ camera, target: sub, hull: sub, anchored })
-    expect(hullSkinGap(anchored, resolved), JSON.stringify(camera)).toBeGreaterThanOrEqual(CAMERA_MARGIN - 0.03)
-    expect(hullSkinGap(sub, resolved), JSON.stringify(camera)).toBeGreaterThanOrEqual(CAMERA_MARGIN - 0.03)
+    expect(hullSkinGap(anchored, resolved), JSON.stringify(resolved)).toBeGreaterThanOrEqual(CAMERA_MARGIN - 0.03)
+    expect(hullSkinGap(sub, resolved), JSON.stringify(resolved)).toBeGreaterThanOrEqual(CAMERA_MARGIN - 0.03)
+    expect(overYachtDeck(resolved), JSON.stringify(resolved)).toBe(false)
+  }
+})
+
+it('slides a Triton chase camera off the yacht deck instead of parking above the planks', () => {
+  const anchored = { x: 0, y: 0, z: 0, yaw: 0, shape: eclipseCameraShape }
+  const sub = { x: 0, y: 0, z: -94, yaw: Math.PI, shape: tritonShape }
+  for (const camera of [
+    { x: 0, y: 8.6, z: -70 },
+    { x: 0, y: 10.7, z: -70 },
+    { x: 4, y: 7.2, z: -72 },
+    { x: 0, y: 13.05, z: -67 },
+  ]) {
+    const resolved = resolveChaseCamera({
+      camera, target: { x: 0, y: 0, z: -94 }, hull: sub, anchored,
+    })
+    expect(overYachtDeck(resolved), JSON.stringify(resolved)).toBe(false)
+    expect(hullSkinGap(anchored, resolved), JSON.stringify(resolved)).toBeGreaterThanOrEqual(CAMERA_MARGIN - 0.03)
+    expect(hullSkinGap(sub, resolved), JSON.stringify(resolved)).toBeGreaterThanOrEqual(CAMERA_MARGIN - 0.03)
   }
 })
 
