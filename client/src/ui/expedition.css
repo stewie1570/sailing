@@ -1,5 +1,6 @@
 .expedition {
   position: absolute;
+  container-type: inline-size;
   bottom: max(8px, env(safe-area-inset-bottom));
   right: max(8px, env(safe-area-inset-right));
   z-index: 7;
@@ -10,7 +11,7 @@
   -webkit-user-select: none;
   pointer-events: none;
 }
-.expedition svg {
+.expedition > svg {
   display: block;
   width: 100%;
   border-radius: 14px;
@@ -51,7 +52,20 @@
   .app:has(.expedition) .hud-bottom { display: none; }
 }
 
-.expedition:has(.bridge-views) { container-type: inline-size; }
+.expedition-bar .helm-gear {
+  flex: none;
+  display: grid;
+  place-items: center;
+  padding: 6px;
+  width: 34px;
+}
+.expedition-settings {
+  margin: auto;
+  width: min(440px, calc(100vw - 32px));
+  pointer-events: auto;
+}
+.expedition-settings::backdrop { background: rgba(4, 10, 18, 0.55); }
+.expedition-settings .controller-modes { flex: none; }
 .bridge-views .short-view { display: none; }
 .expedition-bar .launch {
   flex: 1;

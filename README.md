@@ -51,6 +51,25 @@ You start at the yacht's helm with Triton secured in the stern cradle.
 Tap the vessel name on the panel to collapse the controls. The existing cargo challenges
 use the original three boats and their berths.
 
+### Keyboard and controller settings
+
+Open the **gear** beside the vessel name, even with the panel collapsed. Choose
+**Keyboard** or **Controller**, select a function, then press a key or controller
+button, pull a trigger or move a stick in the desired direction. Press **Esc** to
+cancel a selection. Reusing a control moves it to the new function. **Clear** removes
+one assignment. **Restore defaults** resets just the selected input type for this helm.
+Eclipse and Triton save separately in this browser, leaving the other boats' settings intact.
+
+By default, hold **Q/A** for the port main and **E/D** for starboard on Eclipse.
+Use **←/→** for the rudders, **Z/X** for bow thrust, **W/S** for pod power and
+**R/T** to rotate the pod. **Space** orders all stop. **1–4** select the outside,
+port, center and starboard views. When launch is clear, **G** deploys Triton.
+
+On Triton, use the arrow keys to drive and turn, **Space** to center the joystick,
+**W/S** to ascend or descend, **F/B** to flood or blow and **H** to hold ballast.
+**D** toggles depth hold and **C** toggles heading hold. On either vessel, **I/J/K/L**
+look around and **=** and **−** zoom in and out.
+
 ### Eclipse bridge
 
 - Select **Center**, **Port wing** or **Starboard wing** to move between bridge stations.
@@ -67,6 +86,18 @@ use the original three boats and their berths.
   Move the left stick horizontally for rudder and the right for bow thrust. D-pad left/right slews
   the pod order. RT drives it ahead and LT reverses it.
 
+### Yacht piers and diving around Eclipse
+
+The **Mid** and **Near** chart views mark a 224 m yacht pier in gold outside each
+harbor's northern breakwater. Approach the lake side, parallel to the long face.
+At West Harbor use the east face. At East Harbor use the west face. Idle all propulsion
+and stay within 2.4 m of the face at less than 0.2 m/s for 3.5 seconds to tie up.
+
+The pod and rudders keep their angles when Triton launches. Look forward from
+behind the stern to see the twin screws, rudders and center pod. Approach the bow
+from either side to see both tunnel thrusters. Leave room for the timber piles when
+diving under a pier. The stone breakwaters extend to the lakebed.
+
 ### Triton dive controls
 
 - The on-screen joystick holds forward, reverse and turn settings when released. Drag or tap
@@ -80,7 +111,6 @@ use the original three boats and their berths.
   The lakebed limits dives well before the reference depth.
 - On a standard gamepad steer and drive with the left stick. Use right stick Y for lift,
   LB/RB to flood/blow while held, A for depth hold and B for heading hold.
-  These two vessels have dedicated mappings. They leave saved sail, motor and ferry bindings unchanged.
 
 ### Launch and recovery
 

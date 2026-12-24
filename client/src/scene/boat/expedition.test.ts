@@ -7,7 +7,7 @@ import { CHART_MPP, type DockBox } from '../harborLayout'
 import { blocked, hullPenetration, type ColliderWorld } from './collision'
 import { aft, HOLD_SECONDS, launchClear, launchReady, LIFT_SECONDS, newCradle, recoveryReady, stepCradle } from './cradle'
 import { dockingTimer } from './docking'
-import { bridge, dive, expeditionPad, resetExpedition, stick, sub } from './expeditionControls'
+import { bridge, dive, driveExpedition, resetExpedition, stick, sub } from './expeditionControls'
 import { bridgeOrders, diveOrders, eclipse, stepEclipse, stepTriton, subState, triton, wrap, yachtLoad } from './expeditionDynamics'
 import { buildEclipse, buildTriton, eclipseShape, tritonShape } from './expeditionGeometry'
 import { spawnPose } from './physics'
@@ -295,7 +295,7 @@ describe('fleet and controls', () => {
 
   it('latches the stick, limits diagonal input and snaps to neutral near center', () => {
     stick(0.6, -0.4)
-    expeditionPad('triton', undefined, dt)
+    driveExpedition('triton', [], dt)
     expect(dive).toMatchObject({ ahead: 0.6, turn: -0.4 })
     stick(1, 1)
     expect(Math.hypot(dive.ahead, dive.turn)).toBeCloseTo(1)
@@ -307,12 +307,12 @@ describe('fleet and controls', () => {
     const pad: PadSample = { id: 'test', index: 0, mapping: 'standard', axes: [1, -1, 0, 0], buttons: [1, 1, 0, 0, 1] }
     sub.depth = 6
     dive.up = 0.25
-    expeditionPad('triton', pad, dt)
-    expeditionPad('triton', pad, dt)
+    driveExpedition('triton', [pad], dt)
+    driveExpedition('triton', [pad], dt)
     expect(dive).toMatchObject({ ahead: 1, turn: 1, ballast: 1, depthTarget: 6, up: 0.25 })
-    expeditionPad('triton', undefined, dt)
+    driveExpedition('triton', [], dt)
     expect(dive).toMatchObject({ ahead: 0, turn: 0, ballast: 0, up: 0.25 })
-    expeditionPad('eclipse', pad, dt)
+    driveExpedition('eclipse', [pad], dt)
     expect(bridge).toMatchObject({ port: 1, starboard: 0, rudder: 1 })
   })
 

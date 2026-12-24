@@ -215,7 +215,7 @@ function nudge(value: number, delta: number, heldUntil: number, now: number): { 
 }
 
 /** True when the key belongs to a text field, including the AIS note. */
-function isTypingTarget(event: KeyboardEvent) {
+export function isTypingTarget(event: KeyboardEvent) {
   const fromEvent = event.target instanceof Element ? event.target : null
   if (fromEvent?.closest('input, textarea, select, [contenteditable="true"]')) return true
   const active = document.activeElement

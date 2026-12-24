@@ -1,4 +1,6 @@
-import { deflection, type PadSample } from '../../input/gamepad'
+import { readExpeditionInputs, type ExpeditionAction } from '../../input/expeditionBindings'
+import type { PadSample } from '../../input/gamepad'
+import { driveCamera } from '../cameraDrive'
 import { createBridgeCamera } from './eclipseBridge'
 import { newCradle } from './cradle'
 import { bridgeOrders, diveOrders, subState, wrap } from './expeditionDynamics'
@@ -34,7 +36,11 @@ export function toggleCourse() {
 }
 
 const owned = new Set<string>()
-let depthButton = false, courseButton = false
+const pressed = new Set<ExpeditionAction>()
+
+export function allStop() {
+  Object.assign(bridge, bridgeOrders(), { az: bridge.az })
+}
 
 export function resetExpedition() {
   bridgeCamera.reset()
@@ -44,37 +50,52 @@ export function resetExpedition() {
   Object.assign(sub, subState())
   Object.assign(cradle, newCradle())
   owned.clear()
-  depthButton = courseButton = false
+  pressed.clear()
 }
 
-// Take over a lever only on deflection. On return or disconnect, release
-// only pad-owned controls so an idle pad doesn't erase touch input.
-export function expeditionPad(kind: ExpeditionKind, pad: PadSample | undefined, dt: number) {
-  if (cradle.phase === 'launching' || cradle.phase === 'recovering') return
-  const button = (i: number) => Number((pad?.buttons[i] ?? 0) > 0.5)
-  function axis(i: number) {
-    const raw = pad?.axes[i] ?? 0
-    return deflection(raw, 1) - deflection(raw, -1)
+// Release only the levers driven by keys or a pad. An idle device must
+// leave latched touch orders alone, including after closing settings.
+export function driveExpedition(kind: ExpeditionKind, pads: readonly PadSample[], dt: number, keys?: ReadonlySet<string>) {
+  if (cradle.phase === 'launching' || cradle.phase === 'recovering') {
+    pressed.clear()
+    owned.clear()
+    return
+  }
+  const read = readExpeditionInputs(kind, pads, keys)
+  function rising(id: ExpeditionAction) {
+    if (read(id) < 0.5) {
+      pressed.delete(id)
+      return false
+    }
+    if (pressed.has(id)) return false
+    pressed.add(id)
+    return true
   }
   function lever<K extends string>(source: Record<K, number>, key: K, value: number) {
     if (value) owned.add(key)
     if (value || owned.delete(key)) source[key] = value || 0
   }
   if (kind === 'eclipse') {
-    lever(bridge, 'port', -axis(1))
-    lever(bridge, 'starboard', -axis(3))
-    lever(bridge, 'rudder', axis(0))
-    lever(bridge, 'bow', axis(2))
-    lever(bridge, 'pod', (pad?.buttons[7] ?? 0) - (pad?.buttons[6] ?? 0))
-    bridge.az = wrap(bridge.az + (button(14) - button(15)) * dt * 1.6)
+    lever(bridge, 'port', read('portAhead') - read('portAstern'))
+    lever(bridge, 'starboard', read('stbdAhead') - read('stbdAstern'))
+    lever(bridge, 'rudder', read('rudderStbd') - read('rudderPort'))
+    lever(bridge, 'bow', read('bowStbd') - read('bowPort'))
+    lever(bridge, 'pod', read('podAhead') - read('podAstern'))
+    setAzimuth(bridge.az + (read('podPort') - read('podStbd')) * dt * 1.6)
+    if (read('stop')) allStop()
+    if (rising('launch') && !cradle.reason) cradle.requested = true
+    for (const view of ['outside', 'port', 'center', 'starboard'] as const) {
+      if (rising(view)) bridgeCamera.request = view
+    }
   } else {
-    lever(dive, 'ahead', -axis(1))
-    lever(dive, 'turn', axis(0))
-    lever(dive, 'up', -axis(3))
-    lever(dive, 'ballast', button(4) - button(5))
-    if (button(0) && !depthButton) toggleDepth()
-    if (button(1) && !courseButton) toggleCourse()
-    depthButton = !!button(0)
-    courseButton = !!button(1)
+    lever(dive, 'ahead', read('ahead') - read('reverse'))
+    lever(dive, 'turn', read('turnStbd') - read('turnPort'))
+    lever(dive, 'up', read('ascend') - read('descend'))
+    lever(dive, 'ballast', read('flood') - read('blow'))
+    if (read('hold')) dive.ballast = 0
+    if (read('neutral')) stick(0, 0)
+    if (rising('depth')) toggleDepth()
+    if (rising('course')) toggleCourse()
   }
+  driveCamera(read, dt)
 }

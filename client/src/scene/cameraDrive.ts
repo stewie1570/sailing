@@ -83,6 +83,17 @@ export function nudgeCamera(part: { yaw?: number; height?: number; distance?: nu
   if (part.distance && part.distance !== 1) nudge.distance = clamp(nudge.distance * part.distance, 0.45, 2.2)
 }
 
+type CameraAction = 'zoomOut' | 'zoomIn' | 'lookStbd' | 'lookPort' | 'lookUp' | 'lookDown'
+
+export function driveCamera(read: (id: CameraAction) => number, dt: number) {
+  const zoom = read('zoomOut') - read('zoomIn')
+  const look = read('lookStbd') - read('lookPort')
+  const lift = read('lookUp') - read('lookDown')
+  if (zoom || look || lift) {
+    nudgeCamera({ distance: Math.exp(zoom * 0.85 * dt), yaw: look * 1.15 * dt, height: lift * 6 * dt })
+  }
+}
+
 interface Movable {
   position: { x: number; y: number; z: number; set: (x: number, y: number, z: number) => void }
 }

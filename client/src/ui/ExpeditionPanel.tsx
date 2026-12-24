@@ -1,8 +1,10 @@
 import { useEffect, useReducer, useState, type PointerEvent } from 'react'
+import { ControllerButton } from './ControllerButton'
+import { ExpeditionSetup } from './ExpeditionSetup'
 import { useControllerLoop } from '../input/controller'
-import { actual, bridge, bridgeCamera, cradle, dive, setAzimuth, stick, sub, toggleCourse, toggleDepth } from '../scene/boat/expeditionControls'
+import { actual, allStop, bridge, bridgeCamera, cradle, dive, setAzimuth, stick, sub, toggleCourse, toggleDepth } from '../scene/boat/expeditionControls'
 import { HOLD_SECONDS, PICKUP_RADIUS } from '../scene/boat/cradle'
-import { bridgeOrders, triton } from '../scene/boat/expeditionDynamics'
+import { triton } from '../scene/boat/expeditionDynamics'
 import { formatHeading, telemetry } from '../scene/boat/telemetry'
 import type { ExpeditionKind } from '../scene/boat/vessel'
 import { subscribeRenderFrame } from '../scene/framePacing'
@@ -184,7 +186,7 @@ function BridgeViews() {
 
 function pickupHint() {
   if (cradle.hold > 0) return 'Pickup in ' + Math.ceil(HOLD_SECONDS - cradle.hold) + ' s'
-  if (!cradle.armed) return 'Leave the circle or dive past 1 m'
+  if (!cradle.armed) return 'Exit circle or dive past 1\u00a0m'
   if (cradle.distance > PICKUP_RADIUS) {
     const bearing = Math.atan2(cradle.home.x - telemetry.x, cradle.home.z - telemetry.z)
     return `Eclipse · ${Math.round(cradle.distance)} m · ${formatHeading(bearing)}`
@@ -197,7 +199,9 @@ function pickupHint() {
 }
 
 export function ExpeditionPanel({ kind }: { kind: ExpeditionKind }) {
-  useControllerLoop()
+  const [editing, setEditing] = useState(false)
+  const lifting = cradle.phase === 'launching' || cradle.phase === 'recovering'
+  useControllerLoop(kind, editing || lifting)
   const [, refresh] = useReducer(n => n + 1, 0)
   const [collapsed, collapse] = useState(false)
   const yacht = kind === 'eclipse'
@@ -207,7 +211,6 @@ export function ExpeditionPanel({ kind }: { kind: ExpeditionKind }) {
       if (now - previous >= 65) { refresh(); previous = now }
     })
   }, [])
-  const lifting = cradle.phase === 'launching' || cradle.phase === 'recovering'
   if (lifting) return <div className="expedition lift-status" role="status">
     {cradle.phase === 'launching' ? 'Launching Triton' : 'Recovering Triton'}
     <progress max={1} value={cradle.phase === 'launching' ? cradle.travel : 1 - cradle.travel} />
@@ -217,11 +220,13 @@ export function ExpeditionPanel({ kind }: { kind: ExpeditionKind }) {
       {yacht && <button className="launch" disabled={!!cradle.reason}
         onClick={() => { cradle.requested = true }}>{cradle.reason || 'Launch Triton'}</button>}
       {!yacht && <span className="pickup-info">{pickupHint()}</span>}
-      {yacht && <button onClick={() => Object.assign(bridge, bridgeOrders(), { az: bridge.az })}>All stop</button>}
+      {yacht && <button onClick={allStop}>All stop</button>}
+      <ControllerButton open={editing} onOpen={() => setEditing(true)} />
       <button aria-expanded={!collapsed} onClick={() => collapse(!collapsed)}>
         {yacht ? 'Eclipse' : 'Triton'} {collapsed ? '+' : '−'}
       </button>
     </div>
+    {editing && <ExpeditionSetup kind={kind} onClose={() => setEditing(false)} />}
     {yacht && <BridgeViews />}
     {!collapsed && <svg viewBox="0 0 360 384" aria-label={yacht ? 'Eclipse bridge' : 'Triton controls'}>
       <rect x="2" y="2" width="356" height="380" rx="14" fill="none" stroke="#66707c" />

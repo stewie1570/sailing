@@ -104,8 +104,32 @@ export function axisLever(raw: number, sign: 1 | -1) {
   return Math.sign(pressed) * shaped
 }
 
+const BUTTON_DEADZONE = 0.08
+
+/** Suppress only the inputs still held when leaving setup or changing
+ * helms. Samples are fresh, mutable copies of the browser's gamepads. */
+export function heldInputFilter(initial: PadSample[]) {
+  const held: { pad: PadSample; source: 'buttons' | 'axes'; index: number; sign: number; dead: number }[] = []
+  for (const pad of initial) {
+    for (const source of ['buttons', 'axes'] as const) {
+      const dead = source === 'buttons' ? BUTTON_DEADZONE : DEADZONE
+      pad[source].forEach((value, index) => {
+        if (Math.abs(value) > dead) held.push({ pad, source, index, sign: Math.sign(value), dead })
+      })
+    }
+  }
+  return (pads: PadSample[]) => {
+    for (let i = held.length - 1; i >= 0; i--) {
+      const { pad, source, index, sign, dead } = held[i]
+      const current = pads.find(p => p.index === pad.index && p.id === pad.id)
+      if (current && current[source][index] * sign > dead) current[source][index] = 0
+      else held.splice(i, 1)
+    }
+  }
+}
+
 export function bindingValue(binding: Binding, pad: PadSample) {
-  if (binding.source === 'button') return deflection(pad.buttons[binding.index] ?? 0, 1, 0.08)
+  if (binding.source === 'button') return deflection(pad.buttons[binding.index] ?? 0, 1, BUTTON_DEADZONE)
   return deflection(pad.axes[binding.index] ?? 0, binding.sign)
 }
 
