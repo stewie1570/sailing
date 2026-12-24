@@ -8,6 +8,7 @@ import { rotateYaw } from './boat/physics'
 import { publishWheel, wheelScreen, wheelWorld } from './boat/telemetry'
 import { cockpitDirection, cockpitOffset, facingForward, sailHelmPitch } from './cameraDrive'
 import {
+  cameraBlockedByAnchored,
   cameraNear,
   cargoBoxes,
   chaseBody,
@@ -128,6 +129,14 @@ export function CameraGuard() {
       discs: around.discs,
       groundAt: (x, z) => cameraGround(body.world, x, z),
     })
+    // The orbit aim can sit inside the anchored yacht while the picture swings
+    // clear. Damping then keeps steering that hidden aim, and the view walks
+    // off the sub after the sailor lets go. Keep the swung position as the
+    // aim the next orbit reads.
+    if (!seated.current && body.kind === 'triton' && body.anchored
+      && cameraBlockedByAnchored(body.anchored, aim.current)) {
+      aim.current.set(resolved.x, resolved.y, resolved.z)
+    }
     if (body.kind === 'triton') {
       const floor = cameraGround(body.world, resolved.x, resolved.z)
       resolved.y = Math.max(resolved.y, floor + 0.45)

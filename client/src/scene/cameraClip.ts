@@ -215,7 +215,13 @@ export function resolveChaseCamera(query: ChaseQuery): ChasePose {
   const allow = query.allowInsideHull === true
 
   // When reversing through the pickup circle the orbit can cross the transom.
-  if (query.anchored) point = escapeAnchored(point, target, query.anchored, margin)
+  // The cabin eye stays on the old hull exit. Its look target sits ahead of
+  // the eye, so swinging around that point would leave the bubble.
+  if (query.anchored) {
+    point = allow
+      ? escapeAnchored(point, target, query.anchored, margin)
+      : swingClearOfAnchored(point, target, query.anchored, margin)
+  }
   point = relaxWorld(point, target, boxes, discs, query.groundAt, margin)
   if (hull && !allow) {
     point = escapeHull(point, target, hull, margin)
@@ -251,7 +257,11 @@ export function resolveChaseCamera(query: ChaseQuery): ChasePose {
     gap = mainsheetGap(sheet, point)
   }
   // Escaping the driven hull can push the lens back into the anchored yacht.
-  if (query.anchored) point = escapeAnchored(point, target, query.anchored, margin)
+  if (query.anchored) {
+    point = allow
+      ? escapeAnchored(point, target, query.anchored, margin)
+      : swingClearOfAnchored(point, target, query.anchored, margin)
+  }
   if (query.anchored) gap = Math.min(gap, hullSkinGap(query.anchored, point))
   const clearance = Math.min(gap, measure(point, hull, boxes, discs, query.groundAt))
   return { x: point.x, y: point.y, z: point.z, clearance }
@@ -417,6 +427,58 @@ function nearer(origin: Vec, a: Vec | null, b: Vec | null) {
   if (!a) return b
   if (!b) return a
   return dist2(a, origin) <= dist2(b, origin) ? a : b
+}
+
+/** True when the lens is inside the anchored yacht or standing in its deck footprint. */
+export function cameraBlockedByAnchored(hull: ChaseHull, point: Vec, margin = CAMERA_MARGIN) {
+  const deck = anchoredDeck(hull)
+  const allowHigh = !!deck && toLocal(hull, point).y >= deck.y1 + margin
+  return !clearOfAnchored(hull, point, deck, margin, allowHigh)
+}
+
+/** The lens is outside the yacht and the hull does not stand between it and the look target. */
+function yachtViewClear(point: Vec, target: Vec, hull: ChaseHull, margin: number) {
+  if (cameraBlockedByAnchored(hull, point, margin)) return false
+  for (let i = 1; i < 12; i++) {
+    const t = i / 12
+    const sample = {
+      x: point.x + (target.x - point.x) * t,
+      y: point.y + (target.y - point.y) * t,
+      z: point.z + (target.z - point.z) * t,
+    }
+    if (hullSkinGap(hull, sample) < 0) return false
+  }
+  return true
+}
+
+/**
+ * Keep the chase view on the sub when the orbit meets the anchored yacht.
+ * Swing around the look target at the same range and height, so the lens
+ * stays outside the hull and the sub stays in front of the camera. A nearest
+ * exit can jump across the yacht, and walking toward the sub collapses the
+ * orbit onto the hull.
+ */
+function swingClearOfAnchored(point: Vec, target: Vec, hull: ChaseHull, margin: number) {
+  if (yachtViewClear(point, target, hull, margin)) return point
+  const dx = point.x - target.x
+  const dz = point.z - target.z
+  const radius = Math.hypot(dx, dz)
+  if (radius > 0.4) {
+    const base = Math.atan2(dx, dz)
+    for (let step = 1; step <= 36; step++) {
+      const delta = step * (Math.PI / 36)
+      for (const side of [-1, 1]) {
+        const yaw = base + side * delta
+        const candidate = {
+          x: target.x + Math.sin(yaw) * radius,
+          y: point.y,
+          z: target.z + Math.cos(yaw) * radius,
+        }
+        if (yachtViewClear(candidate, target, hull, margin)) return candidate
+      }
+    }
+  }
+  return escapeAnchored(point, target, hull, margin)
 }
 
 /**

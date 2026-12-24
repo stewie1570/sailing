@@ -101,6 +101,7 @@ behind the stern to see the twin screws, rudders and center pod. Approach the bo
 from either side to see both tunnel thrusters. Leave room for the timber piles when
 diving under a pier. The stone breakwaters extend to the lakebed. The outside
 camera stays off Eclipse's decks, wings and crane while you move around the sub.
+If that orbit meets the yacht, the view swings around the sub and stays with it.
 Eclipse's mooring lines are heavier than the ferry's.
 
 ### Triton dive controls

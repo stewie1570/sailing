@@ -79,6 +79,34 @@ it('keeps the Triton outside camera out of the yacht decks, crane and bridge win
   }
 })
 
+it('swings a Triton camera around the sub when the yacht blocks the orbit, without closing in', () => {
+  const anchored = { x: 0, y: 0, z: 0, yaw: 0, shape: eclipseCameraShape }
+  const sub = { x: 0, y: 0, z: -89, yaw: Math.PI, shape: tritonShape }
+  const target = { x: 0, y: 0, z: -89 }
+  const camera = { x: -1.2, y: 3.8, z: -74 }
+  const range = Math.hypot(camera.x - target.x, camera.y - target.y, camera.z - target.z)
+  const resolved = resolveChaseCamera({ camera, target, hull: sub, anchored })
+  const nudged = resolveChaseCamera({
+    camera: { x: -1.0, y: 3.8, z: -74 }, target, hull: sub, anchored,
+  })
+  expect(hullSkinGap(anchored, resolved), JSON.stringify(resolved)).toBeGreaterThanOrEqual(CAMERA_MARGIN - 0.03)
+  expect(hullSkinGap(sub, resolved), JSON.stringify(resolved)).toBeGreaterThanOrEqual(CAMERA_MARGIN - 0.03)
+  expect(overYachtDeck(resolved), JSON.stringify(resolved)).toBe(false)
+  expect(resolved.y).toBeCloseTo(camera.y)
+  expect(Math.hypot(resolved.x - target.x, resolved.y - target.y, resolved.z - target.z)).toBeCloseTo(range, 1)
+  // The yacht is no longer between the lens and the sub.
+  for (let i = 1; i < 12; i++) {
+    const t = i / 12
+    const sample = {
+      x: resolved.x + (target.x - resolved.x) * t,
+      y: resolved.y + (target.y - resolved.y) * t,
+      z: resolved.z + (target.z - resolved.z) * t,
+    }
+    expect(hullSkinGap(anchored, sample), JSON.stringify(sample)).toBeGreaterThanOrEqual(0)
+  }
+  expect(Math.hypot(nudged.x - resolved.x, nudged.y - resolved.y, nudged.z - resolved.z)).toBeLessThan(2)
+})
+
 it('slides a Triton chase camera off the yacht deck instead of parking above the planks', () => {
   const anchored = { x: 0, y: 0, z: 0, yaw: 0, shape: eclipseCameraShape }
   const sub = { x: 0, y: 0, z: -94, yaw: Math.PI, shape: tritonShape }
