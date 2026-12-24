@@ -9,6 +9,8 @@ export interface DriftConditions {
 
 /** Same effective span for the slope that pushes the hull and the waves it rides. */
 export const WATERLINE = {
+  eclipse: { waterlineLength: 143, waterlineBeam: 22.4 },
+  triton: { waterlineLength: 4.55, waterlineBeam: 3.6 },
   sail: { waterlineLength: 12, waterlineBeam: 4 },
   motor: { waterlineLength: 6.8, waterlineBeam: 2.3 },
   ferry: { waterlineLength: 40, waterlineBeam: 11 },

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { cleanName, filterCodeInput, isRoomCode } from '../net/protocol'
 import { hostGame, joinGame, leaveGame, sailAlone, useSession } from '../net/session'
-import { setVessel, useVessel } from '../scene/boat/vessel'
+import { expedition, setVessel, useVessel } from '../scene/boat/vessel'
 
 export function Menu({ onLearn, hidden = false }: { onLearn: () => void; hidden?: boolean }) {
   const session = useSession()
@@ -22,7 +22,8 @@ export function Menu({ onLearn, hidden = false }: { onLearn: () => void; hidden?
         <p className="menu-lead">Sail on your own, or share the lake with a four-character code.</p>
 
         <div className="menu-vessel" role="radiogroup" aria-label="Boat">
-          {([['sail', 'Sailboat'], ['motor', 'Motorboat'], ['ferry', 'Vehicle ferry']] as const).map(([kind, label]) => (
+          {([['sail', 'Sailboat'], ['motor', 'Motorboat'], ['ferry', 'Vehicle ferry'],
+            ['eclipse', 'M/Y Eclipse + Triton 3300/6']] as const).map(([kind, label]) => (
             <button
               key={kind}
               type="button"
@@ -35,6 +36,14 @@ export function Menu({ onLearn, hidden = false }: { onLearn: () => void; hidden?
               {label}
             </button>
           ))}
+        </div>
+
+        <div role="status" aria-live="polite">
+          {expedition(vessel) && (
+            <p className="menu-notice">
+              <strong>Under construction</strong> — Launch Triton from the bridge and return to the marked area behind Eclipse to recover it.
+            </p>
+          )}
         </div>
 
         <label className="menu-field">

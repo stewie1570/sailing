@@ -1,13 +1,16 @@
 import { useEffect, useSyncExternalStore } from 'react'
-import { nudgeCamera } from '../scene/cameraDrive'
-import { controlDrag, getHelm, toggleHeadingHold, updateHelm, type Helm, type HelmMode } from '../scene/boat/helm'
+import { driveCamera } from '../scene/cameraDrive'
+import { controlDrag, getHelm, isTypingTarget, toggleHeadingHold, updateHelm, type Helm, type HelmMode } from '../scene/boat/helm'
 import { ferryStickPatch, podDrag, updatePods, type StickMemory } from '../scene/boat/pods'
-import { getVessel } from '../scene/boat/vessel'
+import { profileFor } from './expeditionBindings'
+import { driveExpedition } from '../scene/boat/expeditionControls'
+import { expedition, getVessel, type ExpeditionKind } from '../scene/boat/vessel'
 import {
   actionsFor,
   axisLever,
   bindingValue,
   captureInput,
+  heldInputFilter,
   isActionId,
   isBinding,
   padFor,
@@ -333,7 +336,7 @@ function axisValues(axes: ArrayLike<number> | null | undefined) {
  * Indexed on purpose. Chrome's older GamepadList is not iterable and its button
  * list has no map, and a throw here used to be discarded, so the USB pad vanished.
  */
-function readPads(): PadSample[] {
+export function readPads(): PadSample[] {
   let list: ArrayLike<Gamepad | null> | null = null
   try {
     list = navigator.getGamepads?.() ?? null
@@ -420,9 +423,6 @@ const RATE = {
   rudder: 0.88,
   sheet: 0.45,
   furler: 0.45,
-  zoom: 0.85,
-  lookYaw: 1.15,
-  lookHeight: 6,
 }
 
 /** True on the frame a bound control crosses into a press. Holding it does not repeat. */
@@ -477,16 +477,7 @@ function applyFerryPods(pads: readonly PadSample[], dt: number) {
 }
 
 function applyLook(pads: readonly PadSample[], dt: number) {
-  const zoom = readAction('zoomOut', pads) - readAction('zoomIn', pads)
-  const look = readAction('lookStbd', pads) - readAction('lookPort', pads)
-  const lift = readAction('lookUp', pads) - readAction('lookDown', pads)
-  if (zoom !== 0 || look !== 0 || lift !== 0) {
-    nudgeCamera({
-      distance: zoom !== 0 ? Math.exp(zoom * RATE.zoom * dt) : 1,
-      yaw: look * RATE.lookYaw * dt,
-      height: lift * RATE.lookHeight * dt,
-    })
-  }
+  driveCamera(id => readAction(id, pads), dt)
 }
 
 function apply(pads: readonly PadSample[], dt: number) {
@@ -541,7 +532,12 @@ function apply(pads: readonly PadSample[], dt: number) {
 }
 
 /** Run one sample. `held` remembers the last button values so a hold does not repeat. */
-export function driveController(pads: readonly PadSample[], dt: number, held: Map<ActionId, number>) {
+export function driveController(pads: readonly PadSample[], dt: number, held: Map<ActionId, number>, keys?: ReadonlySet<string>) {
+  const kind = getVessel()
+  if (expedition(kind)) {
+    driveExpedition(kind, pads, dt, keys)
+    return
+  }
   const activeEdge = rising('toggleActive', pads, held)
   const helmEdge = rising('toggleHelm', pads, held)
   const holdEdge = rising('toggleHeadingHold', pads, held)
@@ -556,8 +552,12 @@ export function driveController(pads: readonly PadSample[], dt: number, held: Ma
 }
 
 /** Poll pads. While a function is selected, the next press binds it and moves on. */
-export function useControllerLoop() {
+export function useControllerLoop(helm?: ExpeditionKind, paused = false) {
   useEffect(() => {
+    if (paused) return
+    const keys = new Set<string>()
+    const mapped = new Set(helm ? Object.values(profileFor(helm).key) : [])
+    const filterHeld = helm ? heldInputFilter(readPads()) : null
     const seen = new Map<number, PadSample>()
     const held = new Map<ActionId, number>()
     let last = performance.now()
@@ -565,7 +565,9 @@ export function useControllerLoop() {
 
     const samplePads = () => {
       try {
-        return readPads()
+        const pads = readPads()
+        filterHeld?.(pads)
+        return pads
       } catch {
         return []
       }
@@ -581,10 +583,11 @@ export function useControllerLoop() {
       const dt = Math.min(0.05, Math.max(0, (now - last) / 1000))
       last = now
       const pads = samplePads()
-      if (padsChanged(pads)) setConnectedPads(pads)
+      if (!helm && padsChanged(pads)) setConnectedPads(pads)
 
-      const listening = state.listening
-      if (pads.length === 0 && !listening) {
+      const listening = helm ? null : state.listening
+      if (pads.length === 0 && !listening && keys.size === 0) {
+        if (helm) driveExpedition(helm, [], dt)
         seen.clear()
         raf = 0
         return
@@ -610,7 +613,7 @@ export function useControllerLoop() {
         return
       }
       seen.clear()
-      driveController(pads, dt, held)
+      driveController(pads, dt, held, keys)
     }
 
     const wake = () => {
@@ -619,9 +622,32 @@ export function useControllerLoop() {
       raf = requestAnimationFrame(tick)
     }
 
+    const keyDown = (event: KeyboardEvent) => {
+      if (!helm || event.defaultPrevented || event.metaKey || event.altKey || event.ctrlKey ||
+        !mapped.has(event.code) || isTypingTarget(event)) return
+      event.preventDefault()
+      if (event.repeat) return
+      keys.add(event.code)
+      // A quick tap can begin and end between render frames.
+      driveExpedition(helm, samplePads(), 0, keys)
+      wake()
+    }
+    const keyUp = (event: KeyboardEvent) => {
+      if (helm && keys.delete(event.code)) driveExpedition(helm, samplePads(), 0, keys)
+    }
+    const release = () => {
+      keys.clear()
+      if (helm) driveExpedition(helm, [], 0)
+    }
+    if (helm) {
+      window.addEventListener('keydown', keyDown)
+      window.addEventListener('keyup', keyUp)
+      window.addEventListener('blur', release)
+    }
+
     const probe = () => {
       const pads = samplePads()
-      if (padsChanged(pads)) setConnectedPads(pads)
+      if (!helm && padsChanged(pads)) setConnectedPads(pads)
       if (pads.length > 0 || state.listening) wake()
     }
 
@@ -639,10 +665,14 @@ export function useControllerLoop() {
     }, 500)
     return () => {
       stop()
+      release()
+      window.removeEventListener('keydown', keyDown)
+      window.removeEventListener('keyup', keyUp)
+      window.removeEventListener('blur', release)
       clearInterval(idleProbe)
       listeners.delete(onStateChange)
       window.removeEventListener('gamepadconnected', probe)
       window.removeEventListener('gamepaddisconnected', probe)
     }
-  }, [])
+  }, [helm, paused])
 }

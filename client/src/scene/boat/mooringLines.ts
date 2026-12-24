@@ -6,7 +6,8 @@ import { FERRY_MOORING_LEADS } from './ferryGeometry'
 import { MOTOR_LEADS } from './motorGeometry'
 import { MOORING_LEADS } from './geometry'
 import type { Pose } from './physics'
-import type { VesselKind } from './vessel'
+import { expeditionLeads } from './expeditionGeometry'
+import { expedition, type VesselKind } from './vessel'
 
 type Location = Pick<Pose, 'x' | 'z' | 'yaw'>
 
@@ -51,7 +52,8 @@ function tiePoints(dock: DockBox, piles: DockPile[], pose: Location, kind: Vesse
   const candidates = piles.filter((p) => terminal
     ? p.dock.ferryTerminal === terminal && p.dock.kind === 'finger'
     : p.dock === dock)
-  const posts = kind === 'ferry' ? FERRY_MOORING_LEADS : kind === 'motor' ? MOTOR_LEADS : MOORING_LEADS
+  const posts = expedition(kind) ? expeditionLeads[kind] :
+    kind === 'ferry' ? FERRY_MOORING_LEADS : kind === 'motor' ? MOTOR_LEADS : MOORING_LEADS
   const leads = posts.map((lead) => {
     const x = pose.x + lead.x * c + lead.z * s
     const z = pose.z - lead.x * s + lead.z * c

@@ -231,17 +231,30 @@ public sealed class GameHub(ILogger<GameHub> logger) : Hub<IGameClient>
         && Finite(ship.Sway, -40, 40)
         && Finite(ship.Sink, -1, 80)
         && KnownHull(ship.Kind)
+        && (ship.Tender is null || (ship.Kind == "eclipse" && Plausible(ship.Tender)))
+        && Finite(ship.Depth, 0, ship.Kind == "triton" ? 1000 : 0)
+        && Finite(ship.Pitch, -3.15, 3.15)
+        && Finite(ship.Roll, -3.15, 3.15)
+        && (ship.Carrier is null || (ship.Kind == "triton" && ship.Depth == 0 && NormalizeId(ship.Carrier) is not null))
         && Finite(ship.BowAz, -8, 8)
         && Finite(ship.SternAz, -8, 8)
         && Finite(ship.BowThrust, -1.5, 1.5)
         && Finite(ship.SternThrust, -1.5, 1.5);
+
+    private static bool Plausible(TenderRelay sub)
+        => Finite(sub.X, -20000, 20000) && Finite(sub.Z, -20000, 20000)
+        && Finite(sub.Yaw, -100000, 100000) && Finite(sub.Travel, 0, 1)
+        && Finite(sub.Speed, -40, 40) && Finite(sub.Sway, -40, 40)
+        && Finite(sub.Port, -1, 1) && Finite(sub.Starboard, -1, 1)
+        && Finite(sub.Sink, 0, 80) && Finite(sub.Depth, 0, 1000)
+        && Finite(sub.Pitch, -3.15, 3.15) && Finite(sub.Roll, -3.15, 3.15);
 
     private static bool Finite(double value, double min, double max)
         => double.IsFinite(value) && value >= min && value <= max;
 
     /// <summary>Missing means the sloop, which is what older helms still send.</summary>
     private static bool KnownHull(string? kind)
-        => kind is null or "" or "sail" or "motor" or "ferry";
+        => kind is null or "" or "sail" or "motor" or "ferry" or "eclipse" or "triton";
 
     internal static string? NormalizeCode(string? raw)
     {
@@ -346,6 +359,15 @@ public sealed record ShipRelay(
     double JibPort = 0,
     double JibStarboard = 0,
     double SpinHalf = 0,
-    int PoleSide = 0);
+    int PoleSide = 0,
+    double Depth = 0,
+    double Pitch = 0,
+    double Roll = 0,
+    string? Carrier = null,
+    TenderRelay? Tender = null);
+
+public sealed record TenderRelay(
+    double X, double Z, double Yaw, double Travel, double Speed, double Sway,
+    double Port, double Starboard, double Sink, double Depth, double Pitch, double Roll);
 
 public sealed record PongMessage(long ClientSentAt, long ServerTime);

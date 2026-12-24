@@ -8,6 +8,8 @@ import { POD_SCREW_OFFSET } from './wash'
 import { useHullMotion } from './useHullMotion'
 import { remoteShip, shipIsFresh, useRemoteShipIds, useShipKind } from '../../net/session'
 import { FERRY_LIGHTS, POD_Y, POD_Z, buildFerry, buildPod, buildPodScrew, buildWheelhouse } from './ferryGeometry'
+import { RemoteExpedition } from './Expedition'
+import { expedition } from './vessel'
 import { RemoteMotorboat } from './Motorboat'
 import { useRemotePose } from './useRemotePose'
 import { RemoteBoat, makeNameSprite, retitle } from './RemoteBoat'
@@ -120,6 +122,7 @@ export function RemoteFleet({ map }: { map: MapData }) {
 
 function RemoteHull({ playerId, map }: { playerId: string; map: MapData }) {
   const kind = useShipKind(playerId)
+  if (expedition(kind)) return <RemoteExpedition key={kind} playerId={playerId} map={map} kind={kind} />
   if (kind === 'motor') return <RemoteMotorboat playerId={playerId} map={map} />
   if (kind === 'ferry') return <RemoteFerry playerId={playerId} map={map} />
   if (kind === 'sail') return <RemoteBoat playerId={playerId} map={map} />

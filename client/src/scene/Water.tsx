@@ -2,9 +2,12 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, type ReactNode } from 'react'
 import * as THREE from 'three'
 import type { MapData } from '../map/mapData'
+import { bubble } from './boat/tritonView'
+import { chaseBody } from './cameraClip'
 import { environment, skyGlsl, skyUniforms } from './environment'
 import { SWELL_RATE } from './boat/physics'
 import { washGlsl } from './boat/wash'
+import { useVessel } from './boat/vessel'
 import { getWind } from './boat/wind'
 import { createWakeBatch, createWakeMap, FleetWakes, wakeGlsl } from './hullWake'
 import { QUALITY_PRESETS, useQuality } from './quality'
@@ -105,6 +108,10 @@ const fragmentShader = /* glsl */ `
   uniform float uPixelAngle;  // radians subtended by one pixel
   uniform sampler2D uNormalMap;
   uniform float uRippleStrength;
+  #ifdef TRITON
+    uniform mat4 uWorldToBubble;
+    uniform bool uClipBubble;
+  #endif
   #include <fog_pars_fragment>
   ${skyGlsl}
 
@@ -122,6 +129,26 @@ const fragmentShader = /* glsl */ `
     float depth = depthAt(vWorldPos.xz);
     if (depth <= -0.6) discard;
 
+    #ifdef TRITON
+      // Keep the waterline outside the pressure dome when surfacing.
+      if (uClipBubble) {
+        vec3 bubble = (uWorldToBubble * vec4(vWorldPos, 1.0)).xyz;
+        if (dot(bubble, bubble) < 1.0) discard;
+      }
+    #endif
+    if (!gl_FrontFacing) {
+      // Let the wave field catch light overhead and fade the far side
+      // of the surface into exactly the same haze as the lakebed.
+      vec3 view = normalize(vWorldPos - cameraPosition);
+      vec2 slope = vWave.xy + rippleSlope(vWorldPos.xz) * uRippleStrength;
+      float sky = max(0.0, dot(view, normalize(vec3(-slope.x, 1.0, -slope.y))));
+      vec3 transmission = vec3(0.025, 0.26, 0.32) * (0.3 + sky * sky * 1.8);
+      gl_FragColor = vec4(transmission, 1.0);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+      #include <fog_fragment>
+      return;
+    }
     vec3 toCam = cameraPosition - vWorldPos;
     float dist = length(toCam);
     vec3 V = toCam / dist;
@@ -229,18 +256,24 @@ export function Water({ map, children }: { map: MapData; children: ReactNode }) 
   const geometry = useMemo(() => waterGeometry(map.worldWidth, map.worldDepth, preset.waterSegments), [map, preset.waterSegments])
   const waves = useMemo(() => new Float32Array(4 * SURFACE_WAVES), [])
 
+  const underwater = useVessel() === 'triton'
   const material = useMemo(() => {
     return new THREE.ShaderMaterial({
+      defines: underwater ? { TRITON: 1 } : {},
       vertexShader,
       fragmentShader,
       fog: true,
       transparent: true,
+      side: underwater ? THREE.DoubleSide : THREE.FrontSide,
+      forceSinglePass: true,
       depthWrite: false,
       uniforms: {
         ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
         ...skyUniforms(),
         ...wakes.uniforms,
         uWakeMap: { value: wakeMap },
+        uWorldToBubble: { value: new THREE.Matrix4() },
+        uClipBubble: { value: false },
         uTint: { value: environment.tint },
         uSwellTime: { value: 0 },
         uDepthMap: { value: map.textures.waterDepth },
@@ -259,7 +292,7 @@ export function Water({ map, children }: { map: MapData; children: ReactNode }) 
         uWaves: { value: waves },
       },
     })
-  }, [map, waves, wakes, wakeMap])
+  }, [map, waves, wakes, wakeMap, underwater])
 
   useFrame((state) => {
     const time = state.clock.elapsedTime
@@ -279,7 +312,14 @@ export function Water({ map, children }: { map: MapData; children: ReactNode }) 
       <mesh
         geometry={geometry} material={material} position={[0, map.waterLevel, 0]}
         frustumCulled={false} renderOrder={10}
-        onBeforeRender={(_, __, camera) => wakes.update(camera.position, controls?.target, material.uniforms.uPixelAngle.value)}
+        onBeforeRender={(_, __, camera) => {
+          wakes.update(camera.position, controls?.target, material.uniforms.uPixelAngle.value)
+          if (!underwater) return
+          const cabin = chaseBody()?.cabin
+          const clip = cabin && cabin.depth < 2
+          material.uniforms.uClipBubble.value = !!clip
+          if (clip) material.uniforms.uWorldToBubble.value.multiplyMatrices(cabin.matrix, bubble).invert()
+        }}
       />
       {children}
     </FleetWakes>

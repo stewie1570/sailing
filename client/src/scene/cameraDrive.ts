@@ -1,4 +1,4 @@
-import { MathUtils } from 'three'
+import { MathUtils, type Vector3, type Matrix4 } from 'three'
 import { rotateYaw } from './boat/physics'
 import { vesselView } from './boat/vessel'
 
@@ -7,6 +7,23 @@ import { vesselView } from './boat/vessel'
 export function facingForward(direction: { x: number; z: number }, yaw: number) {
   const local = rotateYaw(direction.x, direction.z, -yaw)
   return local.z > 0 && local.z + 1e-10 >= Math.abs(local.x)
+}
+
+const LOOK_UP = 0.34
+
+/** The outside orbit corresponding to a given look direction from the helm. */
+export function cockpitOffset(offset: Vector3, radius: number, yaw: number, pitch: number) {
+  return offset.setFromSphericalCoords(radius, Math.PI / 2 - LOOK_UP + pitch, yaw + Math.PI)
+}
+
+// Keep OrbitControls on its usual sphere. Use only its angles to look
+// around the cabin, with room above the usual chase angle to look up.
+export function cockpitDirection(offset: Vector3, yaw: number, cabin: Matrix4) {
+  const azimuth = Math.atan2(-offset.x, -offset.z) - yaw
+  const elevation = Math.atan2(offset.y, Math.hypot(offset.x, offset.z))
+  const pitch = LOOK_UP - elevation
+  return offset.set(Math.sin(azimuth) * Math.cos(pitch), Math.sin(pitch),
+    Math.cos(azimuth) * Math.cos(pitch)).transformDirection(cabin)
 }
 
 /** Lift the picture at the sloop's helm, fading back to the deck for a wider or side view. */
@@ -64,6 +81,17 @@ export function nudgeCamera(part: { yaw?: number; height?: number; distance?: nu
   if (part.yaw) nudge.yaw = clamp(nudge.yaw + part.yaw, -1.4, 1.4)
   if (part.height) nudge.height = clamp(nudge.height + part.height, -10, 10)
   if (part.distance && part.distance !== 1) nudge.distance = clamp(nudge.distance * part.distance, 0.45, 2.2)
+}
+
+type CameraAction = 'zoomOut' | 'zoomIn' | 'lookStbd' | 'lookPort' | 'lookUp' | 'lookDown'
+
+export function driveCamera(read: (id: CameraAction) => number, dt: number) {
+  const zoom = read('zoomOut') - read('zoomIn')
+  const look = read('lookStbd') - read('lookPort')
+  const lift = read('lookUp') - read('lookDown')
+  if (zoom || look || lift) {
+    nudgeCamera({ distance: Math.exp(zoom * 0.85 * dt), yaw: look * 1.15 * dt, height: lift * 6 * dt })
+  }
 }
 
 interface Movable {

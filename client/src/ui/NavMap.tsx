@@ -6,6 +6,7 @@ import { openAis, setAisChartWide, useAisMail } from '../net/aisMail'
 import { formatHeading, formatKnots, propulsionLabel, telemetry } from '../scene/boat/telemetry'
 import { berthEnds, getChallenge, packageWorld } from '../scene/challenge'
 import { HARBOR_LIMITS, harborPieces, type HarborPiece } from '../scene/harborLayout'
+import { cradle } from '../scene/boat/expeditionControls'
 import { getVessel } from '../scene/boat/vessel'
 import { compassPoint, getWind, MS_TO_KN, windFromDegrees } from '../scene/boat/wind'
 import { subscribeRenderFrame } from '../scene/framePacing'
@@ -108,7 +109,7 @@ export function NavMap() {
   const [span, setSpan] = useState<ChartSpan>('lake')
   const [wide, setWide] = useState(false)
   // On phones, leave the small motorboat visible until the sailor picks a scale.
-  const [open, setOpen] = useState(() => getVessel() !== 'motor')
+  const [open, setOpen] = useState(() => getVessel() === 'sail' || getVessel() === 'ferry')
   const phone = usePhoneHelm()
   const chartOn = !phone || open
   const grown = wide && !phone
@@ -357,7 +358,7 @@ export function NavMap() {
         ctx.save()
         ctx.translate((a.x + b.x) / 2, (a.y + b.y) / 2)
         ctx.rotate(Math.atan2(dy, dx))
-        ctx.fillStyle = kindColor[piece.kind]
+        ctx.fillStyle = piece.yachtPier === 'berth' ? '#ffcf53' : kindColor[piece.kind]
         ctx.fillRect(-len / 2 - 0.6, -thick / 2, len + 1.2, thick)
         ctx.restore()
       }
@@ -374,6 +375,16 @@ export function NavMap() {
       ctx.font = '600 11px Segoe UI, sans-serif'
       ctx.textAlign = 'center'
       ctx.lineWidth = 3
+      if (chartSpan !== 'lake') {
+        for (const piece of pieces) {
+          if (piece.yachtPier !== 'berth') continue
+          const point = chartTo(piece.x0, piece.y0)
+          ctx.strokeStyle = '#102033'
+          ctx.fillStyle = '#ffdb71'
+          ctx.strokeText('Yacht pier', point.x, point.y - 6)
+          ctx.fillText('Yacht pier', point.x, point.y - 6)
+        }
+      }
       // Near mode already names the harbor in the title. Lake and Mid keep the name
       // just above the basin so it does not cover the slips.
       if (chartSpan !== 'near') {
@@ -428,6 +439,21 @@ export function NavMap() {
         ctx.restore()
 
         drawChallenge(ctx, toScreen, cssW, cssH)
+        if (cradle.phase === 'away') {
+          const home = toScreen(cradle.home.x, cradle.home.z)
+          ctx.save()
+          ctx.strokeStyle = '#69ffe0'
+          ctx.lineWidth = 2
+          ctx.beginPath()
+          ctx.arc(home.x, home.y, 7, 0, Math.PI * 2)
+          ctx.stroke()
+          ctx.strokeStyle = '#102033'
+          ctx.lineWidth = 3
+          ctx.strokeText('Eclipse', home.x, home.y - 12)
+          ctx.fillStyle = '#69ffe0'
+          ctx.fillText('Eclipse', home.x, home.y - 12)
+          ctx.restore()
+        }
 
         const hdg = formatHeading(telemetry.yaw)
         const spd = formatKnots(telemetry.speed, telemetry.sway)
@@ -923,7 +949,15 @@ function placeTip(
   const { ship } = other
   nameNode.textContent = ship.name || 'Sailor'
   speedNode.textContent = formatKnots(ship.speed, ship.sway)
-  driveNode.textContent = propulsionLabel(ship.port, ship.starboard, ship.hoist, ship.jibHoist, ship.spinHoist)
+  if (ship.kind === 'triton') {
+    driveNode.textContent = ship.carrier ? 'Aboard Eclipse' : 'Depth ' + (ship.depth ?? 0).toFixed(1) + ' m'
+  } else if (ship.kind === 'eclipse' && ship.tender) {
+    driveNode.textContent = 'Anchored'
+  } else if (ship.kind === 'eclipse' && Math.abs(ship.bowThrust ?? 0) + Math.abs(ship.sternThrust ?? 0) > 0.02) {
+    driveNode.textContent = 'Maneuvering'
+  } else {
+    driveNode.textContent = propulsionLabel(ship.port, ship.starboard, ship.hoist, ship.jibHoist, ship.spinHoist)
+  }
   tip.hidden = false
   const frame = canvas.closest('.navmap')
   if (!(frame instanceof HTMLElement)) return

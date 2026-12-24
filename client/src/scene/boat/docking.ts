@@ -12,7 +12,7 @@ export interface BoatSample extends Pose {
 }
 
 /** Maximum combined surge and sway in m/s. */
-const STOP_SPEED = { sail: 1.2 / MS_TO_KN, motor: 1.2 / MS_TO_KN, ferry: 0.22 }
+const STOP_SPEED = { sail: 1.2 / MS_TO_KN, motor: 1.2 / MS_TO_KN, ferry: 0.22, eclipse: 0.2, triton: 0.18 }
 const DOCK_DELAY = 3.5
 const STOP_YAW = 0.12
 /** Outboard of the dock face and still "right next to" it. */
@@ -31,6 +31,8 @@ const FERRY_STATIONS = [-FERRY_BOW, -FERRY_BOW * 0.45, 0, FERRY_BOW * 0.45, FERR
 const FERRY_BEAMS = [-(FERRY_BEAM / 2 - 0.8), 0, FERRY_BEAM / 2 - 0.8]
 
 function hullSamples(kind: VesselKind) {
+  if (kind === 'eclipse') return { stations: [-57, -42, -27, -12, 3, 18, 32], beams: [-11.2, 11.2] }
+  if (kind === 'triton') return { stations: [-1.9, 0, 1.9], beams: [-1.5, 0, 1.5] }
   if (kind === 'motor') return MOTOR_SAMPLES
   return kind === 'ferry'
     ? { stations: FERRY_STATIONS, beams: FERRY_BEAMS }
@@ -70,7 +72,7 @@ export function createFerryDockingTimer() {
 }
 
 /** One clock per hull. All docking conditions must hold continuously. */
-function dockingTimer(kind: VesselKind) {
+export function dockingTimer(kind: VesselKind) {
   let started: number | null = null
   return (now: number, docks: readonly DockBox[], pose: Pose, engines: boolean, sails: boolean): DockingStatus => {
     const dock = nearestDock(docks, pose, kind)
@@ -90,7 +92,7 @@ function dockingTimer(kind: VesselKind) {
 
 export function stoppedForDocking(pose: Pose, engines: boolean, sails: boolean, kind: VesselKind) {
   return !engines && !sails && Math.hypot(pose.speed, pose.sway) <= STOP_SPEED[kind]
-    && Math.abs(pose.yawRate) <= STOP_YAW
+    && Math.abs(pose.yawRate) <= (kind === 'eclipse' ? 0.004 : STOP_YAW)
 }
 
 type Dock = Pick<Berth, 'x' | 'z' | 'rotationY' | 'length' | 'thickness'>
@@ -129,10 +131,12 @@ export function dockGap(dock: Dock, pose: Pose, kind: VesselKind, parcel?: { alo
 
 /** Sloops and motorboats can use any wooden dock. Ferries can only tie up at the terminals. */
 function nearestDock(docks: readonly DockBox[], pose: Pose, kind: VesselKind) {
-  const length = kind === 'ferry' ? FERRY_LOA : kind === 'motor' ? MOTOR_LOA : SAIL_LOA
+  const length = kind === 'eclipse' ? 162.5 : kind === 'triton' ? 4.55 :
+    kind === 'ferry' ? FERRY_LOA : kind === 'motor' ? MOTOR_LOA : SAIL_LOA
   let nearest: DockBox | null = null
   let best = Infinity
   for (const dock of docks) {
+    if (kind === 'eclipse' && (dock.length < 35 || Math.abs(Math.cos(pose.yaw - dock.rotationY)) > 0.25)) continue
     if (dock.kind === 'mole' || (kind === 'ferry' && !dock.ferryTerminal)) continue
     // Reject distant boxes before transforming the hull into dock space.
     const range = (dock.length + dock.thickness + length) / 2 + FACE_OUT

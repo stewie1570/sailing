@@ -48,6 +48,7 @@ const STALE_SHIP_MS = 3000
 
 interface RemoteShip extends ShipMessage {
   at: number
+  deployed?: ShipMessage
 }
 
 let state: SessionState = {
@@ -133,7 +134,10 @@ export function shipIsFresh(playerId: string, now = performance.now()): boolean 
 export function eachFreshShip(visit: (ship: ShipMessage) => void) {
   const now = performance.now()
   for (const ship of ships.values()) {
-    if (now - ship.at < STALE_SHIP_MS) visit(ship)
+    if (now - ship.at >= STALE_SHIP_MS) continue
+    visit(ship)
+    // Both hulls belong to one seat. Only the detached sub occupies water.
+    if (ship.deployed) visit(ship.deployed)
   }
 }
 
@@ -195,6 +199,11 @@ export function noteLocalShip(visual: ShipVisual) {
   localShip.sternAz = visual.sternAz ?? 0
   localShip.bowThrust = visual.bowThrust ?? 0
   localShip.sternThrust = visual.sternThrust ?? 0
+  localShip.depth = visual.depth
+  localShip.pitch = visual.pitch
+  localShip.roll = visual.roll
+  localShip.carrier = visual.carrier
+  localShip.tender = visual.tender
   localShip.fresh = true
 }
 
@@ -239,6 +248,10 @@ function clearShips() {
 function rememberShip(ship: ShipMessage) {
   if (ship.playerId === state.playerId) return
   const known = ships.get(ship.playerId)
+  // Cache this chart and collision contact at network cadence, outside the frame loop.
+  const deployed: ShipMessage | undefined = ship.tender?.travel === 1
+    ? { ...ship, ...ship.tender, kind: 'triton', tender: undefined, name: ship.name + ' · Triton' }
+    : undefined
   if (known) {
     known.name = ship.name
     known.x = ship.x
@@ -265,6 +278,12 @@ function rememberShip(ship: ShipMessage) {
     known.sink = Number.isFinite(ship.sink) ? ship.sink : 0
     known.ram = typeof ship.ram === 'string' ? ship.ram : ''
     known.kind = vesselKind(ship.kind)
+    known.depth = ship.depth
+    known.pitch = ship.pitch
+    known.roll = ship.roll
+    known.carrier = ship.carrier
+    known.tender = ship.tender
+    known.deployed = deployed
     known.bowAz = ship.bowAz || 0
     known.sternAz = ship.sternAz || 0
     known.bowThrust = ship.bowThrust || 0
@@ -274,6 +293,7 @@ function rememberShip(ship: ShipMessage) {
   }
   ships.set(ship.playerId, {
     ...ship,
+    deployed,
     kind: vesselKind(ship.kind),
     bowAz: ship.bowAz || 0,
     sternAz: ship.sternAz || 0,
@@ -444,6 +464,7 @@ async function sendShip() {
   if (!localShip.fresh || !conn || state.phase !== 'sailing') return
   if (state.role !== 'host' && state.role !== 'guest') return
   if (conn.state !== signalR.HubConnectionState.Connected) return
+  const sub = localShip.tender
   const message: ShipMessage = {
     playerId: state.playerId,
     name: state.name,
@@ -469,6 +490,20 @@ async function sendShip() {
     speed: round(localShip.speed, 2),
     sway: round(localShip.sway, 2),
     sink: round(localShip.sink, 2),
+    ...(localShip.kind === 'triton' && {
+      depth: round(localShip.depth ?? 0, 2),
+      pitch: round(localShip.pitch ?? 0, 4),
+      roll: round(localShip.roll ?? 0, 4),
+      carrier: localShip.carrier,
+    }),
+    tender: sub && {
+      x: round(sub.x, 2), z: round(sub.z, 2), yaw: round(sub.yaw, 4),
+      speed: round(sub.speed, 2), sway: round(sub.sway, 2), sink: round(sub.sink, 2),
+      depth: round(sub.depth, 2), pitch: round(sub.pitch, 4), roll: round(sub.roll, 4),
+      port: round(sub.port, 3), starboard: round(sub.starboard, 3),
+      // Exactly 1 identifies a deployed hull, even on the final frame of a lift.
+      travel: sub.travel === 1 ? 1 : Math.min(0.9999, round(sub.travel, 4)),
+    },
     ram: localShip.ram,
     kind: vesselKind(localShip.kind),
     bowAz: round(localShip.bowAz ?? 0, 4),

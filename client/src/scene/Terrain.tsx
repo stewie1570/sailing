@@ -1,6 +1,10 @@
+import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo } from 'react'
 import * as THREE from 'three'
 import type { MapData } from '../map/mapData'
+import { diveLightPower } from './boat/tritonView'
+import { useVessel } from './boat/vessel'
+import { chaseBody } from './cameraClip'
 import { environment } from './environment'
 import { QUALITY_PRESETS, useQuality } from './quality'
 import { buildTerrainGeometry, terrainTiles } from './terrainGeometry'
@@ -30,6 +34,11 @@ const fragmentShader = /* glsl */ `
   uniform vec3 uHemiSky;
   uniform vec3 uHemiGround;
   uniform float uFineDetail;
+  #ifdef TRITON
+    uniform vec3 uLampOrigin;
+    uniform vec3 uLampDirection;
+    uniform float uPower;
+  #endif
   varying vec2 vUv;
   varying vec3 vNormal;
   varying vec3 vWorldPos;
@@ -66,6 +75,22 @@ const fragmentShader = /* glsl */ `
     float depth = max(-vWorldPos.y, 0.0);
     col *= mix(1.0, 0.55, smoothstep(0.4, 18.0, depth));
 
+    #ifdef TRITON
+      // The map uses its own daylight shader. Apply the inspection light
+      // here too, using the same source and direction as the scene spotlight.
+      if (depth > 0.0 && uPower > 0.0) {
+        vec3 ray = vWorldPos - uLampOrigin;
+        float range = max(length(ray), 0.01);
+        ray /= range;
+        float beam = smoothstep(0.58, 0.94, dot(ray, uLampDirection));
+        float falloff = 1.0 - smoothstep(5.0, 32.0, range);
+        float grain = texture2D(uDetailMap, vWorldPos.xz / 2.4).r;
+        vec3 bed = mix(albedo, vec3(0.36, 0.31, 0.21) * detail, 0.56) * (0.62 + grain * 0.78);
+        vec3 ambient = vec3(0.13, 0.37, 0.46);
+        float lamp = beam * falloff * (0.45 + max(0.0, dot(n, -ray))) * 2.1;
+        col = mix(col, bed * (ambient + lamp), uPower * smoothstep(0.0, 1.0, depth));
+      }
+    #endif
     gl_FragColor = vec4(col, 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -74,6 +99,8 @@ const fragmentShader = /* glsl */ `
 `
 
 export function Terrain({ map }: { map: MapData }) {
+  const diving = useVessel() === 'triton'
+  const lamp = useMemo(() => new THREE.SpotLight(0xe4faff, 0, 32, 0.95, 0.62, 1.4), [])
   const quality = useQuality()
   const preset = QUALITY_PRESETS[quality]
 
@@ -84,6 +111,7 @@ export function Terrain({ map }: { map: MapData }) {
 
   const material = useMemo(() => {
     return new THREE.ShaderMaterial({
+      defines: diving ? { TRITON: 1 } : {},
       vertexShader,
       fragmentShader,
       fog: true,
@@ -97,13 +125,31 @@ export function Terrain({ map }: { map: MapData }) {
         uHemiSky: { value: environment.hemiSky },
         uHemiGround: { value: environment.hemiGround },
         uFineDetail: { value: 1 },
+        uLampOrigin: { value: lamp.position },
+        uLampDirection: { value: new THREE.Vector3() },
+        uPower: { value: 0 },
       },
     })
-  }, [map])
+  }, [map, diving, lamp])
+
+  useFrame(() => {
+    if (!diving) return
+    const cabin = chaseBody()?.cabin
+    const power = cabin ? diveLightPower(cabin.depth) : 0
+    material.uniforms.uPower.value = power
+    lamp.intensity = 125 * power
+    if (!power || !cabin) return
+    lamp.position.set(0, -0.44, 1.29).applyMatrix4(cabin.matrix)
+    const direction = material.uniforms.uLampDirection.value.set(0, -0.48, 1).transformDirection(cabin.matrix)
+    lamp.target.position.copy(lamp.position).add(direction)
+  })
 
   useEffect(() => {
     material.uniforms.uFineDetail.value = preset.fineDetail ? 1 : 0
   }, [material, preset.fineDetail])
 
-  return tiles.map((geometry) => <mesh key={geometry.uuid} geometry={geometry} material={material} />)
+  return <>
+    {tiles.map((geometry) => <mesh key={geometry.uuid} geometry={geometry} material={material} />)}
+    {diving && <><primitive object={lamp} /><primitive object={lamp.target} /></>}
+  </>
 }

@@ -1,6 +1,7 @@
 import { Line3, Matrix4, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 import { MOTOR_WHEEL, motorShape } from './boat/motorGeometry'
+import { eclipseShape, tritonShape } from './boat/expeditionGeometry'
 import { vesselView } from './boat/vessel'
 import type { CameraBox } from './boat/collision'
 import { boatShape, buildJib, buildSpin, CARGO_DECK, rigFrame, TRAVELER } from './boat/geometry'
@@ -28,6 +29,16 @@ function findInside() {
   }
   return null
 }
+
+it('keeps the Triton chase camera clear of the anchored stern during pickup', () => {
+  const anchored = { x: 0, y: 0, z: 0, yaw: 0, shape: eclipseShape }
+  const sub = { x: 0, y: 0, z: -89, yaw: Math.PI, shape: tritonShape }
+  const camera = { x: 0, y: 3.7, z: -79 }
+  const resolved = resolveChaseCamera({ camera, target: sub, hull: sub, anchored })
+  expect(resolved.z).toBeLessThan(-81.25)
+  expect(hullSkinGap(anchored, resolved)).toBeGreaterThanOrEqual(CAMERA_MARGIN)
+  expect(hullSkinGap(sub, resolved)).toBeGreaterThanOrEqual(CAMERA_MARGIN)
+})
 
 describe('motorboat helm zoom', () => {
   const view = vesselView('motor')

@@ -8,6 +8,8 @@ import {
   ROOF_PAD,
   chartToWorld,
   dockBoxes,
+  dockPiles,
+  pileBase,
   roofHeight,
   townBuildings,
   type DockBox,
@@ -34,6 +36,7 @@ import { boatShape, type BoatShape, type HullSlice, type Spar } from './geometry
  */
 
 interface Box {
+  piles?: Disc[]
   x: number
   z: number
   y0: number
@@ -125,7 +128,18 @@ export function colliderWorld(
   treeFraction: number,
   shape: BoatShape = boatShape(),
 ): ColliderWorld {
-  const boxes = dockBoxes(map).map(boxOf)
+  const terrain = buildTerrain(map, ...segments)
+  const docks = dockBoxes(map)
+  const byDock = new Map(docks.map(dock => [dock, boxOf(dock)]))
+  // Keep shafts inside the broad-phase test of their own deck. A boat
+  // out on the lake never has to check the individual posts.
+  for (const pile of dockPiles(docks)) {
+    const box = byDock.get(pile.dock)!
+    const shafts = box.piles ??= []
+    shafts.push({ x: pile.x, z: pile.z, y0: pileBase(pile, terrain), y1: pile.y + pile.height,
+      r0: pile.radius, r1: pile.radius * 0.94 })
+  }
+  const boxes = Array.from(byDock.values())
   const roofHalf = ROOF_CONE_RADIUS * Math.SQRT1_2
   for (const b of townBuildings(map)) {
     const rot = b.rotationY
@@ -174,7 +188,6 @@ export function colliderWorld(
       r1: BEACON_LAMP.radiusTop * BEACON_LAMP.xz,
     })
   }
-  const terrain = buildTerrain(map, ...segments)
   return {
     shape,
     terrain,
@@ -396,6 +409,9 @@ function sparSegment(spar: Spar, x: number, z: number, c: number, s: number, hea
 
 function hitsBox(box: Box, shape: BoatShape, x: number, z: number, yaw: number, heave: number) {
   if (boxGap(box, x, z) > shape.radius) return false
+  if (box.piles) {
+    for (const pile of box.piles) if (hitsDisc(pile, shape, x, z, yaw, heave)) return true
+  }
   const c = Math.cos(yaw)
   const s = Math.sin(yaw)
   for (const slice of shape.slices) {
@@ -802,12 +818,14 @@ export function solidsNear(world: ColliderWorld, x: number, z: number): { boxes:
     const span = Math.hypot(box.halfX, box.halfZ) + reach
     if (dx * dx + dz * dz > span * span) continue
     boxList.push(box)
+    if (box.piles) for (const pile of box.piles) addNearbyDisc(pile)
   }
-  for (const disc of world.discs) {
+  for (const disc of world.discs) addNearbyDisc(disc)
+  function addNearbyDisc(disc: Disc) {
     const dx = disc.x - x
     const dz = disc.z - z
     const r = Math.max(disc.r0, disc.r1)
-    if (dx * dx + dz * dz > (r + reach) * (r + reach)) continue
+    if (dx * dx + dz * dz > (r + reach) * (r + reach)) return
     const slot = takeDisc()
     slot.x = disc.x
     slot.z = disc.z

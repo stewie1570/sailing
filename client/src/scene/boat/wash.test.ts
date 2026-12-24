@@ -8,12 +8,12 @@ import { createHullWake, createWakeBatch } from '../hullWake'
 
 const pose = { x: 0, z: 0, yaw: 0, speed: 0, sway: 0 }
 
-// Read the same half-metre cells that the lake shader samples.
+// Read the same cells that the lake shader samples.
 function density(batch: Pick<ReturnType<typeof createWashBatch>, 'uniforms'>, x: number, z: number) {
-  const { uWashMap, uWashOrigin, uHasWash } = batch.uniforms
+  const { uWashMap, uWashOrigin, uWashSpan, uHasWash } = batch.uniforms
   const { data, width } = uWashMap.value.image
-  const col = Math.floor((x - uWashOrigin.value.x) * 2)
-  const row = Math.floor((z - uWashOrigin.value.y) * 2)
+  const col = Math.floor((x - uWashOrigin.value.x) * width / uWashSpan.value)
+  const row = Math.floor((z - uWashOrigin.value.y) * width / uWashSpan.value)
   return uHasWash.value ? data![row * width + col] : 0
 }
 
@@ -142,6 +142,32 @@ describe('propeller turbulence', () => {
       batch.update(camera, target, 0.002)
       expect(jets()).toEqual(close)
     }
+  })
+
+  it('shows both screws, bow tunnels and pod together at yacht viewing distance', () => {
+    const batch = createWakeBatch()
+    const yacht = createHullWake('eclipse')
+    batch.fleet.add(yacht)
+    yacht.wash.yacht(pose, 0, 1, 1, Math.PI / 2, 1, 1)
+    yacht.wash.yacht(pose, 1.3, 0, 0, 0, 0, 0)
+    yacht.update({ ...pose, speed: 6 }, 1.3, false)
+    batch.update(new Vector3(0, 120, -350), new Vector3(), 0.003)
+    expect(batch.uniforms.uWakeCount.value).toBe(1)
+    for (const [x, z] of [[6, -87], [-6, -87], [-20, -65], [15, 57], [15, 65]]) {
+      expect(density(batch, x, z)).toBeGreaterThan(65)
+    }
+    expect(batch.uniforms.uWashMap.value.image.data!.byteLength).toBe(65536)
+    batch.update(new Vector3(0, 9000, 0), new Vector3(), 0.003)
+    expect(batch.uniforms.uHasWash.value).toBe(false)
+  })
+
+  it('fills the plume between slow frames without changing the texture size', () => {
+    const yacht = createHullWake('eclipse')
+    const batch = createWakeBatch()
+    batch.fleet.add(yacht)
+    for (let n = 0; n <= 6; n++) yacht.wash.yacht(pose, n / 2, 1, 1, 0, 0, 0)
+    batch.update(new Vector3(0, 70, -180), new Vector3(), 0.002)
+    for (let z = -82; z >= -100; z--) expect(density(batch, 6, z)).toBeGreaterThan(32)
   })
 
   it('fades wash as it becomes too small to resolve and skips the upload at map scale', () => {

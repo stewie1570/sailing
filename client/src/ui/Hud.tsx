@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { leaveGame, useSession } from '../net/session'
 import { resetChallenge, startChallenge } from '../scene/challenge'
-import { useVessel } from '../scene/boat/vessel'
+import { expedition, useVessel } from '../scene/boat/vessel'
 import { formatDocking, speedKnots, telemetry } from '../scene/boat/telemetry'
 import { ChallengeBanner, ChallengeResult } from './ChallengeHud'
 import { HelmDock } from './HelmDock'
@@ -14,6 +14,7 @@ import { subscribeRenderFrame } from '../scene/framePacing'
 import { canFullscreen, enterFullscreen, exitFullscreen, fullscreenElement } from './fullscreen'
 
 function SimMenu() {
+  const vessel = useVessel()
   const [open, setOpen] = useState(false)
   const [fullscreen, setFullscreen] = useState(() => !!fullscreenElement())
   const [fullscreenOk] = useState(canFullscreen)
@@ -73,7 +74,7 @@ function SimMenu() {
           >
             Exit
           </button>
-          <button
+          {!expedition(vessel) && <button
             type="button"
             role="menuitem"
             onClick={() => {
@@ -82,7 +83,7 @@ function SimMenu() {
             }}
           >
             Challenge
-          </button>
+          </button>}
           {fullscreenOk && (
             <button
               type="button"
@@ -239,6 +240,8 @@ export function Hud({ loading }: { loading: boolean }) {
       <div className="hud hud-bottom">
         {loading
           ? 'Loading chart…'
+          : vessel === 'eclipse' ? 'Drag levers to set power · cyan marks show actual response'
+          : vessel === 'triton' ? 'Drag the stick to center to idle · surface and stop in the stern circle for pickup'
           : vessel === 'motor'
             ? 'Steer with ← → · throttle with ↑ ↓ · use short bursts to turn at low speed'
             : vessel === 'ferry'
@@ -250,7 +253,7 @@ export function Hud({ loading }: { loading: boolean }) {
       <NavMap />
       {session.role === 'host' || session.role === 'guest' ? <AisNote /> : null}
       <HelmDock />
-      <WheelSlider />
+      {!expedition(vessel) && <WheelSlider />}
     </>
   )
 }

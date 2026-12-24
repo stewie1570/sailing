@@ -3,9 +3,10 @@ import { useEffect, useRef } from 'react'
 import * as THREE from 'three'
 import { cameraGround, solidsNear } from './boat/collision'
 import { overFerryDeck, worldToShip } from './boat/ferryBridge'
+import { TRITON_EYE, tritonCockpit } from './boat/tritonView'
 import { rotateYaw } from './boat/physics'
 import { publishWheel, wheelScreen, wheelWorld } from './boat/telemetry'
-import { facingForward, sailHelmPitch } from './cameraDrive'
+import { cockpitDirection, cockpitOffset, facingForward, sailHelmPitch } from './cameraDrive'
 import {
   cameraNear,
   cargoBoxes,
@@ -48,6 +49,7 @@ export function CameraGuard() {
   const target = useRef(new THREE.Vector3())
   const shown = useRef(new THREE.Vector3())
   const tracking = useRef(false)
+  const seated = useRef(false)
 
   useFrame(() => {
     const orbit = readOrbit(controls)
@@ -81,6 +83,23 @@ export function CameraGuard() {
     }
 
     aim.current.copy(camera.position)
+    const distance = aim.current.distanceTo(orbit.target)
+    const cabin = body.cabin
+    const inBubble = cabin && tritonCockpit(distance, orbit.minDistance, seated.current)
+    const station = inBubble ? cabin : body.bridge
+    if (station) {
+      if (inBubble && !seated.current) {
+        // Snap forward even when the zoom started beside the boat.
+        cockpitOffset(aim.current, distance, station.orbitYaw, -0.14).add(orbit.target)
+      }
+      seated.current = true
+      camera.position.copy(body.bridge?.eye ?? TRITON_EYE).applyMatrix4(station.matrix)
+      cockpitDirection(camDir.subVectors(aim.current, orbit.target), station.orbitYaw, station.matrix)
+      target.current.copy(camera.position).add(camDir)
+    } else {
+      seated.current = false
+      target.current.copy(orbit.target)
+    }
     const around = solidsNear(body.world, camera.position.x, camera.position.z)
     const challenge = getChallenge()
     const cargo = cargoBoxes({
@@ -92,23 +111,28 @@ export function CameraGuard() {
     const boxes = cargo.length === 0 ? around.boxes : around.boxes.concat(cargo)
     const local = worldToShip(body, body.y, camera.position.x, camera.position.y, camera.position.z)
     const helm = body.kind === 'motor' && wheelWorld.on && motorHelmView(local, wheelWorld.hy - body.y)
-    target.current.copy(orbit.target)
     if (helm) {
       const { x: dx, z: dz } = rotateYaw(helm.x, 0, body.yaw)
       camera.position.set(camera.position.x + dx, body.y + helm.eye, camera.position.z + dz)
       target.current.set(body.x + dx, body.y + helm.look, body.z + dz)
     }
     // Allow the open space over the motorboat seat and the approach to the ferry chair.
-    const allowInsideHull = !!helm || (body.kind === 'ferry' && overFerryDeck(local.x, local.y, local.z))
+    const allowInsideHull = seated.current || !!helm || (body.kind === 'ferry' && overFerryDeck(local.x, local.y, local.z))
     const resolved = resolveChaseCamera({
       camera: camera.position,
       target: target.current,
       hull: body,
+      anchored: body.anchored,
       allowInsideHull,
       boxes,
       discs: around.discs,
       groundAt: (x, z) => cameraGround(body.world, x, z),
     })
+    if (body.kind === 'triton') {
+      const floor = cameraGround(body.world, resolved.x, resolved.z)
+      resolved.y = Math.max(resolved.y, floor + 0.45)
+      resolved.clearance = Math.min(resolved.clearance, resolved.y - floor)
+    }
     camera.position.set(resolved.x, resolved.y, resolved.z)
     camera.lookAt(target.current)
     if (body.kind === 'sail') {
@@ -122,7 +146,9 @@ export function CameraGuard() {
 
     const persp = camera as THREE.PerspectiveCamera
     if (persp.isPerspectiveCamera) {
-      const next = cameraNear(resolved.clearance)
+      // The open bridge has nearly a metre to its nearest rail. Give the
+      // depth buffer more precision than the close bubble cockpit allows.
+      const next = cameraNear(body.bridge ? 0.85 : seated.current ? 0 : resolved.clearance)
       if (Math.abs(persp.near - next) > 0.02) {
         persp.near = next
         persp.updateProjectionMatrix()

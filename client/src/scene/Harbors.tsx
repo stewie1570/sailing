@@ -1,7 +1,9 @@
 import { useMemo } from 'react'
 import * as THREE from 'three'
 import type { MapData } from '../map/mapData'
-import { BEACON_COLUMN, BEACON_LAMP, BEACONS, ROOF_CONE_RADIUS, ROOF_PAD, chartToWorld, type DockBox, type DockPile, roofHeight, townBuildings, type DeckSeam, type TownBuilding } from './harborLayout'
+import { BEACON_COLUMN, BEACON_LAMP, BEACONS, ROOF_CONE_RADIUS, ROOF_PAD, chartToWorld, type DockBox, type DockPile, pileBase, roofHeight, townBuildings, type DeckSeam, type TownBuilding } from './harborLayout'
+import { QUALITY_PRESETS, useQuality } from './quality'
+import { buildTerrain } from './terrainGrid'
 import { makePlankTexture, plankVertexShader } from './planks'
 
 const ROCK = new THREE.Color(0.62, 0.55, 0.45)
@@ -90,7 +92,7 @@ function gableGeometry() {
 }
 
 /** Unit box sits on y = 0, so a placement's y is the bottom of the piece. */
-function pushBox(list: Placement[], building: TownBuilding, lx: number, y: number, lz: number, sx: number, sy: number, sz: number, color: THREE.Color) {
+function pushBox(list: Placement[], building: Pick<TownBuilding, 'x' | 'z' | 'rotationY'>, lx: number, y: number, lz: number, sx: number, sy: number, sz: number, color: THREE.Color) {
   const c = Math.cos(building.rotationY)
   const s = Math.sin(building.rotationY)
   list.push({
@@ -109,7 +111,9 @@ function pushBox(list: Placement[], building: TownBuilding, lx: number, y: numbe
  * instanced cylinder, with no texture sample of their own.
  */
 export function Harbors({ map, docks, posts }: { map: MapData; docks: DockBox[]; posts: DockPile[] }) {
+  const quality = useQuality()
   const meshes = useMemo(() => {
+    const terrain = buildTerrain(map, ...QUALITY_PRESETS[quality].terrainSegments)
     const boxes: Placement[][] = [[], []]
     const wood: Placement[][] = [[], []]
     const piles: Placement[] = []
@@ -122,7 +126,7 @@ export function Harbors({ map, docks, posts }: { map: MapData; docks: DockBox[];
     const roofGeo = gableGeometry()
     const beaconGeo = new THREE.CylinderGeometry(BEACON_COLUMN.radiusTop, BEACON_COLUMN.radiusBottom, 1, 10, 1)
     beaconGeo.translate(0, 0.5, 0)
-    // Six sides. The top cap is the part you look down on; the base sits in the deck.
+    // One six-sided cylinder from the lakebed to each post cap.
     const pileGeo = new THREE.CylinderGeometry(0.94, 1, 1, 6, 1, false)
     pileGeo.translate(0, 0.5, 0)
     const planks = makePlankTexture()
@@ -137,6 +141,19 @@ export function Harbors({ map, docks, posts }: { map: MapData; docks: DockBox[];
         })
         continue
       }
+      if (box.yachtPier === 'berth') {
+        // Tall rubber fenders and yellow edge markings share the existing box batch.
+        const top = box.y + box.height
+        const edge = box.thickness / 2
+        for (const side of [-1, 1]) {
+          pushBox(boxes[0], box, 0, top + 0.005, side * (edge - 0.22),
+            box.length, 0.035, 0.33, new THREE.Color(0.99, 0.62, 0.04))
+          for (let i = -6; i <= 6; i++) {
+            pushBox(boxes[0], box, i * 16, box.y - 0.12, side * edge,
+              2.8, box.height, 0.36, new THREE.Color(0.038, 0.05, 0.06))
+          }
+        }
+      }
       wood[box.seam].push({
         position: new THREE.Vector3(box.x, box.y, box.z),
         rotationY: box.rotationY,
@@ -145,10 +162,11 @@ export function Harbors({ map, docks, posts }: { map: MapData; docks: DockBox[];
       })
     }
     for (const pile of posts) {
+      const base = pileBase(pile, terrain)
       piles.push({
-        position: new THREE.Vector3(pile.x, pile.y, pile.z),
+        position: new THREE.Vector3(pile.x, base, pile.z),
         rotationY: pile.rotationY,
-        scale: new THREE.Vector3(pile.radius, pile.height, pile.radius),
+        scale: new THREE.Vector3(pile.radius, pile.y + pile.height - base, pile.radius),
         color: woodTone(PILE_WOOD, pile.x, pile.z, 0.14),
       })
     }
@@ -239,7 +257,7 @@ export function Harbors({ map, docks, posts }: { map: MapData; docks: DockBox[];
       instanced(roofGeo, roofs),
       instanced(beaconGeo, beacons),
     ].filter((m): m is THREE.InstancedMesh => m !== null)
-  }, [map, docks, posts])
+  }, [map, docks, posts, quality])
 
   return <>{meshes.map((m, i) => <primitive key={i} object={m} />)}</>
 }

@@ -44,6 +44,108 @@ Regenerate map assets after editing `tools/mapgen/mapgen.mjs` or the source char
 cd tools/mapgen && npm install && npm run build   # writes client/public/map/*
 ```
 
+## Eclipse and Triton
+
+Choose **M/Y Eclipse + Triton 3300/6** before starting a solo outing or joining a room.
+You start at the yacht's helm with Triton secured in the stern cradle.
+Tap the vessel name on the panel to collapse the controls. The existing cargo challenges
+use the original three boats and their berths.
+
+### Keyboard and controller settings
+
+Open the **gear** beside the vessel name, even with the panel collapsed. Choose
+**Keyboard** or **Controller**, select a function, then press a key or controller
+button, pull a trigger or move a stick in the desired direction. Press **Esc** to
+cancel a selection. Reusing a control moves it to the new function. **Clear** removes
+one assignment. **Restore defaults** resets just the selected input type for this helm.
+Eclipse and Triton save separately in this browser, leaving the other boats' settings intact.
+
+By default, hold **Q/A** for the port main and **E/D** for starboard on Eclipse.
+Use **←/→** for the rudders, **Z/X** for bow thrust, **W/S** for pod power and
+**R/T** to rotate the pod. **Space** orders all stop. **1–4** select the outside,
+port, center and starboard views. When launch is clear, **G** deploys Triton.
+
+On Triton, use the arrow keys to drive and turn, **Space** to center the joystick,
+**W/S** to ascend or descend, **F/B** to flood or blow and **H** to hold ballast.
+**D** toggles depth hold and **C** toggles heading hold. On either vessel, **I/J/K/L**
+look around and **=** and **−** zoom in and out.
+
+### Eclipse bridge
+
+- Select **Center**, **Port wing** or **Starboard wing** to move between bridge stations.
+  Zooming all the way in from **Outside** also takes you to the center station.
+- Drag either main lever independently through neutral. The grey grips are orders, cyan dots show
+  actual positions or normalized RPM. **All stop** orders neutral and centres the helm. Allow for coasting.
+- The helm moves both rudders. They work in moving water with the pod off, including when coasting.
+  The two bow tunnels share one lever and lose effectiveness as speed increases.
+- Drag the dial around its circumference to point the stern pod relative to the bow. The white marker
+  sets the direction and the cyan arrow tracks the actual angle. Its lever can drive either way.
+  For sideways motion try both mains idle, full starboard bow thrust and about 75% pod ahead at 90°.
+  Adjust for wind and yaw. Approach a long, clear face parallel and slow, then idle all propulsion to tie up.
+- On a standard gamepad the left and right sticks control port and starboard power vertically.
+  Move the left stick horizontally for rudder and the right for bow thrust. D-pad left/right slews
+  the pod order. RT drives it ahead and LT reverses it.
+
+### Yacht piers and diving around Eclipse
+
+The **Mid** and **Near** chart views mark a 224 m yacht pier in gold outside each
+harbor's northern breakwater. Approach the lake side, parallel to the long face.
+At West Harbor use the east face. At East Harbor use the west face. Idle all propulsion
+and stay within 2.4 m of the face at less than 0.2 m/s for 3.5 seconds to tie up.
+
+The pod and rudders keep their angles when Triton launches. Look forward from
+behind the stern to see the twin screws, rudders and center pod. Approach the bow
+from either side to see both tunnel thrusters. Leave room for the timber piles when
+diving under a pier. The stone breakwaters extend to the lakebed.
+
+### Triton dive controls
+
+- The on-screen joystick holds forward, reverse and turn settings when released. Drag or tap
+  near the center to snap both axes to neutral. The vertical lever drives both lift jets
+  together and springs back on release. Vertical speed is positive on ascent.
+- Zoom all the way in to see through the cockpit bubble. The dive lights switch on underwater.
+- **Flood** adds water, **Blow** removes it and **Hold** stops the transfer. The centre tick marks
+  neutral trim at 125 kg. A little less ballast gives a passive rise.
+- **Hold depth** captures the current depth and uses thrust to compensate for drift. **Hold heading**
+  captures the current course. Manual vertical or turn commands release the corresponding hold.
+  The lakebed limits dives well before the reference depth.
+- On a standard gamepad steer and drive with the left stick. Use right stick Y for lift,
+  LB/RB to flood/blow while held, A for depth hold and B for heading hold.
+
+### Launch and recovery
+
+1. Find clear water behind the stern, press **All stop** and let Eclipse slow below 0.35 m/s
+   (about 0.68 kn). Press **Launch Triton**. The crew anchors Eclipse before lowering
+   Triton. The yacht keeps its position and heading throughout the dive, even in wind.
+   You take control of Triton once the hook is clear.
+2. Leave the highlighted circle or dive deeper than 1 m to enable pickup. The chart marks
+   the pickup point about 13 m behind the stern.
+3. Surface inside the circle, center the joystick and release vertical thrust. Switch off
+   any automatic holds that are applying thrust. Leave the ballast selector in any position
+   that keeps Triton at the surface. Stay steady below 0.25 m/s (about 0.49 kn) for two
+   seconds. Once the crane secures Triton on deck, the crew raises the anchor automatically
+   and you return to your previous bridge station. Existing mooring lines stay attached.
+
+### Simulation assumptions
+
+The designs are game references. Eclipse's actual underwater layout and carried sub are unverified.
+See [expeditionDynamics.ts](client/src/scene/boat/expeditionDynamics.ts) for tunable pulls, drag,
+inertias and device offsets. These are original game panels and simplified shapes.
+
+| Reference | M/Y Eclipse | Triton 3300/6 |
+| --- | --- | --- |
+| Dimensions | 162.5 m long, 143 m waterline, 22.4 m beam, 5.9 m draft | 4.55 × 3.6 × 2.4 m |
+| Mass | 11,600 t displacement | 11,000 kg at neutral trim |
+| Speed target | 21–25 kn | 3 kn |
+| Propulsion | Two 6.5 MW screws and rudders, 3.8 MW CO1400 pod, two 500 kW Brunvoll bow tunnels | Two horizontal and two vertical 12.5 kW thrusters |
+| Reference data | Blohm + Voss, 2010, 13,564 GT, diesel-electric, four roughly 6 MW generators | Six seats, 1,000 m depth limit, 4,000 kg main and 250 kg variable ballast, 45 kWh, 10+ h endurance |
+
+The screws and pod sit 65 m aft, with the screws 6 m either side. The linked rudders are 70 m aft
+behind the screws. The tunnels are 65 and 57 m forward. The sub uses a fixed main-ballast condition
+and a variable trim tank. The assumed buoyancy centre sits 0.25 m above the centre of gravity.
+Restoring torque and water damping stabilize pitch and roll. Endurance, generator dispatch and
+passenger loading are reference data only.
+
 ## Engine choice: three.js (via react-three-fiber)
 
 The goal is "looks realistic, runs on a 5-year-old iPad". three.js was chosen over Babylon.js / PlayCanvas /

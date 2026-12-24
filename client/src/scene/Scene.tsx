@@ -4,6 +4,7 @@ import { Suspense, use, useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { loadMapData, type MapData } from '../map/mapData'
 import { useMySlot } from '../net/session'
+import { Eclipse } from './boat/Expedition'
 import { Motorboat } from './boat/Motorboat'
 import { Boat } from './boat/Boat'
 import { Ferry } from './boat/Ferry'
@@ -27,6 +28,7 @@ import { MAX_FPS, perf, QUALITY_PRESETS, useQuality } from './quality'
 import { createFramePacer, notifyRenderFrame } from './framePacing'
 import { CameraGuard } from './CameraGuard'
 import { Sky } from './Sky'
+import { Seaweed } from './Seaweed'
 import { Terrain } from './Terrain'
 import { Trees } from './Trees'
 import { Water } from './Water'
@@ -118,11 +120,13 @@ function QualityApplier() {
 }
 
 function Lighting() {
+  const diver = useVessel() === 'triton'
   const sky = useRef<THREE.HemisphereLight>(null)
   const sun = useRef<THREE.DirectionalLight>(null)
 
+  // Update shared shader inputs before the world, then light the final camera.
+  useFrame(() => updateEnvironment(gameMinutes(), fogAmount(fogSeconds())), -0.5)
   useFrame(({ scene, gl, camera }) => {
-    updateEnvironment(gameMinutes(), fogAmount(fogSeconds()))
     const { hemiSky, hemiGround, sunColor, sunDirection, fogColor } = environment
     sky.current!.color.copy(hemiSky)
     sky.current!.groundColor.copy(hemiGround)
@@ -131,6 +135,12 @@ function Lighting() {
     if (scene.fog instanceof THREE.FogExp2) {
       scene.fog.color.copy(fogColor)
       scene.fog.density = environment.fogDensity
+      if (diver && camera.position.y < 0) {
+        sky.current!.color.setRGB(0.52, 0.76, 0.84)
+        sky.current!.groundColor.setRGB(0.23, 0.31, 0.37)
+        scene.fog.color.setHex(0x135369)
+        scene.fog.density = 0.034
+      }
     }
     const far = fogFarPlane(environment.fogAmount, environment.fogDensity)
     if (camera.far !== far) {
@@ -174,25 +184,30 @@ function World({ mapPromise }: { mapPromise: Promise<MapData> }) {
   // Keep the initial berth for the camera and the hull even if the roster changes.
   const assignedSlot = useMySlot()
   const [slot] = useState(assignedSlot)
-  const vessel = useVessel()
-  const PlayerBoat = vessel === 'motor' ? Motorboat : vessel === 'ferry' ? Ferry : Boat
+  const pilot = useVessel()
+  // The expedition stays mounted at its original berth through both handoffs.
+  const vessel = pilot === 'triton' ? 'eclipse' : pilot
+  const PlayerBoat = vessel === 'eclipse' ? Eclipse :
+    vessel === 'motor' ? Motorboat : vessel === 'ferry' ? Ferry : Boat
   const view = vesselView(vessel)
   const phone = usePhoneHelm()
   // The phone aim is the wheel, so the deck's 4.5 m floor would stop the lens
   // off the stern. The same floor, measured from the wheel, lands just behind it.
   const minDistance = phone && vessel === 'sail'
     ? helmMinDistance(helmLookLocal(helmHardware().wheel, WHEEL_RADIUS))
-    : view.minDistance
+    : vesselView(pilot).minDistance
 
   // Start just astern of the boat, close enough to read the hull. The boat keeps this
   // offset, and the view yaws with the helm about a second behind.
-  const spawn = useMemo(() => spawnPose(map, slot), [map, slot])
+  const spawn = useMemo(() => spawnPose(map, slot, vessel), [map, slot, vessel])
   const target = useMemo(() => new THREE.Vector3(spawn.x, view.look, spawn.z), [spawn, view.look])
 
   const camera = useThree((s) => s.camera)
   const controls = useThree((s) => s.controls)
+  // Only choose the starting angle once. A resize must not leave the bridge.
+  const [quarter] = useState(vessel === 'eclipse' && !phone ? 0.4 : 0)
   useEffect(() => {
-    const off = chaseOffset(spawn.yaw, view.back, view.height)
+    const off = chaseOffset(spawn.yaw + quarter, view.back, view.height)
     camera.position.set(spawn.x + off.x, off.y, spawn.z + off.z)
     const c = controls as unknown as { target?: THREE.Vector3; update?: () => void } | null
     if (c?.target) {
@@ -201,7 +216,7 @@ function World({ mapPromise }: { mapPromise: Promise<MapData> }) {
     } else {
       camera.lookAt(target)
     }
-  }, [camera, controls, spawn, target, view.back, view.height])
+  }, [camera, controls, spawn, target, view.back, view.height, quarter])
 
   // Dev-only handle for inspecting the scene from the browser console / automation.
   useEffect(() => {
@@ -221,9 +236,7 @@ function World({ mapPromise }: { mapPromise: Promise<MapData> }) {
 
   return (
     <>
-      <Lighting />
       <Sky cloudMap={map.textures.detail} />
-      <Terrain map={map} />
       <WindClock />
       <Trees map={map} />
       <Buoys map={map} />
@@ -253,6 +266,10 @@ function World({ mapPromise }: { mapPromise: Promise<MapData> }) {
       />
       <ChaseControlGain />
       <CameraGuard />
+      {/* Read the rendered eye after the guard has snapped it into the cabin. */}
+      <Lighting />
+      <Terrain map={map} />
+      {pilot === 'triton' && <Seaweed />}
     </>
   )
 }

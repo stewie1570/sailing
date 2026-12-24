@@ -1,0 +1,113 @@
+.expedition {
+  position: absolute;
+  container-type: inline-size;
+  bottom: max(8px, env(safe-area-inset-bottom));
+  right: max(8px, env(safe-area-inset-right));
+  z-index: 7;
+  width: min(360px, calc(100vw - 16px), calc(82vh - 60px));
+  color: #e5edf4;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  pointer-events: none;
+}
+.expedition > svg {
+  display: block;
+  width: 100%;
+  border-radius: 14px;
+  fill: currentColor;
+  font: 11px system-ui, sans-serif;
+  text-anchor: middle;
+  font-variant-numeric: tabular-nums;
+  pointer-events: auto;
+}
+.expedition svg text { pointer-events: none; text-shadow: 0 1px 2px #08121e; }
+.expedition g:focus:not(:focus-visible) { outline: none; }
+@media (max-width: 500px), (max-height: 500px) and (max-width: 950px) {
+  .expedition {
+    bottom: calc(max(6px, env(safe-area-inset-bottom)) + 46px);
+    width: min(360px, calc(100vw - 16px), calc(47vh - 40px));
+  }
+  .app:has(.expedition) .hud.navmap:not(.off) {
+    z-index: 9;
+    bottom: calc(max(6px, env(safe-area-inset-bottom)) + 46px);
+  }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .expedition { width: calc(80vh - 66px); }
+}
+.expedition g[role] { cursor: pointer; }
+.expedition-bar { display: flex; gap: 4px; justify-content: flex-end; }
+.expedition-bar button {
+  color: inherit;
+  border: 1px solid #66707c;
+  border-radius: 8px;
+  font: 600 12px system-ui, sans-serif;
+  padding: 7px 10px;
+  pointer-events: auto;
+  cursor: pointer;
+}
+.expedition-bar button:disabled { color: #ffd492; }
+@media (max-width: 1240px) {
+  .app:has(.expedition) .hud-bottom { display: none; }
+}
+
+.expedition-bar .helm-gear {
+  flex: none;
+  display: grid;
+  place-items: center;
+  padding: 6px;
+  width: 34px;
+}
+.expedition-settings {
+  margin: auto;
+  width: min(440px, calc(100vw - 32px));
+  pointer-events: auto;
+}
+.expedition-settings::backdrop { background: rgba(4, 10, 18, 0.55); }
+.expedition-settings .controller-modes { flex: none; }
+.bridge-views .short-view { display: none; }
+.expedition-bar .launch {
+  flex: 1;
+  color: #b8fff0;
+  border-color: #76d6bb;
+  background: rgb(9 73 72 / 76%);
+}
+.expedition-bar .launch:disabled { border-color: #66707c; background: rgb(8 18 30 / 65%); }
+.lift-status, .pickup-info {
+  background: rgb(8 18 30 / 72%);
+  padding: 8px;
+  border-radius: 8px;
+  font: 600 12px system-ui, sans-serif;
+  text-align: center;
+  color: #afffe9;
+}
+.lift-status progress { display: block; width: 100%; margin-top: 6px; accent-color: #74efc4; }
+.pickup-info { flex: 1; align-self: center; padding-block: 4px; }
+.anchor-status { display: block; font-size: 11px; color: #d9e5ef; }
+.bridge-views {
+  margin: 4px 0;
+  gap: 0;
+}
+.bridge-views button {
+  flex: 1 0 auto;
+  padding: 9px 3px;
+  border-radius: 0;
+}
+.bridge-views button + button { border-left: 0; }
+.bridge-views button:first-child { border-radius: 8px 0 0 8px; }
+.bridge-views button:last-child { border-radius: 0 8px 8px 0; }
+.bridge-views button[aria-pressed="true"] {
+  background: rgb(15 96 89 / 78%);
+  box-shadow: inset 0 -3px #74efc4;
+  color: white;
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .expedition:has(.bridge-views) { width: min(360px, calc(80vh - 78px)); }
+  .bridge-views button { padding: 7px 1px; }
+}
+@container (max-width: 272px) {
+  .bridge-views button span:first-child { display: none; }
+  .bridge-views .short-view { display: inline; }
+  .expedition-bar button { font-size: 11px; padding-inline: 3px; }
+}
