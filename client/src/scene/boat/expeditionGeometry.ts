@@ -94,6 +94,47 @@ export const eclipseShape = envelope(yacht, 5.9, 82, [
   { y0: 22, y1: 35, xz: outline([[-10, 4], [7, 4]]) },
 ])
 
+function boxSlice(x0: number, x1: number, z0: number, z1: number, y0: number, y1: number): HullSlice {
+  const left = Math.min(x0, x1), right = Math.max(x0, x1)
+  return { y0, y1, xz: new Float32Array([left, z0, right, z0, right, z1, left, z1]) }
+}
+
+function deckHouse(level: number): HullSlice {
+  const y = 6 + 3.7 * level
+  const w = (10.3 - level * 0.78) * 1.03
+  const aft = (-56 + level * 11) * 1.03
+  const bow = (46 - level * 6) * 1.03
+  return {
+    y0: y,
+    y1: y + 3.75,
+    xz: outline([[aft, w * 0.65], [aft + 5 * 1.03, w], [bow - 9 * 1.03, w], [bow, w * 0.53]]),
+  }
+}
+
+/**
+ * Camera envelope for Eclipse. The physics hull stays open above the waterline
+ * at the stern and bow, while the chase lens has to stay out of the decks,
+ * wings, crane and mast. Escape tests read slices only, so the spars stay empty.
+ */
+export const eclipseCameraShape: BoatShape = {
+  ...eclipseShape,
+  slices: [
+    ...eclipseShape.slices.filter((slice) => slice.y1 <= 6),
+    { y0: 5.7, y1: 7.25, xz: outline(yacht.map(([z, w]) => [z + Math.sign(z || 1) * 0.2, w * 1.02])) },
+    deckHouse(0), deckHouse(1), deckHouse(2), deckHouse(3),
+    boxSlice(-11.25, -5.95, 21.9, 26.1, 16.8, 18.15),
+    boxSlice(5.95, 11.25, 21.9, 26.1, 16.8, 18.15),
+    boxSlice(-5.9, -4.1, -77.9, -76.1, 6, 9.1),
+    boxSlice(-5.35, -1.65, -11.8, -5.2, 19.9, 26.8),
+    boxSlice(1.65, 5.35, -11.8, -5.2, 19.9, 26.8),
+    boxSlice(-5.4, -1.6, 0.1, 3.9, 24.8, 28.6),
+    boxSlice(1.6, 5.4, 0.1, 3.9, 24.8, 28.6),
+    boxSlice(-0.2, 0.2, 79.9, 80.5, 6, 8.6),
+    { y0: 20, y1: 35.2, xz: outline([[-10, 5.4], [7, 5.4]]) },
+  ],
+  spars: [],
+}
+
 // The skids, thrusters and crown of the pressure dome have different beams.
 export const tritonShape = envelope(sub, 1.5, 2.8, [
   { y0: -1.5, y1: -0.79, xz: outline([[-2.15, 0.6], [-1.95, 1.2], [1.78, 1.2], [2.1, 0.6]]) },

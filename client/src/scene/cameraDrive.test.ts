@@ -17,6 +17,7 @@ import {
   sailHelmPitch,
   stepChaseCamera,
 } from './cameraDrive'
+import { tritonCockpit } from './boat/tritonView'
 import { vesselView } from './boat/vessel'
 
 describe('steering slider view', () => {
@@ -31,6 +32,23 @@ describe('steering slider view', () => {
       }
     }
   })
+})
+
+it('keeps cabin look on the orbit sphere so the Triton view stays inside', () => {
+  const min = vesselView('triton').minDistance
+  const target = new THREE.Vector3(0, 0, 0)
+  for (const height of [6 / 60, -6 / 60]) {
+    const camera = { position: new THREE.Vector3(0, Math.tan(0.2) * min, -min).setLength(min) }
+    let seated = true
+    for (let i = 0; i < 180; i++) {
+      applyNudge(camera, target, { yaw: 0, height, distance: 1 }, min, true)
+      const distance = camera.position.distanceTo(target)
+      expect(distance).toBeCloseTo(min)
+      seated = tritonCockpit(distance, min, seated)
+      expect(seated).toBe(true)
+    }
+    expect(camera.position.y).toBeGreaterThan(target.y)
+  }
 })
 
 it('lets a controller zoom as close as the motorboat orbit controls', () => {

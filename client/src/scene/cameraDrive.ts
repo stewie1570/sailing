@@ -105,8 +105,18 @@ export function consumeCameraNudge(): Nudge {
   return next
 }
 
+/** Match the chase orbit: stay just above the look target, and stop short of straight overhead. */
+const LOOK_ELEVATION_MIN = 0.015
+const LOOK_ELEVATION_MAX = Math.PI / 2 - 0.02
+
 /** Move the chase camera by a nudge that has already been taken off the queue. */
-export function applyNudge(camera: Movable, target: { x: number; y: number; z: number }, next: Nudge, minDistance = 4.5) {
+export function applyNudge(
+  camera: Movable,
+  target: { x: number; y: number; z: number },
+  next: Nudge,
+  minDistance = 4.5,
+  lookOnSphere = false,
+) {
   if (next.yaw === 0 && next.height === 0 && next.distance === 1) return
 
   const range = Math.hypot(
@@ -136,13 +146,37 @@ export function applyNudge(camera: Movable, target: { x: number; y: number; z: n
     dy *= zoom
     dz *= zoom
   }
+  // Cabin and bridge look uses the orbit angles only. A vertical lift would
+  // change the radius and drop the close view back outside the vessel.
+  if (lookOnSphere && height !== 0) {
+    const radius = Math.hypot(dx, dy, dz) || 1
+    const horiz = Math.hypot(dx, dz)
+    const heading = Math.atan2(dx, dz)
+    const elevation = clamp(
+      Math.atan2(dy, horiz) + height / radius,
+      LOOK_ELEVATION_MIN,
+      LOOK_ELEVATION_MAX,
+    )
+    const flat = Math.cos(elevation) * radius
+    camera.position.set(
+      target.x + Math.sin(heading) * flat,
+      target.y + Math.sin(elevation) * radius,
+      target.z + Math.cos(heading) * flat,
+    )
+    return
+  }
   const y = clamp(target.y + dy + height, target.y + 0.2, target.y + 48)
   camera.position.set(target.x + dx, y, target.z + dz)
 }
 
 /** Apply and clear the pending nudge. Orbit controls read the camera afterwards and keep their limits. */
-export function applyCameraNudge(camera: Movable, target: { x: number; y: number; z: number }, minDistance?: number) {
-  applyNudge(camera, target, consumeCameraNudge(), minDistance)
+export function applyCameraNudge(
+  camera: Movable,
+  target: { x: number; y: number; z: number },
+  minDistance?: number,
+  lookOnSphere = false,
+) {
+  applyNudge(camera, target, consumeCameraNudge(), minDistance, lookOnSphere)
 }
 
 /** Where the chase picture is centred, in ship-local metres. */

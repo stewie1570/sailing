@@ -250,6 +250,8 @@ export function resolveChaseCamera(query: ChaseQuery): ChasePose {
     point = pose(clear(edge) ? edge : shortestEscape(zoom, target, clear, limit, aft))
     gap = mainsheetGap(sheet, point)
   }
+  // Escaping the driven hull can push the lens back into the anchored yacht.
+  if (query.anchored) point = escapeHull(point, target, query.anchored, margin)
   if (query.anchored) gap = Math.min(gap, hullSkinGap(query.anchored, point))
   const clearance = Math.min(gap, measure(point, hull, boxes, discs, query.groundAt))
   return { x: point.x, y: point.y, z: point.z, clearance }

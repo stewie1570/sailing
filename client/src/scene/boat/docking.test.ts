@@ -186,6 +186,17 @@ describe('automatic mooring', () => {
   })
 })
 
+it('draws thicker mooring lines for Eclipse than for the ferry', () => {
+  const yacht = createMooringLines(chart, 'eclipse')
+  const ferry = createMooringLines(chart, 'ferry')
+  const sail = createMooringLines(chart)
+  expect(yacht.mesh.geometry.parameters.radiusTop).toBeGreaterThan(ferry.mesh.geometry.parameters.radiusTop)
+  expect(ferry.mesh.geometry.parameters.radiusTop).toBeGreaterThan(sail.mesh.geometry.parameters.radiusTop)
+  yacht.dispose()
+  ferry.dispose()
+  sail.dispose()
+})
+
 describe('ferry mooring', () => {
   const pods = { bowAz: 0, sternAz: 0, bowThrust: 0, sternThrust: 0 }
   const slips = berthsFor('ferry')

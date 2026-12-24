@@ -2,7 +2,7 @@ import { Vector3, type Mesh } from 'three'
 import { expect, it } from 'vitest'
 import { hullSkinGap } from '../cameraClip'
 import { buildEclipseDrive } from './eclipseDrive'
-import { buildEclipse, buildTriton, eclipseShape, tritonShape } from './expeditionGeometry'
+import { buildEclipse, buildTriton, eclipseCameraShape, eclipseShape, tritonShape } from './expeditionGeometry'
 import type { BoatShape } from './geometry'
 
 function outside(mesh: Mesh, shape: BoatShape, highest = Infinity) {
@@ -23,6 +23,7 @@ it('encloses the rendered sub, underwater hull and moving gear within a millimet
   try {
     expect(outside(tender, tritonShape)).toBeLessThan(0.001)
     expect(outside(ship, eclipseShape, -1)).toBeLessThan(0.001)
+    expect(outside(ship, eclipseCameraShape)).toBeLessThan(0.001)
     for (let i = 0; i < 12; i++) {
       drive.update(0.17, 1, -1, i % 2 ? 1 : -1, i * Math.PI / 6, 0.5, 1)
       expect(outside(drive.mesh, eclipseShape)).toBeLessThan(0.001)

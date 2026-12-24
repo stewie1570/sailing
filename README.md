@@ -99,14 +99,16 @@ and stay within 2.4 m of the face at less than 0.2 m/s for 3.5 seconds to tie up
 The pod and rudders keep their angles when Triton launches. Look forward from
 behind the stern to see the twin screws, rudders and center pod. Approach the bow
 from either side to see both tunnel thrusters. Leave room for the timber piles when
-diving under a pier. The stone breakwaters extend to the lakebed.
+diving under a pier. The stone breakwaters extend to the lakebed. The outside
+camera stays off Eclipse's decks, wings and crane while you move around the sub.
+Eclipse's mooring lines are heavier than the ferry's.
 
 ### Triton dive controls
 
 - The joystick and vertical thrust lever follow the gamepad, keys or touch directly.
   Release to return to neutral. The vertical lever drives both lift jets together.
   Vertical speed is positive on ascent.
-- Zoom all the way in to see through the cockpit bubble. The dive lights switch on underwater.
+- Zoom all the way in to see through the cockpit bubble. Look up and down stays inside that view until you zoom out. The dive lights switch on underwater.
   The cockpit joystick and thrust lever follow your commands, even with the on-screen
   controls collapsed. The instruments show ballast, active holds, depth and vertical speed.
 - **Flood** adds water, **Blow** removes it and **Hold** stops the transfer. The centre tick marks

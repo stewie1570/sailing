@@ -1,7 +1,7 @@
 import { Line3, Matrix4, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 import { MOTOR_WHEEL, motorShape } from './boat/motorGeometry'
-import { eclipseShape, tritonShape } from './boat/expeditionGeometry'
+import { eclipseCameraShape, tritonShape } from './boat/expeditionGeometry'
 import { vesselView } from './boat/vessel'
 import type { CameraBox } from './boat/collision'
 import { boatShape, buildJib, buildSpin, CARGO_DECK, rigFrame, TRAVELER } from './boat/geometry'
@@ -31,13 +31,30 @@ function findInside() {
 }
 
 it('keeps the Triton chase camera clear of the anchored stern during pickup', () => {
-  const anchored = { x: 0, y: 0, z: 0, yaw: 0, shape: eclipseShape }
+  const anchored = { x: 0, y: 0, z: 0, yaw: 0, shape: eclipseCameraShape }
   const sub = { x: 0, y: 0, z: -89, yaw: Math.PI, shape: tritonShape }
   const camera = { x: 0, y: 3.7, z: -79 }
   const resolved = resolveChaseCamera({ camera, target: sub, hull: sub, anchored })
   expect(resolved.z).toBeLessThan(-81.25)
   expect(hullSkinGap(anchored, resolved)).toBeGreaterThanOrEqual(CAMERA_MARGIN)
   expect(hullSkinGap(sub, resolved)).toBeGreaterThanOrEqual(CAMERA_MARGIN)
+})
+
+it('keeps the Triton outside camera out of the yacht decks, crane and bridge wings', () => {
+  const anchored = { x: 0, y: 0, z: 0, yaw: 0, shape: eclipseCameraShape }
+  const sub = { x: 16, y: 0, z: -70, yaw: 0, shape: tritonShape }
+  for (const camera of [
+    { x: 0, y: 6.6, z: -70 },
+    { x: -5, y: 8.4, z: -77 },
+    { x: 0, y: 6.5, z: 62 },
+    { x: 10.4, y: 17.4, z: 24 },
+    { x: 0, y: 12, z: 0 },
+  ]) {
+    expect(hullSkinGap(anchored, camera), JSON.stringify(camera)).toBeLessThan(CAMERA_MARGIN)
+    const resolved = resolveChaseCamera({ camera, target: sub, hull: sub, anchored })
+    expect(hullSkinGap(anchored, resolved), JSON.stringify(camera)).toBeGreaterThanOrEqual(CAMERA_MARGIN - 0.03)
+    expect(hullSkinGap(sub, resolved), JSON.stringify(camera)).toBeGreaterThanOrEqual(CAMERA_MARGIN - 0.03)
+  }
 })
 
 describe('motorboat helm zoom', () => {
