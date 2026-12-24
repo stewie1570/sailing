@@ -8,7 +8,7 @@ import { rotateYaw } from './boat/physics'
 import { publishWheel, wheelScreen, wheelWorld } from './boat/telemetry'
 import { cockpitDirection, cockpitOffset, facingForward, sailHelmPitch } from './cameraDrive'
 import {
-  cameraBlockedByAnchored,
+  anchoredViewBlocked,
   cameraNear,
   cargoBoxes,
   chaseBody,
@@ -119,28 +119,31 @@ export function CameraGuard() {
     }
     // Allow the open space over the motorboat seat and the approach to the ferry chair.
     const allowInsideHull = seated.current || !!helm || (body.kind === 'ferry' && overFerryDeck(local.x, local.y, local.z))
+    // Cockpit, bridge and helm cameras ride inside the driven hull. That hull
+    // already has the collision, so the lens stays where the vessel put it.
+    const insideVessel = seated.current || !!helm
     const resolved = resolveChaseCamera({
       camera: camera.position,
       target: target.current,
       hull: body,
       anchored: body.anchored,
       allowInsideHull,
+      insideVessel,
       boxes,
       discs: around.discs,
       groundAt: (x, z) => cameraGround(body.world, x, z),
     })
-    // The orbit aim can sit inside the anchored yacht while the picture swings
-    // clear. Damping then keeps steering that hidden aim, and the view walks
-    // off the sub after the sailor lets go. Keep the swung position as the
-    // aim the next orbit reads.
-    if (!seated.current && body.kind === 'triton' && body.anchored
-      && cameraBlockedByAnchored(body.anchored, aim.current)) {
-      aim.current.set(resolved.x, resolved.y, resolved.z)
-    }
-    if (body.kind === 'triton') {
+    if (!insideVessel && body.kind === 'triton') {
       const floor = cameraGround(body.world, resolved.x, resolved.z)
       resolved.y = Math.max(resolved.y, floor + 0.45)
       resolved.clearance = Math.min(resolved.clearance, resolved.y - floor)
+    }
+    // The chase camera can meet the yacht while the look target is still clear.
+    // Leaving that blocked aim in place holds the picture on the hull while the
+    // sub keeps closing. Keep the cleared position as the aim the next frame carries.
+    if (!insideVessel && body.kind === 'triton' && body.anchored
+      && anchoredViewBlocked(body.anchored, aim.current, target.current)) {
+      aim.current.set(resolved.x, resolved.y, resolved.z)
     }
     camera.position.set(resolved.x, resolved.y, resolved.z)
     camera.lookAt(target.current)

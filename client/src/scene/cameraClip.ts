@@ -12,6 +12,8 @@ import { carHalfLength, carHalfWidth, carLayout } from './carGeometry'
  * parcel or a dock. The picture is held a short way outside those solids.
  * The aim the sailor set is left alone, so once the bow or the parcel is
  * out of the way the view returns to the distance they chose.
+ * A camera inside the driven vessel skips this clip. The hull collision
+ * already keeps that vessel, and the lens inside it, out of the yacht.
  *
  * The near plane starts at 1.5 m. That far in front of the lens, a surface
  * opens up while the camera is still outside it. {@link cameraNear} shrinks
@@ -81,6 +83,11 @@ export interface ChaseQuery {
    * collision shape. Keep the world and cargo checks there.
    */
   allowInsideHull?: boolean
+  /**
+   * The lens is inside the vessel the sailor is driving. That hull already
+   * stops at the yacht, the shore and the harbour, so the camera stays with it.
+   */
+  insideVessel?: boolean
   boxes?: readonly CameraBox[]
   discs?: readonly CameraDisc[]
   groundAt?: (x: number, z: number) => number
@@ -213,6 +220,9 @@ export function resolveChaseCamera(query: ChaseQuery): ChasePose {
   const target = query.target
   const hull = query.hull ?? null
   const allow = query.allowInsideHull === true
+  if (query.insideVessel) {
+    return { x: point.x, y: point.y, z: point.z, clearance: 40 }
+  }
 
   // When reversing through the pickup circle the orbit can cross the transom.
   // The cabin eye stays on the old hull exit. Its look target sits ahead of
@@ -436,9 +446,8 @@ export function cameraBlockedByAnchored(hull: ChaseHull, point: Vec, margin = CA
   return !clearOfAnchored(hull, point, deck, margin, allowHigh)
 }
 
-/** The lens is outside the yacht and the hull does not stand between it and the look target. */
-function yachtViewClear(point: Vec, target: Vec, hull: ChaseHull, margin: number) {
-  if (cameraBlockedByAnchored(hull, point, margin)) return false
+/** The yacht hull does not stand between the lens and the look target. */
+function sightClearOfAnchored(point: Vec, target: Vec, hull: ChaseHull) {
   for (let i = 1; i < 12; i++) {
     const t = i / 12
     const sample = {
@@ -449,6 +458,17 @@ function yachtViewClear(point: Vec, target: Vec, hull: ChaseHull, margin: number
     if (hullSkinGap(hull, sample) < 0) return false
   }
   return true
+}
+
+/** The lens is outside the yacht and the hull does not stand between it and the look target. */
+function yachtViewClear(point: Vec, target: Vec, hull: ChaseHull, margin: number) {
+  if (cameraBlockedByAnchored(hull, point, margin)) return false
+  return sightClearOfAnchored(point, target, hull)
+}
+
+/** True when the outside lens, or the line to the look target, meets the anchored yacht. */
+export function anchoredViewBlocked(hull: ChaseHull, point: Vec, target: Vec, margin = CAMERA_MARGIN) {
+  return !yachtViewClear(point, target, hull, margin)
 }
 
 /**

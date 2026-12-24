@@ -102,6 +102,9 @@ from either side to see both tunnel thrusters. Leave room for the timber piles w
 diving under a pier. The stone breakwaters extend to the lakebed. The outside
 camera stays off Eclipse's decks, wings and crane while you move around the sub.
 If that orbit meets the yacht, the view swings around the sub and stays with it.
+The outside camera still uses its own collision, so the lens stays off the yacht.
+Inside the cockpit the camera stays with Triton, and the sub's own collision is
+what stops the view.
 Eclipse's mooring lines are heavier than the ferry's.
 
 ### Triton dive controls
