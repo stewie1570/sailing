@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import type { MapData } from '../map/mapData'
+import { terrainMeshHeight, type Terrain } from './terrainGrid'
 import { FERRY_BEAM, FERRY_LOA, MOTOR_BEAM, MOTOR_LOA, SAIL_BEAM, SAIL_LOA, type VesselKind } from './boat/vessel'
 
 const WALK = 14
@@ -129,6 +130,7 @@ export interface HarborPiece {
   slip?: 'sail'
   /** Quay, raised lip or side wall built for a ferry landing. */
   ferryTerminal?: Terminal
+  yachtPier?: 'berth' | 'access'
   /** 0 keeps the surface. 1 gives way where another dock crosses it. */
   seam: DeckSeam
 }
@@ -324,7 +326,16 @@ function terminalPieces(terminal: Terminal, mpp: number): HarborPiece[] {
   return out
 }
 
-/** Moles, walkways, sail fingers and ferry linkspans. The meshes, the collision and the chart share this list. */
+// T-head piers run north-south in deep water outside the north arms.
+// The access walks land on the breakwaters, clear of both buoyed approaches.
+const YACHT_PIERS = [
+  { x: 149, y: 213, arm: 133, lake: 1 },
+  { x: 796, y: 504, arm: 820, lake: -1 },
+]
+const PIER_LENGTH = 224
+const PIER_WIDTH = 14
+
+/** The 3D model, collision and chart share these docks and breakwaters. */
 export function harborPieces(metersPerPixel = CHART_MPP): HarborPiece[] {
   const out: HarborPiece[] = []
   MARINAS.forEach((marina, harbor) => {
@@ -332,6 +343,12 @@ export function harborPieces(metersPerPixel = CHART_MPP): HarborPiece[] {
     marina.segments.forEach((seg, index) => {
       out.push({ ...seg, harbor, seam: index % 2 === 0 ? 0 : 1 })
     })
+    const pier = YACHT_PIERS[harbor]
+    const half = PIER_LENGTH / (2 * metersPerPixel)
+    out.push({ x0: pier.x, y0: pier.y - half, x1: pier.x, y1: pier.y + half,
+      thickness: PIER_WIDTH, harbor, kind: 'deck', yachtPier: 'berth', seam: 0 })
+    out.push({ x0: pier.arm, y0: pier.y, x1: pier.x, y1: pier.y,
+      thickness: 7, harbor, kind: 'deck', yachtPier: 'access', seam: 1 })
     for (const comb of marina.combs) {
       out.push({ x0: comb.x0, y0: comb.y0, x1: comb.x1, y1: comb.y1, thickness: WALK, kind: 'deck', harbor, seam: 0 })
       // Leave a fairway behind the rows for ferries to turn out of their slips.
@@ -375,9 +392,13 @@ function bowYaw(nx: number, ny: number) {
   return Math.atan2(nx, ny)
 }
 
-/** Sail slips are the water between adjacent fingers. Ferry slips are the linkspan pockets. */
+/** Yacht berths are alongside the outer piers. Sailboats and ferries use inner slips. */
 export function berths(metersPerPixel = CHART_MPP): Slip[] {
-  const out: Slip[] = []
+  const out: Slip[] = YACHT_PIERS.map(({ x, y, lake }, i) => ({
+    id: 'eclipse-' + i, kind: 'eclipse',
+    px: x + lake * (PIER_WIDTH / 2 + 11.2 + 1) / metersPerPixel,
+    py: y, yaw: 0, length: PIER_LENGTH, width: 32,
+  }))
   for (const marina of MARINAS) {
     marina.combs.forEach((comb, combIndex) => {
       const frame = combFrame(comb, marina.basin)
@@ -443,6 +464,7 @@ export function randomBerth(kind: VesselKind, random: () => number = Math.random
 
 /** The slip is big enough for that hull, with water left on every side. */
 export function berthFits(berth: Slip) {
+  if (berth.kind === 'eclipse') return berth.length >= 162.5 + 4 && berth.width >= 22.4 + 4
   if (berth.kind === 'motor') return berth.length >= MOTOR_LOA + 4 && berth.width >= MOTOR_BEAM + 4
   if (berth.kind === 'ferry') return berth.length >= FERRY_LOA + 4 && berth.width >= FERRY_BEAM + 4
   return berth.length >= SAIL_LOA + 4 && berth.width >= SAIL_BEAM + 4
@@ -544,6 +566,7 @@ export interface DockBox {
   thickness: number
   kind: Kind
   ferryTerminal?: Terminal
+  yachtPier?: 'berth' | 'access'
   /** 0 draws in front of a crossing dock. 1 is the piece that gives way. */
   seam: DeckSeam
 }
@@ -557,34 +580,36 @@ export function dockBoxes(map: MapData): DockBox[] {
     const dy = seg.y1 - seg.y0
     const lenPx = Math.hypot(dx, dy)
     if (lenPx < 0.4) continue
-    const length = lenPx * m + (seg.kind === 'finger' ? 1.5 : 6)
+    const length = lenPx * m + (seg.yachtPier ? 0 : seg.kind === 'finger' ? 1.5 : 6)
     const mole = seg.kind === 'mole'
+    // Keep all deck tops at their original elevations. Stone arms are solid
+    // down to the chart floor, with room to dive between the timber piles.
+    const bottom = mole ? -64 : seg.yachtPier === 'berth' ? -1.1 : -0.55
     const cx = (seg.x0 + seg.x1) / 2
     const cy = (seg.y0 + seg.y1) / 2
     out.push({
       x: (cx - map.width / 2) * m,
       z: (cy - map.height / 2) * m,
-      y: mole ? -1.5 : 0.2,
+      y: bottom,
       rotationY: -Math.atan2(dy, dx),
       length,
-      height: mole ? 4.3 : 0.7,
+      height: (mole ? 2.8 : 0.9) - bottom,
       thickness: seg.thickness,
       kind: seg.kind,
       ferryTerminal: seg.ferryTerminal,
+      yachtPier: seg.yachtPier,
       seam: seg.seam,
     })
   }
   return out
 }
 
-/**
- * Timber piles standing through the deck. The centre line stays far enough
- * inside the box that the post never reaches the slip, so collision and the
- * camera clip keep the dock list they already have. One instanced cylinder
- * draws every pile. A shaft below the deck would be hidden by the deck mesh
- * and by water that is opaque from the helm, so the post starts in the deck
- * and rises above it.
- */
+/** Extend each post to the rendered bed. The exposed portion still defines
+ * the line tie-off point and lamp height independently of the water depth. */
+export function pileBase(pile: DockPile, terrain: Terrain) {
+  return Math.min(pile.dock.y, terrainMeshHeight(terrain, pile.x, pile.z) - 0.65)
+}
+
 const PILE_SPACING = 16
 const PILE_END_INSET = 2.4
 /** Planks left between the biggest post and the dock face. */
@@ -600,7 +625,7 @@ export interface DockPile {
   lamp: boolean
   x: number
   z: number
-  /** Bottom of the post, sunk a little into the deck. */
+  /** Base of the exposed cap, sunk a little into the deck. */
   y: number
   rotationY: number
   /** Cylinder radius in metres. The mesh is authored at radius 1. */

@@ -358,7 +358,7 @@ export function NavMap() {
         ctx.save()
         ctx.translate((a.x + b.x) / 2, (a.y + b.y) / 2)
         ctx.rotate(Math.atan2(dy, dx))
-        ctx.fillStyle = kindColor[piece.kind]
+        ctx.fillStyle = piece.yachtPier === 'berth' ? '#ffcf53' : kindColor[piece.kind]
         ctx.fillRect(-len / 2 - 0.6, -thick / 2, len + 1.2, thick)
         ctx.restore()
       }
@@ -375,6 +375,16 @@ export function NavMap() {
       ctx.font = '600 11px Segoe UI, sans-serif'
       ctx.textAlign = 'center'
       ctx.lineWidth = 3
+      if (chartSpan !== 'lake') {
+        for (const piece of pieces) {
+          if (piece.yachtPier !== 'berth') continue
+          const point = chartTo(piece.x0, piece.y0)
+          ctx.strokeStyle = '#102033'
+          ctx.fillStyle = '#ffdb71'
+          ctx.strokeText('Yacht pier', point.x, point.y - 6)
+          ctx.fillText('Yacht pier', point.x, point.y - 6)
+        }
+      }
       // Near mode already names the harbor in the title. Lake and Mid keep the name
       // just above the basin so it does not cover the slips.
       if (chartSpan !== 'near') {

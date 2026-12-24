@@ -3,12 +3,14 @@ import { fileURLToPath } from 'node:url'
 import { inflateSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
 import { MapData, type MapTextures } from '../map/mapData'
-import { blocked, colliderWorld } from './boat/collision'
+import { dockingTimer } from './boat/docking'
+import { aft, launchClear } from './boat/cradle'
+import { blocked, colliderWorld, solidsNear } from './boat/collision'
 import { hullShape } from './boat/shapes'
 import { dockPoint } from './challenge'
 import { QUALITY_PRESETS } from './quality'
 import { buildTerrain, terrainMeshHeight } from './terrainGrid'
-import { CHART_MPP, berthsFor, chartToWorld, dockBoxes, dockPiles, houseSeat, townBuildings, type DockBox } from './harborLayout'
+import { CHART_MPP, berthsFor, berthFits, inHarbor, pileBase, chartToWorld, dockBoxes, dockPiles, houseSeat, townBuildings, type DockBox } from './harborLayout'
 
 const chart = { width: 1024, height: 768, metersPerPixel: CHART_MPP } as MapData
 
@@ -79,7 +81,7 @@ describe('dock seams', () => {
         }
       }
     }
-    expect(shoreJoins).toBe(4)
+    expect(shoreJoins).toBe(6) // Four marina walks and two yacht pier heads.
     expect(crossings).toBeGreaterThan(10)
     expect(moleJoins).toBeGreaterThan(0)
   })
@@ -262,7 +264,7 @@ describe('marinas on the shipped chart', () => {
   )
 
   it('connects every sail finger to a deck that reaches dry ground at every resolution', () => {
-    const wood = dockBoxes(map).filter(d => d.kind !== 'mole' && !d.ferryTerminal)
+    const wood = dockBoxes(map).filter(d => d.kind !== 'mole' && !d.ferryTerminal && !d.yachtPier)
     const walks = wood.filter(d => d.kind === 'deck' && d.seam === 1)
     expect(walks).toHaveLength(4)
     for (const preset of Object.values(QUALITY_PRESETS)) {
@@ -276,6 +278,51 @@ describe('marinas on the shipped chart', () => {
     for (const finger of wood.filter(d => d.kind === 'finger')) {
       const deck = wood.find(d => d.kind === 'deck' && overlapMetres(d, finger) > 0)
       expect(deck && walks.some(walk => overlapMetres(walk, deck) > 0)).toBe(true)
+    }
+  })
+
+  it('has a connected deep-water yacht pier outside each basin with room to moor and launch', () => {
+    const docks = dockBoxes(map)
+    const piers = docks.filter(d => d.yachtPier === 'berth')
+    const slips = berthsFor('eclipse')
+    expect(piers).toHaveLength(2)
+    expect(slips).toHaveLength(2)
+    for (const preset of Object.values(QUALITY_PRESETS)) {
+      const world = colliderWorld(map, preset.terrainSegments, preset.treeFraction, hullShape('triton'))
+      for (const [i, pier] of piers.entries()) {
+        const walk = docks.find(d => d.yachtPier === 'access' && overlapMetres(pier, d) > 0)!
+        expect(docks.some(d => d.kind === 'mole' && overlapMetres(walk, d) > 0)).toBe(true)
+        const slip = slips[i]
+        expect(berthFits(slip)).toBe(true)
+        const { x, z } = chartToWorld(map, slip.px, slip.py)
+        expect(inHarbor(map, x, z)).toBe(false)
+        for (const yaw of [0, Math.PI]) {
+          const pose = { x, z, yaw, yawRate: 0, speed: 0, sway: 0 }
+          const tick = dockingTimer('eclipse')
+          tick(0, docks, pose, false, false)
+          expect(tick(4, docks, pose, false, false)).toEqual({ state: 'moored', dock: pier })
+          expect(launchClear(world, aft(pose), [], 0)).toBe(true)
+          for (let dx = 0; dx <= 100; dx += 10) {
+            expect(blocked(world, x + dx * Math.sign(x - pier.x), z, yaw, 0, hullShape('eclipse'))).toBe(false)
+          }
+        }
+      }
+    }
+  })
+
+  it('runs the visible posts into the bed, blocks a dive through them and leaves gaps open', () => {
+    const preset = QUALITY_PRESETS.low
+    const world = colliderWorld(map, preset.terrainSegments, preset.treeFraction, hullShape('triton'))
+    const docks = dockBoxes(map)
+    const piles = dockPiles(docks)
+    for (const pile of piles) {
+      expect(pileBase(pile, world.terrain)).toBeLessThan(terrainMeshHeight(world.terrain, pile.x, pile.z))
+    }
+    for (const dock of docks.filter(d => d.yachtPier === 'berth')) {
+      const p = piles.find(p => p.dock === dock)!
+      expect(blocked(world, p.x, p.z, 0, -7)).toBe(true)
+      expect(blocked(world, p.x, p.z + 8, 0, -7)).toBe(false)
+      expect(solidsNear(world, p.x, p.z).discs.some(d => d.x === p.x && d.z === p.z && d.y0 < -7)).toBe(true)
     }
   })
 
