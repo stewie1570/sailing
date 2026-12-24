@@ -24,7 +24,7 @@ export const expeditionActions = {
     action('portAstern', 'Engines', 'Port throttle astern', 'KeyA', axis(1, 1)),
     action('stbdAhead', 'Engines', 'Starboard throttle ahead', 'KeyE', axis(3, -1)),
     action('stbdAstern', 'Engines', 'Starboard throttle astern', 'KeyD', axis(3, 1)),
-    action('stop', 'Engines', 'All stop', 'Space'),
+    action('stop', 'Engines', 'All stop', 'Space', button(0)),
     action('rudderPort', 'Steering', 'Rudder to port', 'ArrowLeft', axis(0, -1)),
     action('rudderStbd', 'Steering', 'Rudder to starboard', 'ArrowRight', axis(0, 1)),
     action('bowPort', 'Steering', 'Bow thrust to port', 'KeyZ', axis(2, -1)),

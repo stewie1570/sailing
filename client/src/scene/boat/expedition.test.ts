@@ -4,13 +4,13 @@ import type { PadSample } from '../../input/gamepad'
 import type { MapData } from '../../map/mapData'
 import type { ShipMessage } from '../../net/protocol'
 import { CHART_MPP, type DockBox } from '../harborLayout'
-import { blocked, hullPenetration, type ColliderWorld } from './collision'
+import { blocked, hullClearance, hullPenetration, type ColliderWorld } from './collision'
 import { aft, anchorYacht, HOLD_SECONDS, launchClear, launchReady, LIFT_SECONDS, newCradle, recoveryReady, stepCradle } from './cradle'
 import { dockingTimer } from './docking'
-import { bridge, dive, driveExpedition, resetExpedition, stick, sub } from './expeditionControls'
+import { dive, driveExpedition, resetExpedition, stick, sub } from './expeditionControls'
 import { bridgeOrders, diveOrders, eclipse, stepEclipse, stepTriton, subState, triton, wrap, yachtLoad } from './expeditionDynamics'
 import { buildEclipse, buildTriton, eclipseShape, tritonShape } from './expeditionGeometry'
-import { spawnPose } from './physics'
+import { clearDiveCeiling, spawnPose } from './physics'
 import { hullShape } from './shapes'
 import { slingPosition } from './useSternRig'
 import { MS_TO_KN } from './wind'
@@ -172,6 +172,46 @@ describe('fleet and controls', () => {
     }
   })
 
+  it('allows diving under the raised stern but stops at its underside, drive and keel', () => {
+    function contact(x: number, z: number, depth: number) {
+      const pen = hullPenetration(tritonShape, x, z, 0, -depth, 0, 0, 0, 0, Infinity, eclipseShape)
+      // The other helm must see the same contact, including after a turn.
+      const reverse = hullPenetration(eclipseShape, 0, 0, Math.PI / 2, 0, z, -x, Math.PI / 2, -depth, Infinity, tritonShape)
+      expect(reverse).toBeCloseTo(pen)
+      const gap = hullClearance(tritonShape, x, z, 0, -depth, 0, 0, 0, 0, eclipseShape)
+      expect(gap === 0).toBe(pen > 0)
+      return pen > 0
+    }
+    expect(contact(0, -82, 0)).toBe(false)
+    expect(contact(0, -80, 0)).toBe(true)
+    expect(contact(0, -80, 3)).toBe(false)
+    expect(contact(0, -71, 3)).toBe(false)
+    expect(contact(0, -71, 2)).toBe(true)
+    expect(contact(0, eclipse.podZ, 3)).toBe(true)
+    for (const side of [-1, 1]) {
+      const x = side * eclipse.screwX
+      expect(contact(x, eclipse.rudderZ, 4)).toBe(true)
+      expect(contact(x, eclipse.screwZ, 4)).toBe(true)
+      expect(contact(x, eclipse.screwZ, 7)).toBe(false)
+      expect(contact(x, -59, 4)).toBe(true)
+    }
+    expect(contact(0, -55, 4)).toBe(true)
+    expect(contact(0, -55, 7)).toBe(false)
+    expect(contact(0, 77, 5)).toBe(false)
+  })
+
+  it('lets the falling keel nudge a diver down without ejecting it sideways or through the bed', () => {
+    const diver = { depth: 6.85, down: -0.1 }
+    const blockedAt = (depth: number) =>
+      hullPenetration(tritonShape, 0, 0, 0, -depth, 0, 0, 0, -0.1, Infinity, eclipseShape) > 0
+    clearDiveCeiling(diver, depth => depth > 6.9 || blockedAt(depth))
+    expect(diver.depth).toBe(6.85)
+    clearDiveCeiling(diver, blockedAt)
+    expect(diver.depth).toBeCloseTo(6.93, 2)
+    expect(diver.down).toBe(0)
+    expect(blockedAt(diver.depth)).toBe(false)
+  })
+
   it('rejects a moving, powered, shallow or obstructed launch', () => {
     const site = aft(idle)
     const other: ShipMessage = { ...idle, ...site, kind: 'motor', sink: 0, playerId: 'M', name: 'M',
@@ -330,7 +370,7 @@ describe('fleet and controls', () => {
     expect(c).toEqual(newCradle())
   })
 
-  it('latches the stick, limits diagonal input and snaps to neutral near center', () => {
+  it('respects touch input, limits diagonal input and snaps to neutral near center', () => {
     stick(0.6, -0.4)
     driveExpedition('triton', [], dt)
     expect(dive).toMatchObject({ ahead: 0.6, turn: -0.4 })
@@ -349,8 +389,6 @@ describe('fleet and controls', () => {
     expect(dive).toMatchObject({ ahead: 1, turn: 1, ballast: 1, depthTarget: 6, up: 0.25 })
     driveExpedition('triton', [], dt)
     expect(dive).toMatchObject({ ahead: 0, turn: 0, ballast: 0, up: 0.25 })
-    driveExpedition('eclipse', [pad], dt)
-    expect(bridge).toMatchObject({ port: 1, starboard: 0, rudder: 1 })
   })
 
   it('batches each vessel into one low-poly draw', () => {

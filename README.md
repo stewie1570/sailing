@@ -74,6 +74,7 @@ look around and **=** and **−** zoom in and out.
 
 - Select **Center**, **Port wing** or **Starboard wing** to move between bridge stations.
   Zooming all the way in from **Outside** also takes you to the center station.
+  On the starboard wing, the helm sits on the left and the chart controls on the right.
 - Drag either main lever independently through neutral. The grey grips are orders, cyan dots show
   actual positions or normalized RPM. **All stop** orders neutral and centres the helm. Allow for coasting.
 - The helm moves both rudders. They work in moving water with the pod off, including when coasting.
@@ -84,7 +85,9 @@ look around and **=** and **−** zoom in and out.
   Adjust for wind and yaw. Approach a long, clear face parallel and slow, then idle all propulsion to tie up.
 - On a standard gamepad the left and right sticks control port and starboard power vertically.
   Move the left stick horizontally for rudder and the right for bow thrust. D-pad left/right slews
-  the pod order. RT drives it ahead and LT reverses it.
+  the pod order. RT increases pod power ahead and LT moves it toward reverse.
+  Keys and gamepad inputs move the levers. Release to keep the setting. Push a little
+  for fine adjustments or all the way for faster movement. **A** orders all stop.
 
 ### Yacht piers and diving around Eclipse
 
@@ -100,10 +103,12 @@ diving under a pier. The stone breakwaters extend to the lakebed.
 
 ### Triton dive controls
 
-- The on-screen joystick holds forward, reverse and turn settings when released. Drag or tap
-  near the center to snap both axes to neutral. The vertical lever drives both lift jets
-  together and springs back on release. Vertical speed is positive on ascent.
+- The joystick and vertical thrust lever follow the gamepad, keys or touch directly.
+  Release to return to neutral. The vertical lever drives both lift jets together.
+  Vertical speed is positive on ascent.
 - Zoom all the way in to see through the cockpit bubble. The dive lights switch on underwater.
+  The cockpit joystick and thrust lever follow your commands, even with the on-screen
+  controls collapsed. The instruments show ballast, active holds, depth and vertical speed.
 - **Flood** adds water, **Blow** removes it and **Hold** stops the transfer. The centre tick marks
   neutral trim at 125 kg. A little less ballast gives a passive rise.
 - **Hold depth** captures the current depth and uses thrust to compensate for drift. **Hold heading**

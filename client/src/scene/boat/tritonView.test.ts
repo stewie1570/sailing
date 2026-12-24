@@ -2,7 +2,8 @@ import { Euler, Matrix4, Raycaster, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 import { buildTriton } from './expeditionGeometry'
 import { cockpitDirection } from '../cameraDrive'
-import { diveLightPower, TRITON_EYE, tritonCockpit } from './tritonView'
+import { buildTritonHardware } from './tritonHardware'
+import { consoleFace, diveLightPower, TRITON_EYE, tritonCockpit } from './tritonView'
 import { vesselView } from './vessel'
 
 describe('Triton dive view', () => {
@@ -31,6 +32,40 @@ describe('Triton dive view', () => {
     expect(hits(0, -0.6)).toBeGreaterThan(0)
     hull.geometry.dispose()
     hull.material.dispose()
+  })
+
+  it('pivots the joystick and thrust lever independently on the pilot-facing panel', () => {
+    const controls = buildTritonHardware()
+    const { joystick, thrust } = controls
+    const stickBase = joystick.position.clone(), leverBase = thrust.position.clone()
+    const tips = () => {
+      joystick.updateMatrix()
+      thrust.updateMatrix()
+      return {
+        grip: new Vector3(0, 0, 142).applyMatrix4(joystick.matrix).applyMatrix4(consoleFace),
+        handle: new Vector3(0, 0, 106).applyMatrix4(thrust.matrix).applyMatrix4(consoleFace),
+      }
+    }
+    try {
+      controls.update(0, 0, 0)
+      const idle = tips()
+      controls.update(1, 0, 0)
+      // Local negative X is starboard when looking toward the bow.
+      expect(tips().grip.x).toBeLessThan(idle.grip.x)
+      expect(tips().handle).toEqual(idle.handle)
+      controls.update(0, 1, -1)
+      expect(tips().grip.z).toBeGreaterThan(idle.grip.z)
+      expect(tips().handle.y).toBeLessThan(idle.handle.y)
+      controls.update(0, -1, 1)
+      expect(tips().grip.z).toBeLessThan(idle.grip.z)
+      expect(tips().handle.y).toBeGreaterThan(idle.handle.y)
+      expect(joystick.position).toEqual(stickBase)
+      expect(thrust.position).toEqual(leverBase)
+      controls.update(0, 0, 0)
+      expect(tips()).toEqual(idle)
+    } finally {
+      controls.dispose()
+    }
   })
 
   it('fades the lamp in over the first metre of a dive', () => {

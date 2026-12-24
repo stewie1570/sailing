@@ -5,7 +5,7 @@ import { eachFreshShip, myPlayerId } from '../../net/session'
 import { QUALITY_PRESETS, useQuality } from '../quality'
 import { type ColliderWorld, blocked, colliderWorld, hullClearance, hullOverlap, hullPenetration } from './collision'
 import type { DockingStatus } from './docking'
-import { diveHeight, integrate, spawnPose, type Pose } from './physics'
+import { clearDiveCeiling, diveHeight, integrate, spawnPose, type Pose } from './physics'
 import {
   beginSink, clearWreck, decideRam, freshWreck, holdStill, noteClaim,
   RAM_TOUCH, RESPAWN_SAFE_MS, resumeBerth, stepWreck, type RamContact,
@@ -89,11 +89,12 @@ export function useLocalHull(map: MapData, slot: number, kind: VesselKind, share
       }
       let boatHit = false
       let ramSpeed = pose.speed
-      const hit = (x: number, z: number, yaw: number, probe = false) => {
-        const heave = diveHeight(x, z, time, dive?.depth)
+      const anchorY = anchored ? diveHeight(anchored.x, anchored.z, time) : 0
+      const hit = (x: number, z: number, yaw: number, probe = false, depth = dive?.depth) => {
+        const heave = diveHeight(x, z, time, depth)
         if (blocked(world, x, z, yaw, heave)) return true
         if (anchored && hullPenetration(world.shape, x, z, yaw, heave,
-          anchored.x, anchored.z, anchored.yaw, diveHeight(anchored.x, anchored.z, time),
+          anchored.x, anchored.z, anchored.yaw, anchorY,
           0.001, hullShape('eclipse')) > 0) return true
         for (let i = 0; i < fleetCount; i++) {
           const other = fleet[i]
@@ -114,6 +115,9 @@ export function useLocalHull(map: MapData, slot: number, kind: VesselKind, share
           }
         }
         return false
+      }
+      if (dive && anchored && dive.depth > 1.5) {
+        clearDiveCeiling(dive, depth => hit(pose.x, pose.z, pose.yaw, true, depth))
       }
       // Resolve vertical travel at the previous XZ before the planar sweep.
       // This also stops an ascent beneath a ship or pontoon.

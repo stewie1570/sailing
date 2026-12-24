@@ -1,0 +1,36 @@
+import { Vector3, type Mesh } from 'three'
+import { expect, it } from 'vitest'
+import { hullSkinGap } from '../cameraClip'
+import { buildEclipseDrive } from './eclipseDrive'
+import { buildEclipse, buildTriton, eclipseShape, tritonShape } from './expeditionGeometry'
+import type { BoatShape } from './geometry'
+
+function outside(mesh: Mesh, shape: BoatShape, highest = Infinity) {
+  const body = { x: 0, y: 0, z: 0, yaw: 0, shape }
+  const vertex = new Vector3()
+  const positions = mesh.geometry.attributes.position
+  let gap = 0
+  for (let i = 0; i < positions.count; i++) {
+    vertex.fromBufferAttribute(positions, i)
+    if (vertex.y <= highest) gap = Math.max(gap, hullSkinGap(body, vertex))
+  }
+  return gap
+}
+
+it('encloses the rendered sub, underwater hull and moving gear within a millimetre', () => {
+  const drive = buildEclipseDrive()
+  const ship = buildEclipse(), tender = buildTriton()
+  try {
+    expect(outside(tender, tritonShape)).toBeLessThan(0.001)
+    expect(outside(ship, eclipseShape, -1)).toBeLessThan(0.001)
+    for (let i = 0; i < 12; i++) {
+      drive.update(0.17, 1, -1, i % 2 ? 1 : -1, i * Math.PI / 6, 0.5, 1)
+      expect(outside(drive.mesh, eclipseShape)).toBeLessThan(0.001)
+    }
+  } finally {
+    for (const mesh of [tender, ship, drive.mesh]) {
+      mesh.geometry.dispose()
+      mesh.material.dispose()
+    }
+  }
+})

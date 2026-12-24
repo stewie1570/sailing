@@ -101,6 +101,9 @@ export function ExpeditionSetup({ kind, onClose }: { kind: ExpeditionKind; onClo
         {!keyboard && <p className="controller-status" role="status">
           {pads.length ? pads.map(p => shortPadName(p.id)).join(' · ') : 'Connect a controller and press a button to wake it.'}
         </p>}
+        <p className="controller-help">{kind === 'eclipse'
+          ? 'Hold to move each lever. Release to leave it in place. Use All stop for neutral.'
+          : 'Release movement controls to center the joystick and thrust lever.'}</p>
         <p className="controller-help">Select a function, then {keyboard ? 'press a key' : 'press a button or move a stick'}.
           {' '}Reusing an input moves it to the new function. Changes save automatically for {boat}.</p>
         <button className="controller-match" onClick={() => {

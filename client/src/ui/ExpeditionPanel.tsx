@@ -63,47 +63,54 @@ function Lever({ x, y, name, value, set, response, horizontal = false, span = 46
       <rect x="-26" y={-span - 10} width="52" height={span * 2 + 20} fill="transparent" />
       <rect x="-7" y={-span} width="14" height={span * 2} rx="7" fill="#111820" stroke="#738391" />
       <path d="M-21 0H21" stroke="#aebfce" />
-      <rect x="-15" y={-span * value - 10} width="30" height="20" rx="5" fill="#8d9dab" stroke="#c4d0da" />
-      <circle cx="-20" cy={-span * response} r="3.5" fill={readout} />
+      {spring ? <>
+        <line y2={-span * value} stroke="#bccad6" strokeWidth="7" />
+        <rect x="-19" y={-span * value - 9} width="38" height="18" rx="5" fill={readout} />
+        <rect x="-14" y={-span * value - 9} width="28" height="18" rx="2" fill="#354352" stroke="#bccad6" />
+      </> : <rect x="-15" y={-span * value - 10} width="30" height="20" rx="5" fill="#8d9dab" stroke="#c4d0da" />}
+      <circle cx={spring ? -25 : -20} cy={-span * response} r="3.5" fill={readout} />
     </g>
   </g>
 }
 
-function Bridge() {
+function Bridge({ compact }: { compact: boolean }) {
   const dialAngle = degrees(bridge.az)
   return <>
     <g fill="none" stroke="#536473">
-      <rect x="11" y="11" width="164" height="185" rx="8" />
-      <rect x="184" y="11" width="165" height="185" rx="8" />
-      <rect x="11" y="204" width="338" height="169" rx="8" />
+      {compact ? <path d="M8 166H352 M208 8V160 M180 172V232" /> : <>
+        <rect x="11" y="11" width="164" height="185" rx="8" />
+        <rect x="184" y="11" width="165" height="185" rx="8" />
+        <rect x="11" y="204" width="338" height="169" rx="8" />
+      </>}
     </g>
-    {(['port', 'starboard'] as const).map((key, i) => {
-      const x = 52 + i * 81
-      return <g key={key}>
-        <text x={x} y="30" fill={i ? stbd : port} fontWeight="bold">{i ? 'STBD MAIN' : 'PORT MAIN'}</text>
-        <text x={x} y="48">AHEAD</text>
-        <Lever x={x} y={105} name={i ? 'Starboard main' : 'Port main'} value={bridge[key]}
+    {(['port', 'starboard', 'pod'] as const).map((key, i) => {
+      const pod = key === 'pod'
+      const x = compact ? 39 + i * 66 : pod ? 65 : 52 + i * 81
+      const y = compact ? 82 : pod ? 295 : 105
+      const name = pod ? 'Azipod thrust' : i ? 'Starboard main' : 'Port main'
+      const title = pod ? 'AZIPOD' : i ? 'STBD MAIN' : 'PORT MAIN'
+      return <g key={key} transform={`translate(${x} ${y})`}>
+        <text y={compact ? -62 : -74} fill={pod ? undefined : i ? stbd : port} fontWeight="bold">{title}</text>
+        <text y={compact ? -47 : -57}>AHEAD</text>
+        <Lever x={0} y={0} span={compact ? 36 : 46} name={name} value={bridge[key]}
           set={v => { bridge[key] = v }} response={actual[key]} />
-        <text x={x} y="168">ASTERN</text>
-        <text x={x} y="185" fill={readout}>{percent(actual[key])}</text>
+        <text y={compact ? 57 : 63}>ASTERN</text>
+        <text x={pod && !compact ? 52 : 0} y={compact ? 74 : pod ? 4 : 80} fill={readout}>{percent(actual[key])}</text>
       </g>
     })}
-    <text x="266" y="30" fontWeight="bold">BOW THRUSTER</text>
-    <Lever x={266} y={65} name="Bow thruster" horizontal span={57} value={bridge.bow}
-      set={v => { bridge.bow = v }} response={actual.bow} />
-    <text x="213" y="98" fill={port}>PORT</text><text x="319" y="98" fill={stbd}>STBD</text>
-    <text x="266" y="98" fill={readout}>{percent(actual.bow)}</text>
-    <text x="266" y="119" fontWeight="bold">RUDDERS</text>
-    <Lever x={266} y={152} name="Rudder helm" horizontal span={57} value={bridge.rudder}
-      set={v => { bridge.rudder = v }} response={actual.rudder} />
-    <text x="213" y="185" fill={port}>PORT</text><text x="319" y="185" fill={stbd}>STBD</text>
-    <text x="266" y="185" fill={readout}>{Math.round(35 * actual.rudder)}°</text>
-    <text x="65" y="222" fontWeight="bold">AZIPOD</text>
-    <text x="65" y="239">AHEAD</text>
-    <Lever x={65} y={295} name="Azipod thrust" value={bridge.pod} set={v => { bridge.pod = v }} response={actual.pod} />
-    <text x="65" y="359">ASTERN</text>
-    <text x="117" y="299" fill={readout}>{percent(actual.pod)}</text>
-    <g transform="translate(244 280)" role="slider" tabIndex={0} aria-label="Azipod azimuth"
+    {(['bow', 'rudder'] as const).map((key, i) => {
+      const x = compact ? 90 + i * 180 : 266
+      const y = compact ? 205 : 65 + i * 87
+      return <g key={key} transform={`translate(${x} ${y})`}>
+        <text y={compact ? -25 : -34} fontWeight="bold">{i ? 'RUDDERS' : 'BOW THRUSTER'}</text>
+        <Lever x={0} y={0} name={i ? 'Rudder helm' : 'Bow thruster'} horizontal span={57} value={bridge[key]}
+          set={v => { bridge[key] = v }} response={actual[key]} />
+        <text x="-53" y={compact ? 25 : 33} fill={port}>PORT</text>
+        <text x="53" y={compact ? 25 : 33} fill={stbd}>STBD</text>
+        <text y={compact ? 25 : 33} fill={readout}>{i ? Math.round(35 * actual.rudder) + '°' : percent(actual.bow)}</text>
+      </g>
+    })}
+    <g transform={compact ? 'translate(282 74)' : 'translate(244 280)'} role="slider" tabIndex={0} aria-label="Azipod azimuth"
       aria-valuemin={0} aria-valuemax={360} aria-valuenow={dialAngle}
       onKeyDown={e => {
         if (e.key === 'Home') setAzimuth(0)
@@ -121,12 +128,13 @@ function Bridge() {
       <path transform={`rotate(${-actual.az * 180 / Math.PI})`} d="M-5 7L0 -34 5 7Z" fill={readout} />
       <circle r="5" fill="#8497a9" stroke="white" />
     </g>
-    <text x="244" y="360">SET {dialAngle}°<tspan fill={readout}> · ACTUAL {degrees(actual.az)}°</tspan></text>
+    <text x={compact ? 282 : 244} y={compact ? 156 : 360}>SET {dialAngle}°<tspan fill={readout}> · ACTUAL {degrees(actual.az)}°</tspan></text>
   </>
 }
 
 function DivePanel() {
-  const length = Math.max(1, Math.hypot(dive.ahead, dive.turn))
+  const reach = 33 / Math.max(1, Math.hypot(dive.ahead, dive.turn))
+  const x = dive.turn * reach, y = -dive.ahead * reach
   return <>
     <g fill="none" stroke="#495666">
       <rect x="12" y="12" width="201" height="183" rx="8" />
@@ -139,14 +147,15 @@ function DivePanel() {
       <text x="180" y="221">BALLAST CONTROL</text>
     </g>
     <g transform="translate(112 114)" role="group" aria-label="Horizontal joystick"
-      {...drag((x, y) => stick(-y / 39, x / 39))}>
+      {...drag((x, y) => stick(-y / 39, x / 39), () => stick(0, 0))}>
       <circle r="48" fill="#131c25" stroke="#758799" strokeWidth="2" />
       <path d="M0 -47 V47 M-47 0 H47" stroke="#647482" strokeDasharray="3 4" />
       <circle r="31" fill="#354352" stroke="#697b8b" />
       <circle r="7" fill="none" stroke="#b6e8ef" strokeDasharray="2 2" />
-      <g transform={`translate(${dive.turn * 33 / length} ${-dive.ahead * 33 / length})`}>
-        <circle r="21" fill="#8695a5" stroke="#bccad6" />
-        <circle cx="-4" cy="-5" r="15" fill="#9dabb9" />
+      <line x2={x} y2={y} stroke="#bccad6" strokeWidth="10" />
+      <g transform={`translate(${x} ${y})`}>
+        <circle r="20" fill="#354352" stroke="#bccad6" strokeWidth="3" />
+        <circle r="10" fill="#ffb342" />
       </g>
     </g>
     <text x="112" y="54">FORWARD</text><text x="112" y="180">REVERSE</text>
@@ -205,6 +214,9 @@ export function ExpeditionPanel({ kind }: { kind: ExpeditionKind }) {
   const [, refresh] = useReducer(n => n + 1, 0)
   const [collapsed, collapse] = useState(false)
   const yacht = kind === 'eclipse'
+  const [shortScreen] = useState(() => window.matchMedia('(max-height: 500px), (max-width: 500px) and (max-height: 740px)'))
+  const compact = yacht && shortScreen.matches
+  const height = compact ? 240 : 384
   useEffect(() => {
     let previous = 0
     return subscribeRenderFrame(now => {
@@ -215,7 +227,8 @@ export function ExpeditionPanel({ kind }: { kind: ExpeditionKind }) {
     Eclipse anchored · {cradle.phase === 'launching' ? 'Launching Triton' : 'Recovering Triton'}
     <progress max={1} value={cradle.phase === 'launching' ? cradle.travel : 1 - cradle.travel} />
   </div>
-  return <section className="expedition" onPointerDown={() => refresh()} onClick={() => refresh()}>
+  return <section className={`expedition ${kind}${compact ? ' compact-bridge' : ''}`}
+    data-view={yacht ? bridgeCamera.active : undefined} onPointerDown={() => refresh()} onClick={() => refresh()}>
     <div className="expedition-bar">
       {yacht && <button className="launch" disabled={!!cradle.reason}
         onClick={() => { cradle.requested = true }}>{cradle.reason || 'Launch Triton'}</button>}
@@ -231,9 +244,9 @@ export function ExpeditionPanel({ kind }: { kind: ExpeditionKind }) {
     </div>
     {editing && <ExpeditionSetup kind={kind} onClose={() => setEditing(false)} />}
     {yacht && <BridgeViews />}
-    {!collapsed && <svg viewBox="0 0 360 384" aria-label={yacht ? 'Eclipse bridge' : 'Triton controls'}>
-      <rect x="2" y="2" width="356" height="380" rx="14" fill="none" stroke="#66707c" />
-      {yacht ? <Bridge /> : <DivePanel />}
+    {!collapsed && <svg viewBox={`0 0 360 ${height}`} aria-label={yacht ? 'Eclipse bridge' : 'Triton controls'}>
+      <rect x="2" y="2" width="356" height={height - 4} rx="14" fill="none" stroke="#66707c" />
+      {yacht ? <Bridge compact={compact} /> : <DivePanel />}
     </svg>}
   </section>
 }
