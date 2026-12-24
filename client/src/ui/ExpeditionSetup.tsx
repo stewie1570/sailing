@@ -22,12 +22,15 @@ function padLabel(binding: Binding, pads: PadSample[]) {
 
 export function ExpeditionSetup({ kind, onClose }: { kind: ExpeditionKind; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
+  const selectedRef = useRef<HTMLButtonElement>(null)
   const [profile, setProfile] = useState(() => profileFor(kind))
   const [type, setType] = useState<InputType>('key')
   const [listening, listen] = useState<ExpeditionAction | null>(null)
   const [pads, setPads] = useState(readPads)
   const keyboard = type === 'key'
   const rows = expeditionActions[kind]
+  // Follow the displayed order across groups and stay on the last row, as on the sailboat.
+  const nextAction = listening && (rows[rows.findIndex(row => row.id === listening) + 1]?.id ?? listening)
   const boat = kind === 'eclipse' ? 'Eclipse' : 'Triton'
 
   useEffect(() => {
@@ -37,17 +40,21 @@ export function ExpeditionSetup({ kind, onClose }: { kind: ExpeditionKind; onClo
   }, [])
 
   useEffect(() => {
+    selectedRef.current?.scrollIntoView({ block: 'nearest' })
+  }, [listening])
+
+  useEffect(() => {
     if (!keyboard || !listening) return
     const capture = (event: KeyboardEvent) => {
       if (event.key === 'Escape' || event.key === 'Tab' || event.altKey || event.ctrlKey || event.metaKey) return
       event.preventDefault()
       if (event.repeat || !event.code || event.code === 'Unidentified') return
       setProfile(assignInput(kind, listening, 'key', event.code))
-      listen(null)
+      listen(nextAction)
     }
     window.addEventListener('keydown', capture, true)
     return () => window.removeEventListener('keydown', capture, true)
-  }, [kind, keyboard, listening])
+  }, [kind, keyboard, listening, nextAction])
 
   useEffect(() => {
     if (keyboard) return
@@ -60,14 +67,14 @@ export function ExpeditionSetup({ kind, onClose }: { kind: ExpeditionKind; onClo
           const hit = captureInput(previous.find(p => p.index === pad.index) ?? null, pad)
           if (!hit) continue
           setProfile(assignInput(kind, listening, 'pad', hit))
-          listen(null)
+          listen(nextAction)
           break
         }
       }
       previous = next
     }, listening ? 30 : 400)
     return () => clearInterval(timer)
-  }, [kind, keyboard, listening])
+  }, [kind, keyboard, listening, nextAction])
 
   return createPortal(
     <dialog ref={dialog} className="controller-modal expedition-settings" aria-labelledby="setup-title"
@@ -119,7 +126,8 @@ export function ExpeditionSetup({ kind, onClose }: { kind: ExpeditionKind; onClo
             return <Fragment key={id}>
               {group !== rows[i - 1]?.group && <div className="controller-group">{group}</div>}
               <div className={'controller-row' + (selected ? ' selected' : '')}>
-                <button className="controller-pick" aria-pressed={selected} onClick={() => listen(selected ? null : id)}>
+                <button ref={selected ? selectedRef : undefined} className="controller-pick"
+                  aria-pressed={selected} onClick={() => listen(selected ? null : id)}>
                   {label}
                   <span className="controller-bind" aria-live="polite">
                     {selected ? (keyboard ? 'Press a key…' : 'Press a button or move a stick…') : name || 'Unassigned'}
