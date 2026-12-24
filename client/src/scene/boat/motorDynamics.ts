@@ -1,8 +1,10 @@
 import { driftForces, type DriftConditions, WATERLINE } from './drift'
-import { RUDDER_LOCK } from './dynamics'
 import type { Pose } from './physics'
 import { holdStill } from './ram'
 import { MOTOR_BEAM, MOTOR_LOA } from './vessel'
+
+/** Full helm swings the outboard nearly athwartships. The sloop rudder stops at 35°. */
+export const OUTBOARD_LOCK = (80 * Math.PI) / 180
 
 // Pathfinder 2500 sea trial mass. Inertia estimated from length and beam.
 // SI units throughout. See README for calibration and assumptions.
@@ -32,7 +34,7 @@ const NORMAL_SLOPE = 1.25
  * reverses with sternway and can only remove energy in neutral.
  */
 export function outboardForces(pose: Pose, throttle: number, steering: number) {
-  const angle = steering * RUDDER_LOCK
+  const angle = steering * OUTBOARD_LOCK
   const c = Math.cos(angle)
   const s = Math.sin(angle)
   const u = pose.speed

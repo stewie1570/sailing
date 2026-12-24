@@ -2,7 +2,7 @@ import { Matrix4, Ray, Raycaster, Triangle, Vector3 } from 'three'
 import { expect, it } from 'vitest'
 import { buildMainsail, buildSailboat, buildSpin, buildWheel, poseMainsail, poseSpin, rigFrame, spinFrame } from './geometry'
 import { SHEET_MAX, spinTrim } from './sail'
-import { RUDDER_LOCK } from './dynamics'
+import { OUTBOARD_LOCK } from './motorDynamics'
 import { MOTOR_Z } from './motorDynamics'
 import { buildMotorboat, buildOutboard, MOTOR_WHEEL } from './motorGeometry'
 import { hullShape } from './shapes'
@@ -90,7 +90,7 @@ it('fits the motorboat deck to its hull and keeps the outboard inside the collis
   }
   expect(shape.radius).toBeLessThan(hullShape('sail').radius)
   engine.position.z = MOTOR_Z
-  for (const angle of [-RUDDER_LOCK, 0, RUDDER_LOCK]) {
+  for (const angle of [-OUTBOARD_LOCK, 0, OUTBOARD_LOCK]) {
     engine.rotation.y = angle
     engine.updateMatrixWorld()
     const points = engine.geometry.getAttribute('position')

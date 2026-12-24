@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Vector3 } from 'three'
 import { RUDDER_LOCK } from './dynamics'
+import { OUTBOARD_LOCK } from './motorDynamics'
 import { POD_Z } from './ferryDynamics'
 import { MOTOR_Z } from './motorDynamics'
 import { createEngineWash, createWashBatch, PROP_Z } from './wash'
@@ -73,8 +74,8 @@ describe('propeller turbulence', () => {
     wash.outboard(pose, 1.1, 0, 0)
     const batch = createWashBatch()
     batch.update(new Set([{ wash }]), new Vector3())
-    const z = MOTOR_Z - 4.9 * Math.cos(RUDDER_LOCK)
-    const x = 4.9 * Math.sin(RUDDER_LOCK)
+    const z = MOTOR_Z - 4.9 * Math.cos(OUTBOARD_LOCK)
+    const x = 4.9 * Math.sin(OUTBOARD_LOCK)
     expect(density(batch, -x, z)).toBeGreaterThan(80)
     expect(density(batch, x, z)).toBeGreaterThan(80)
     expect(density(batch, 0, z)).toBe(0)
@@ -101,8 +102,8 @@ describe('propeller turbulence', () => {
     wash.outboard(turned, 30000, 1, 1)
     const { frame, samples } = wash.jets[0]
     const ahead = frame.clone()
-    expect(ahead.x).toBeCloseTo(MOTOR_Z + PROP_Z * Math.cos(RUDDER_LOCK))
-    expect(ahead.w).toBeCloseTo(Math.sin(RUDDER_LOCK))
+    expect(ahead.x).toBeCloseTo(MOTOR_Z + PROP_Z * Math.cos(OUTBOARD_LOCK))
+    expect(ahead.w).toBeCloseTo(Math.sin(OUTBOARD_LOCK))
     wash.outboard(turned, 30000.01, -0.5, 1)
     expect(frame.x).toBeCloseTo(ahead.x)
     expect(frame.y).toBeCloseTo(ahead.y)
