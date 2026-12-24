@@ -74,6 +74,7 @@ look around and **=** and **−** zoom in and out.
 
 - Select **Center**, **Port wing** or **Starboard wing** to move between bridge stations.
   Zooming all the way in from **Outside** also takes you to the center station.
+  On the starboard wing, the helm sits on the left and the chart controls on the right.
 - Drag either main lever independently through neutral. The grey grips are orders, cyan dots show
   actual positions or normalized RPM. **All stop** orders neutral and centres the helm. Allow for coasting.
 - The helm moves both rudders. They work in moving water with the pod off, including when coasting.
@@ -84,7 +85,9 @@ look around and **=** and **−** zoom in and out.
   Adjust for wind and yaw. Approach a long, clear face parallel and slow, then idle all propulsion to tie up.
 - On a standard gamepad the left and right sticks control port and starboard power vertically.
   Move the left stick horizontally for rudder and the right for bow thrust. D-pad left/right slews
-  the pod order. RT drives it ahead and LT reverses it.
+  the pod order. RT increases pod power ahead and LT moves it toward reverse.
+  Keys and gamepad inputs move the levers. Release to keep the setting. Push a little
+  for fine adjustments or all the way for faster movement. **A** orders all stop.
 
 ### Yacht piers and diving around Eclipse
 
@@ -96,14 +99,22 @@ and stay within 2.4 m of the face at less than 0.2 m/s for 3.5 seconds to tie up
 The pod and rudders keep their angles when Triton launches. Look forward from
 behind the stern to see the twin screws, rudders and center pod. Approach the bow
 from either side to see both tunnel thrusters. Leave room for the timber piles when
-diving under a pier. The stone breakwaters extend to the lakebed.
+diving under a pier. The stone breakwaters extend to the lakebed. The outside
+camera stays off Eclipse's decks, wings and crane while you move around the sub.
+If that orbit meets the yacht, the view swings around the sub and stays with it.
+The outside camera still uses its own collision, so the lens stays off the yacht.
+Inside the cockpit the camera stays with Triton, and the sub's own collision is
+what stops the view.
+Eclipse's mooring lines are heavier than the ferry's.
 
 ### Triton dive controls
 
-- The on-screen joystick holds forward, reverse and turn settings when released. Drag or tap
-  near the center to snap both axes to neutral. The vertical lever drives both lift jets
-  together and springs back on release. Vertical speed is positive on ascent.
-- Zoom all the way in to see through the cockpit bubble. The dive lights switch on underwater.
+- The joystick and vertical thrust lever follow the gamepad, keys or touch directly.
+  Release to return to neutral. The vertical lever drives both lift jets together.
+  Vertical speed is positive on ascent.
+- Zoom all the way in to see through the cockpit bubble. Look up and down stays inside that view until you zoom out. The dive lights switch on underwater.
+  The cockpit joystick and thrust lever follow your commands, even with the on-screen
+  controls collapsed. The instruments show ballast, active holds, depth and vertical speed.
 - **Flood** adds water, **Blow** removes it and **Hold** stops the transfer. The centre tick marks
   neutral trim at 125 kg. A little less ballast gives a passive rise.
 - **Hold depth** captures the current depth and uses thrust to compensate for drift. **Hold heading**
@@ -210,7 +221,7 @@ Use the apparent wind shown on the Sailing panel to choose the working sheet.
 
 The trim model follows UK Sailmakers’ guides to [jib trim](https://www.uksailmakers.com/encyclopedia/genoa-trim/), [spinnaker setup](https://www.uksailmakers.com/encyclopedia/spinnaker-setup-and-trim/) and [dip-pole gybes](https://www.uksailmakers.com/encyclopedia/spinnaker-jibes/). Sail forces and the response to poor trim are approximations for the game.
 
-The **motorboat** is a 25 ft centre console with a single steerable outboard. Use the on-screen lever and wheel, or ↑/↓ for throttle and ←/→ to steer. On a standard gamepad, steer with the left stick and use the right stick for throttle. Double-click the lever to return to neutral. At docking speed, turn the wheel first and give the engine a short burst. In reverse the stern moves toward the selected side. Zoom in from astern to look through the windshield from the helm. In neutral you can still turn while coasting quickly, but the wheel has little effect as you slow down.
+The **motorboat** is a 25 ft centre console with a single steerable outboard. Use the on-screen lever and wheel, or ↑/↓ for throttle and ←/→ to steer. On a standard gamepad, steer with the left stick and use the right stick for throttle. Double-click the lever to return to neutral. At docking speed, turn the wheel first and give the engine a short burst. Full helm swings the outboard nearly perpendicular to the hull. In reverse the stern moves toward the selected side. Zoom in from astern to look through the windshield from the helm. In neutral you can still turn while coasting quickly, but the wheel has little effect as you slow down.
 
 The ferry is a double-ended hull with one bow pod and one stern pod; its bridge is a single panel, not the engine and sailing tabs. Each pod is one lever on a dome: where you place it is the direction and the amount of thrust. The pod takes a couple of seconds to turn onto that heading, and a mark on the dome shows where it is pointing while it catches up. A gamepad does the same thing, the left stick for the bow pod and the right stick for the stern. Active throttles make each stick the lever, and centred is stop. Turn that off and the sticks walk the levers and leave them where you let go. The same switch is on the sailboat's engine levers. Zooming the camera onto the ferry puts you in the captain's chair. The cabin is drawn only from the outside, so from that seat you see the deck and the lake, and the view can turn a full circle. Zooming out steps just outside the hull and then further away. The ferry docks run along the shore opposite each harbour inlet. The sailboat and motorboat each carry one package. The ferry carries three cars.
 
@@ -275,11 +286,11 @@ The [planar motion model](https://www.fossen.biz/html/marineCraftModel.html) tra
 
 The outboard takes about 0.9 seconds to swing from centre to full lock. Propeller speed builds gradually when you engage a gear. Neutral cuts thrust immediately. The hull keeps moving and turning as water resistance slows it. Apparent wind acts on the exposed hull and console, and the slope of the swell pushes the boat even when underway.
 
-In a calm-water simulation, four seconds at half throttle and full lock brings the boat to about two knots. Three seconds after shifting to neutral and centring the wheel, it still turns at about a quarter of its initial rate.
+In a calm-water simulation, four seconds at half throttle and full lock turns the boat about 40° and leaves little way on, because the leg is nearly athwartships. Three seconds after shifting to neutral and centring the wheel, it still turns at about a third of its initial rate.
 
 In reverse, extra lateral resistance at the bow reduces bow swing as the stern comes alongside. It depends on local sideways speed and reverse propeller speed. It falls to half strength at about one knot and fades rapidly beyond that so the boat can keep turning.
 
-The model doubles the hull's estimated yaw inertia to account for water moved in a turn. This allowance, windage, engine response, effective submerged area (0.055 m²), normal coefficient (1.25 times the sine of incidence), ±35° lock, reverse thrust fraction and hull damping are estimates. The drag curve approximates the transition onto plane. The model omits trim, propeller ventilation and detailed flow separation.
+The model doubles the hull's estimated yaw inertia to account for water moved in a turn. This allowance, windage, engine response, effective submerged area (0.055 m²), normal coefficient (1.25 times the sine of incidence), ±80° lock, reverse thrust fraction and hull damping are estimates. The drag curve approximates the transition onto plane. The model omits trim, propeller ventilation and detailed flow separation.
 
 ## Server
 

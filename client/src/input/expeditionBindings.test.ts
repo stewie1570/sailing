@@ -63,13 +63,46 @@ describe('expedition helm assignments', () => {
     expect(profileFor('eclipse').pad.portAstern).toBeDefined()
     expect(profileFor('triton').pad.ahead).toBeDefined()
     driveExpedition('eclipse', [{ ...pad, axes: [0, -0.59] }], frame, new Set(['KeyE']))
-    expect(bridge.pod).toBeCloseTo(0.5)
-    expect(bridge).toMatchObject({ port: 0, starboard: 1 })
+    expect(bridge.pod).toBeCloseTo(bridge.starboard / 2, 6)
+    expect(bridge.starboard).toBeGreaterThan(0)
+    expect(bridge.port).toBe(0)
+    const setting = { ...bridge }
     driveExpedition('eclipse', [], frame)
-    expect(bridge).toMatchObject({ port: 0, starboard: 0, pod: 0 })
+    expect(bridge).toEqual(setting)
   })
 
-  it('toggles holds once per press and keeps latched touch axes when the key is released', () => {
+  it('walks all yacht levers, keeps them on release and stops from the gamepad', () => {
+    const active = { ...pad, axes: [1, -1, -1, 1], buttons: [0, 0, 0, 0, 0, 0, 0, 1] }
+    driveExpedition('eclipse', [active], frame)
+    const step = bridge.port
+    expect(step).toBeGreaterThan(0)
+    expect(step).toBeLessThan(0.1)
+    expect(bridge).toMatchObject({ starboard: -step, rudder: step, bow: -step, pod: step })
+    for (let i = 0; i < 29; i++) driveExpedition('eclipse', [active], frame)
+    expect(bridge.port).toBeCloseTo(30 * step)
+    const setting = { ...bridge }
+    driveExpedition('eclipse', [pad], frame)
+    driveExpedition('eclipse', [], frame)
+    expect(bridge).toEqual(setting)
+    driveExpedition('eclipse', [active], 2)
+    expect(bridge).toMatchObject({ port: 1, starboard: -1, rudder: 1, bow: -1, pod: 1 })
+    driveExpedition('eclipse', [{ ...pad, axes: [0, 1] }], frame)
+    expect(bridge.port).toBeCloseTo(1 - step)
+    driveExpedition('eclipse', [{ ...pad, buttons: [1] }], frame)
+    expect(bridge).toMatchObject({ port: 0, starboard: 0, rudder: 0, bow: 0, pod: 0 })
+  })
+
+  it('tracks partial Triton inputs directly and centers them on release', () => {
+    const active = { ...pad, axes: [0.59, -0.59, 0, 0.59] }
+    for (let i = 0; i < 60; i++) driveExpedition('triton', [active], frame)
+    expect(dive.ahead).toBeCloseTo(0.5)
+    expect(dive.turn).toBeCloseTo(0.5)
+    expect(dive.up).toBeCloseTo(-0.5)
+    driveExpedition('triton', [pad], frame)
+    expect(dive).toMatchObject({ ahead: 0, turn: 0, up: 0 })
+  })
+
+  it('toggles holds once per press and keeps other touch axes when the key is released', () => {
     sub.depth = 8
     stick(0.5, 0)
     assignInput('triton', 'depth', 'key', 'KeyU')

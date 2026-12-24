@@ -12,6 +12,8 @@ import { carHalfLength, carHalfWidth, carLayout } from './carGeometry'
  * parcel or a dock. The picture is held a short way outside those solids.
  * The aim the sailor set is left alone, so once the bow or the parcel is
  * out of the way the view returns to the distance they chose.
+ * A camera inside the driven vessel skips this clip. The hull collision
+ * already keeps that vessel, and the lens inside it, out of the yacht.
  *
  * The near plane starts at 1.5 m. That far in front of the lens, a surface
  * opens up while the camera is still outside it. {@link cameraNear} shrinks
@@ -81,6 +83,11 @@ export interface ChaseQuery {
    * collision shape. Keep the world and cargo checks there.
    */
   allowInsideHull?: boolean
+  /**
+   * The lens is inside the vessel the sailor is driving. That hull already
+   * stops at the yacht, the shore and the harbour, so the camera stays with it.
+   */
+  insideVessel?: boolean
   boxes?: readonly CameraBox[]
   discs?: readonly CameraDisc[]
   groundAt?: (x: number, z: number) => number
@@ -213,9 +220,18 @@ export function resolveChaseCamera(query: ChaseQuery): ChasePose {
   const target = query.target
   const hull = query.hull ?? null
   const allow = query.allowInsideHull === true
+  if (query.insideVessel) {
+    return { x: point.x, y: point.y, z: point.z, clearance: 40 }
+  }
 
   // When reversing through the pickup circle the orbit can cross the transom.
-  if (query.anchored) point = escapeHull(point, target, query.anchored, margin)
+  // The cabin eye stays on the old hull exit. Its look target sits ahead of
+  // the eye, so swinging around that point would leave the bubble.
+  if (query.anchored) {
+    point = allow
+      ? escapeAnchored(point, target, query.anchored, margin)
+      : swingClearOfAnchored(point, target, query.anchored, margin)
+  }
   point = relaxWorld(point, target, boxes, discs, query.groundAt, margin)
   if (hull && !allow) {
     point = escapeHull(point, target, hull, margin)
@@ -249,6 +265,12 @@ export function resolveChaseCamera(query: ChaseQuery): ChasePose {
     const edge = shortestEscape(zoom, target, outsideSheet, limit, aft)
     point = pose(clear(edge) ? edge : shortestEscape(zoom, target, clear, limit, aft))
     gap = mainsheetGap(sheet, point)
+  }
+  // Escaping the driven hull can push the lens back into the anchored yacht.
+  if (query.anchored) {
+    point = allow
+      ? escapeAnchored(point, target, query.anchored, margin)
+      : swingClearOfAnchored(point, target, query.anchored, margin)
   }
   if (query.anchored) gap = Math.min(gap, hullSkinGap(query.anchored, point))
   const clearance = Math.min(gap, measure(point, hull, boxes, discs, query.groundAt))
@@ -375,6 +397,151 @@ function escapeHull(point: Vec, target: Vec, hull: ChaseHull, margin: number) {
   if (hullSkinGap(hull, point) >= margin) return point
   const limit = hull.shape.radius + margin + 8
   return shortestEscape(point, target, (q) => hullSkinGap(hull, q) >= margin, limit, astern(hull))
+}
+
+/** Widest above-water slice, used as the open-deck footprint of an anchored hull. */
+function anchoredDeck(hull: ChaseHull) {
+  let deck: HullSlice | null = null
+  let width = 0
+  for (const slice of hull.shape.slices) {
+    if (slice.y0 < 5) continue
+    let span = 0
+    for (let i = 0; i < slice.xz.length; i += 2) span = Math.max(span, Math.abs(slice.xz[i]))
+    if (span > width) {
+      width = span
+      deck = slice
+    }
+  }
+  return deck
+}
+
+function overAnchoredDeck(hull: ChaseHull, point: Vec, deck: HullSlice | null, margin: number) {
+  if (!deck) return false
+  const local = toLocal(hull, point)
+  return polyGap(deck.xz, local.x, local.z) < margin
+}
+
+function clearOfAnchored(
+  hull: ChaseHull,
+  point: Vec,
+  deck: HullSlice | null,
+  margin: number,
+  allowHigh: boolean,
+) {
+  if (hullSkinGap(hull, point) < margin) return false
+  if (!overAnchoredDeck(hull, point, deck, margin)) return true
+  return allowHigh && !!deck && toLocal(hull, point).y >= deck.y1 + margin
+}
+
+function nearer(origin: Vec, a: Vec | null, b: Vec | null) {
+  if (!a) return b
+  if (!b) return a
+  return dist2(a, origin) <= dist2(b, origin) ? a : b
+}
+
+/** True when the lens is inside the anchored yacht or standing in its deck footprint. */
+export function cameraBlockedByAnchored(hull: ChaseHull, point: Vec, margin = CAMERA_MARGIN) {
+  const deck = anchoredDeck(hull)
+  const allowHigh = !!deck && toLocal(hull, point).y >= deck.y1 + margin
+  return !clearOfAnchored(hull, point, deck, margin, allowHigh)
+}
+
+/** The yacht hull does not stand between the lens and the look target. */
+function sightClearOfAnchored(point: Vec, target: Vec, hull: ChaseHull) {
+  for (let i = 1; i < 12; i++) {
+    const t = i / 12
+    const sample = {
+      x: point.x + (target.x - point.x) * t,
+      y: point.y + (target.y - point.y) * t,
+      z: point.z + (target.z - point.z) * t,
+    }
+    if (hullSkinGap(hull, sample) < 0) return false
+  }
+  return true
+}
+
+/** The lens is outside the yacht and the hull does not stand between it and the look target. */
+function yachtViewClear(point: Vec, target: Vec, hull: ChaseHull, margin: number) {
+  if (cameraBlockedByAnchored(hull, point, margin)) return false
+  return sightClearOfAnchored(point, target, hull)
+}
+
+/** True when the outside lens, or the line to the look target, meets the anchored yacht. */
+export function anchoredViewBlocked(hull: ChaseHull, point: Vec, target: Vec, margin = CAMERA_MARGIN) {
+  return !yachtViewClear(point, target, hull, margin)
+}
+
+/**
+ * Keep the chase view on the sub when the orbit meets the anchored yacht.
+ * Swing around the look target at the same range and height, so the lens
+ * stays outside the hull and the sub stays in front of the camera. A nearest
+ * exit can jump across the yacht, and walking toward the sub collapses the
+ * orbit onto the hull.
+ */
+function swingClearOfAnchored(point: Vec, target: Vec, hull: ChaseHull, margin: number) {
+  if (yachtViewClear(point, target, hull, margin)) return point
+  const dx = point.x - target.x
+  const dz = point.z - target.z
+  const radius = Math.hypot(dx, dz)
+  if (radius > 0.4) {
+    const base = Math.atan2(dx, dz)
+    for (let step = 1; step <= 36; step++) {
+      const delta = step * (Math.PI / 36)
+      for (const side of [-1, 1]) {
+        const yaw = base + side * delta
+        const candidate = {
+          x: target.x + Math.sin(yaw) * radius,
+          y: point.y,
+          z: target.z + Math.cos(yaw) * radius,
+        }
+        if (yachtViewClear(candidate, target, hull, margin)) return candidate
+      }
+    }
+  }
+  return escapeAnchored(point, target, hull, margin)
+}
+
+/**
+ * Keep the lens off an anchored yacht. Climbing out through the deck roof
+ * still leaves the camera standing over the planks, so the exit has to
+ * leave the hull footprint unless the orbit is already above the crane.
+ */
+function escapeAnchored(point: Vec, target: Vec, hull: ChaseHull, margin: number) {
+  const deck = anchoredDeck(hull)
+  // A lens that is already above the crane may stay over the yacht. One that
+  // starts in the deck volume has to leave the footprint, not climb onto it.
+  const allowHigh = !!deck && toLocal(hull, point).y >= deck.y1 + margin
+  const clear = (q: Vec) => clearOfAnchored(hull, q, deck, margin, allowHigh)
+  if (clear(point)) return point
+  const limit = hull.shape.radius + margin + 24
+  let best: Vec | null = null
+  const consider = (dir: Vec) => {
+    const hit = march(point, dir, clear, limit)
+    if (hit && clear(hit)) best = nearer(point, best, hit)
+  }
+  const away = direction(point, target, astern(hull))
+  consider(away)
+  const towardLen = Math.hypot(target.x - point.x, target.y - point.y, target.z - point.z)
+  if (towardLen > 0.05) {
+    consider({
+      x: (target.x - point.x) / towardLen,
+      y: (target.y - point.y) / towardLen,
+      z: (target.z - point.z) / towardLen,
+    })
+  }
+  const local = toLocal(hull, point)
+  const outward = Math.hypot(local.x, local.z)
+  if (outward > 0.05) consider(localDir(hull.yaw, local.x / outward, 0, local.z / outward))
+  consider(localDir(hull.yaw, 1, 0, 0))
+  consider(localDir(hull.yaw, -1, 0, 0))
+  consider(localDir(hull.yaw, 0, 0, 1))
+  consider(localDir(hull.yaw, 0, 0, -1))
+  const flat = Math.hypot(target.x - point.x, target.z - point.z)
+  if (flat > 0.05) {
+    consider({ x: (target.x - point.x) / flat, y: 0, z: (target.z - point.z) / flat })
+    consider({ x: (point.x - target.x) / flat, y: 0, z: (point.z - target.z) / flat })
+  }
+  return best ?? point
 }
 
 function nudgeSpars(point: Vec, hull: ChaseHull) {

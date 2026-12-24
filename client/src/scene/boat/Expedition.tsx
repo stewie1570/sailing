@@ -14,7 +14,7 @@ import { buildEclipseDrive } from './eclipseDrive'
 import { dockingTimer } from './docking'
 import { actual, bridge, bridgeCamera, cradle, dive, resetExpedition, sub } from './expeditionControls'
 import { bridgeOrders, diveOrders, stepEclipse, stepTriton, subState } from './expeditionDynamics'
-import { buildEclipse, buildTriton, expeditionLights } from './expeditionGeometry'
+import { buildEclipse, buildTriton, eclipseCameraShape, expeditionLights } from './expeditionGeometry'
 import { chaseOffset, chaseYaw, rotateYaw } from './physics'
 import { activeClaim, holdStill, resumeBerth } from './ram'
 import { makeNameSprite, retitle } from './RemoteBoat'
@@ -190,12 +190,21 @@ export function Eclipse({ map, slot }: Props) {
       const aim = stepChaseCamera(camera.position, prev, pose, y, yaw, look, look)
       controls.target.set(aim.x, aim.y, aim.z)
     }
-    applyCameraNudge(camera, controls.target, view.minDistance)
+    const range = camera.position.distanceTo(controls.target)
+    const lookOnSphere = diving
+      ? range <= view.minDistance + 0.28
+      : bridgeCamera.active !== 'outside'
+    applyCameraNudge(camera, controls.target, view.minDistance, lookOnSphere)
     const eye = !diving && bridgeCamera.step(camera.position, controls.target, yaw, afloat)
     camera.lookAt(controls.target)
     Object.assign(prev, { x: pose.x, y, z: pose.z, yaw })
-    publishChaseBody({ x: pose.x, y, z: pose.z, yaw: pose.yaw, kind, shape: world.shape, world,
-      anchored: diving ? { x: ship.x, z: ship.z, y: surface, yaw: ship.yaw, shape: yacht.world.shape } : undefined,
+    publishChaseBody({
+      x: pose.x, y, z: pose.z, yaw: pose.yaw, kind,
+      shape: diving ? world.shape : eclipseCameraShape, world,
+      anchored: diving ? {
+        x: ship.x, z: ship.z, y: surface + (attitude.current?.position.y ?? 0),
+        yaw: ship.yaw, shape: eclipseCameraShape,
+      } : undefined,
       bridge: eye && attitude.current
         ? { matrix: attitude.current.matrixWorld, orbitYaw: yaw, eye } : undefined,
       cabin: diving && subWreck.phase === 'sail'

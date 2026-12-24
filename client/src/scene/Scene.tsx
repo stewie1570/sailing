@@ -26,6 +26,7 @@ import { NightLights } from './NightLights'
 import { Harbors } from './Harbors'
 import { MAX_FPS, perf, QUALITY_PRESETS, useQuality } from './quality'
 import { createFramePacer, notifyRenderFrame } from './framePacing'
+import { TritonConsole } from './boat/TritonConsole'
 import { CameraGuard } from './CameraGuard'
 import { Sky } from './Sky'
 import { Seaweed } from './Seaweed'
@@ -269,7 +270,7 @@ function World({ mapPromise }: { mapPromise: Promise<MapData> }) {
       {/* Read the rendered eye after the guard has snapped it into the cabin. */}
       <Lighting />
       <Terrain map={map} />
-      {pilot === 'triton' && <Seaweed />}
+      {pilot === 'triton' && <><TritonConsole /><Seaweed /></>}
     </>
   )
 }

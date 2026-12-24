@@ -1446,7 +1446,7 @@ function cross(ox: number, oz: number, ax: number, az: number, bx: number, bz: n
   return (ax - ox) * (bz - oz) - (az - oz) * (bx - ox)
 }
 
-function convexXz(pts: Pt[]): Float32Array {
+export function convexXz(pts: Pt[]): Float32Array {
   const uniq: Pt[] = []
   const sorted = pts.slice().sort((a, b) => a.x - b.x || a.z - b.z)
   for (const p of sorted) {

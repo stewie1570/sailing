@@ -3,7 +3,7 @@ import { RUDDER_LOCK } from './dynamics'
 import { eclipse } from './expeditionDynamics'
 import { POD_Z } from './ferryDynamics'
 import { helmHardware } from './geometry'
-import { MOTOR_Z } from './motorDynamics'
+import { MOTOR_Z, OUTBOARD_LOCK } from './motorDynamics'
 import type { WavePose } from './waves'
 
 export const PROP_Z = -0.34
@@ -129,7 +129,7 @@ export function createEngineWash() {
       }
     },
     outboard(pose: WavePose, time: number, rpm: number, steering: number) {
-      first.set(pose, time, rpm, 0, MOTOR_Z, steering * RUDDER_LOCK, PROP_Z, rpm < 0 ? 1.1 : 0.76, 14)
+      first.set(pose, time, rpm, 0, MOTOR_Z, steering * OUTBOARD_LOCK, PROP_Z, rpm < 0 ? 1.1 : 0.76, 14)
     },
     pods(pose: WavePose, time: number, bowAim: number, bow: number, sternAim: number, stern: number) {
       first.set(pose, time, bow, 0, POD_Z, bowAim, -POD_SCREW_OFFSET, 1.6, 25)

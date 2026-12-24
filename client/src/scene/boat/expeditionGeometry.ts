@@ -1,7 +1,7 @@
 import { Vector3 } from 'three'
 import { eclipse } from './expeditionDynamics'
-import { bubbleCenter, bubbleRadii } from './tritonView'
-import type { BoatShape } from './geometry'
+import { bubbleCenter, bubbleRadii, consoleFace } from './tritonView'
+import { convexXz, type BoatShape, type HullSlice } from './geometry'
 import { addBox, addCylinderBetween as tube, quad, toMesh, vert, type Geo, type RGB } from './meshParts'
 
 const white: RGB = [0.92, 0.95, 1]
@@ -33,7 +33,7 @@ function outline(stations: number[][]) {
   ])
 }
 
-function envelope(stations: number[][], draft: number, height: number, radius: number): BoatShape {
+function envelope(stations: number[][], draft: number, radius: number, slices: HullSlice[]): BoatShape {
   const skin: number[] = []
   for (let i = 1; i < stations.length; i++) {
     const [a, left] = stations[i - 1], [b, right] = stations[i]
@@ -44,17 +44,107 @@ function envelope(stations: number[][], draft: number, height: number, radius: n
       for (const x of [-w, -w / 2, 0, w / 2, w]) skin.push(x, -draft, z)
     }
   }
-  return { slices: [{ y0: -draft, y1: height, xz: outline(stations) }],
-    skin: new Float32Array(skin), skinMinY: -draft, radius, spars: [] }
+  return { slices, skin: new Float32Array(skin), skinMinY: -draft, radius, spars: [] }
 }
 
-export const eclipseShape = envelope(yacht, 5.9, 6, 82)
-eclipseShape.slices.push(
+// The hull widens upward. Clip the loft at the top of each band, including
+// the point where the sloping keel crosses that level at either end.
+function submergedBand(y0: number, y1: number): HullSlice {
+  const points: Vector3[] = []
+  function pair(x: number, z: number) {
+    points.push(new Vector3(x, y1, z), new Vector3(-x, y1, z))
+  }
+  for (const [i, [z, width, y, keel]] of stations.entries()) {
+    if (y <= y1) pair(keel + (width - keel) * (y1 - y) / (-1 - y), z)
+    if (!i) continue
+    const [prevZ, , prevY, prevKeel] = stations[i - 1]
+    if ((prevY <= y1) === (y <= y1)) continue
+    const t = (y1 - prevY) / (y - prevY)
+    pair(prevKeel + t * (keel - prevKeel), prevZ + t * (z - prevZ))
+  }
+  return { y0, y1, xz: convexXz(points) }
+}
+
+function gear(x: number, halfWidth: number, aft: number, bow: number, y0: number, y1: number): HullSlice {
+  const xz = outline([[aft, halfWidth], [bow, halfWidth]])
+  for (let i = 0; i < xz.length; i += 2) xz[i] += x
+  return { y0, y1, xz }
+}
+
+// Leave open water between the rudders, shafts and pod. Cover the swept
+// volume of moving gear even when the other helm's steering is unknown.
+const levels = [-5.9, -5, -4, -3, -2.4, -1.95, -1.65, -1.4, -1]
+export const eclipseShape = envelope(yacht, 5.9, 82, [
+  ...levels.slice(1).map((top, i) => submergedBand(levels[i], top)),
+  ...[-1, 1].flatMap(side => {
+    const x = side * eclipse.screwX
+    return [
+      gear(x, 1.84, eclipse.screwZ - 0.32, eclipse.screwZ + 0.3, -5.72, -2.04),
+      gear(x, 0.4, eclipse.screwZ, -53, -4.22, -2.8),
+      gear(x, 1.16, -64.2, -62.8, -4, -1.35),
+      gear(x, 1.36, eclipse.rudderZ - 2.1, eclipse.rudderZ + 1, -5.67, -1.3),
+    ]
+  }),
+  gear(0, 2.4, eclipse.podZ - 2.4, eclipse.podZ + 2.4, -5.52, -1.35),
+  // Triton meets the narrower waterline below the yacht's flared deck.
+  { y0: -1, y1: 1.2, xz: outline(yacht).map(n => n * 0.966) },
+  { y0: 1.2, y1: 6, xz: outline(yacht) },
   { y0: 6, y1: 17, xz: outline([[-56, 10], [46, 10]]) },
   { y0: 17, y1: 22, xz: outline([[-25, 8], [29, 8]]) },
   { y0: 22, y1: 35, xz: outline([[-10, 4], [7, 4]]) },
-)
-export const tritonShape = envelope(sub, 1.5, 0.9, 2.8)
+])
+
+function boxSlice(x0: number, x1: number, z0: number, z1: number, y0: number, y1: number): HullSlice {
+  const left = Math.min(x0, x1), right = Math.max(x0, x1)
+  return { y0, y1, xz: new Float32Array([left, z0, right, z0, right, z1, left, z1]) }
+}
+
+function deckHouse(level: number): HullSlice {
+  const y = 6 + 3.7 * level
+  const w = (10.3 - level * 0.78) * 1.03
+  const aft = (-56 + level * 11) * 1.03
+  const bow = (46 - level * 6) * 1.03
+  return {
+    y0: y,
+    y1: y + 3.75,
+    xz: outline([[aft, w * 0.65], [aft + 5 * 1.03, w], [bow - 9 * 1.03, w], [bow, w * 0.53]]),
+  }
+}
+
+/**
+ * Camera envelope for Eclipse. The physics hull stays open above the waterline
+ * at the stern and bow, while the chase lens has to stay out of the decks,
+ * wings, crane and mast. Escape tests read slices only, so the spars stay empty.
+ */
+export const eclipseCameraShape: BoatShape = {
+  ...eclipseShape,
+  slices: [
+    ...eclipseShape.slices.filter((slice) => slice.y1 <= 6),
+    { y0: 5.7, y1: 15.2, xz: outline(yacht.map(([z, w]) => [z + Math.sign(z || 1) * 0.2, w * 1.02])) },
+    deckHouse(0), deckHouse(1), deckHouse(2), deckHouse(3),
+    boxSlice(-11.25, -5.95, 21.9, 26.1, 16.8, 18.15),
+    boxSlice(5.95, 11.25, 21.9, 26.1, 16.8, 18.15),
+    boxSlice(-5.9, -4.1, -77.9, -76.1, 6, 9.1),
+    // Parked crane boom runs from the pedestal up over the stern cradle.
+    boxSlice(-5.7, 0.7, -77.7, -69.3, 8.6, 14.7),
+    boxSlice(-5.35, -1.65, -11.8, -5.2, 19.9, 26.8),
+    boxSlice(1.65, 5.35, -11.8, -5.2, 19.9, 26.8),
+    boxSlice(-5.4, -1.6, 0.1, 3.9, 24.8, 28.6),
+    boxSlice(1.6, 5.4, 0.1, 3.9, 24.8, 28.6),
+    boxSlice(-0.2, 0.2, 79.9, 80.5, 6, 8.6),
+    { y0: 20, y1: 35.2, xz: outline([[-10, 5.4], [7, 5.4]]) },
+  ],
+  spars: [],
+}
+
+// The skids, thrusters and crown of the pressure dome have different beams.
+export const tritonShape = envelope(sub, 1.5, 2.8, [
+  { y0: -1.5, y1: -0.79, xz: outline([[-2.15, 0.6], [-1.95, 1.2], [1.78, 1.2], [2.1, 0.6]]) },
+  { y0: -0.79, y1: -0.09, xz: outline([[-2.275, 0.55], [-2, 1.8], [1.29, 1.8], [2.275, 0.65]]) },
+  { y0: -0.09, y1: 0.3, xz: outline([[-2.16, 0.65], [-1.5, 1.4], [0.35, 1.45], [1.55, 1.05], [2.27, 0.55]]) },
+  { y0: 0.3, y1: 0.58, xz: outline([[-1.62, 0.85], [0.8, 1.1], [2.1, 0.55]]) },
+  { y0: 0.58, y1: 0.93, xz: outline([[-0.45, 0.4], [0.68, 1], [1.8, 0.4]]) },
+])
 
 export const expeditionLeads = {
   eclipse: [-1, 1].flatMap(side => [-60, -32, 0, 32, 53].map(z =>
@@ -300,13 +390,14 @@ export function buildTriton() {
     tube(g, Math.cos(a), 0.96 * Math.sin(a) - 0.25, 1.56,
       Math.cos(b), 0.96 * Math.sin(b) - 0.25, 1.56, 0.026, steel)
   }
-  addBox(g, 0, -0.58, 1.39, 1.18, 0.26, 0.32, navy)
-  addBox(g, 0, -0.45, 1.39, 1.2, 0.025, 0.34, steel)
-  for (const side of [-1, 1]) {
-    addBox(g, side * 0.32, -0.43, 1.39, 0.43, 0.018, 0.21, glass)
-    for (let i = 0; i < 4; i++) {
-      addBox(g, side * (0.2 + i * 0.08), -0.418, 1.39, 0.04, 0.01, 0.06 + i * 0.026, [0.14, 0.85, 0.82])
-    }
+  // Fixed console shell. Only the pilot gets the live instruments.
+  addBox(g, 0, -0.595, 1.41, 1.16, 0.23, 0.28, navy)
+  const start = g.pos.length
+  addBox(g, 0, 0, -26, 1200, 294, 48, steel)
+  addBox(g, 0, 0, -4, 1170, 270, 7, navy)
+  const point = new Vector3()
+  for (let i = start; i < g.pos.length; i += 3) {
+    point.fromArray(g.pos, i).applyMatrix4(consoleFace).toArray(g.pos, i)
   }
   return toMesh(g, 'Triton')
 }

@@ -241,7 +241,7 @@ export function Hud({ loading }: { loading: boolean }) {
         {loading
           ? 'Loading chart…'
           : vessel === 'eclipse' ? 'Drag levers to set power · cyan marks show actual response'
-          : vessel === 'triton' ? 'Drag the stick to center to idle · surface and stop in the stern circle for pickup'
+          : vessel === 'triton' ? 'Release the stick to idle · surface and stop in the stern circle for pickup'
           : vessel === 'motor'
             ? 'Steer with ← → · throttle with ↑ ↓ · use short bursts to turn at low speed'
             : vessel === 'ferry'

@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { RUDDER_LOCK } from './dynamics'
-import { createOutboard, MOTOR_Z, outboardForces, stepMotor } from './motorDynamics'
+import { createOutboard, MOTOR_Z, OUTBOARD_LOCK, outboardForces, stepMotor } from './motorDynamics'
 import type { Pose } from './physics'
 import { MOTOR_LOA } from './vessel'
 
@@ -14,6 +13,13 @@ function run(speed: number, throttle: number, steering: number, seconds = 2, hz 
 }
 
 describe('single outboard', () => {
+  it('swings the leg nearly athwartships at full helm', () => {
+    expect(OUTBOARD_LOCK).toBeGreaterThan(70 * Math.PI / 180)
+    expect(OUTBOARD_LOCK).toBeLessThan(Math.PI / 2)
+    const force = outboardForces(still, 0.5, 1)
+    expect(Math.abs(force.sway)).toBeGreaterThan(Math.abs(force.surge) * 3)
+  })
+
   it('takes time to swing the leg and build thrust, even with an instant lever movement', () => {
     const motor = createOutboard()
     const boat = { ...still }
@@ -25,11 +31,12 @@ describe('single outboard', () => {
     for (let i = 0; i < 60; i++) stepMotor(boat, motor, 1, 1, 0.05)
     expect(motor.steering).toBe(1)
     expect(motor.rpm).toBeGreaterThan(0.95)
-    const { speed, yawRate } = boat
+    const { speed, sway, yawRate } = boat
+    const way = Math.hypot(speed, sway)
     stepMotor(boat, motor, 0, 0, 0.05)
     expect(motor.rpm).toBe(0)
-    expect(boat.speed).toBeGreaterThan(speed * 0.97)
-    expect(boat.speed).toBeLessThan(speed)
+    expect(Math.hypot(boat.speed, boat.sway)).toBeGreaterThan(way * 0.9)
+    expect(Math.hypot(boat.speed, boat.sway)).toBeLessThan(way)
     expect(Math.abs(boat.yawRate)).toBeGreaterThan(Math.abs(yawRate) * 0.9)
   })
 
@@ -58,18 +65,18 @@ describe('single outboard', () => {
       for (const steering of [-1, 1]) {
         const boat = { ...still }
         const motor = { ...createOutboard(), steering }
-        // Start the coast at about two knots, with the leg already turned.
+        // Full lock turns the boat more than it drives it ahead.
         for (let i = 0; i < 4 * hz; i++) stepMotor(boat, motor, 0.5, steering, 1 / hz)
         const { yaw, yawRate } = boat
         for (let i = 0; i < 3 * hz; i++) stepMotor(boat, motor, 0, 0, 1 / hz)
         expect(motor.rpm).toBe(0)
         expect(motor.steering).toBe(0)
-        expect(boat.yawRate / yawRate).toBeGreaterThan(0.23)
-        expect(boat.yawRate / yawRate).toBeLessThan(0.27)
+        expect(boat.yawRate / yawRate).toBeGreaterThan(0.30)
+        expect(boat.yawRate / yawRate).toBeLessThan(0.36)
         expect(-steering * (boat.yaw - yaw)).toBeGreaterThan(15 * Math.PI / 180)
         for (let i = 0; i < 17 * hz; i++) stepMotor(boat, motor, 0, 0, 1 / hz)
-        expect(Math.abs(boat.yawRate)).toBeLessThan(0.001)
-        expect(Math.abs(boat.yaw - yaw)).toBeLessThan(30 * Math.PI / 180)
+        expect(Math.abs(boat.yawRate)).toBeLessThan(0.005)
+        expect(Math.abs(boat.yaw - yaw)).toBeLessThan(70 * Math.PI / 180)
       }
     }
   })
@@ -124,8 +131,8 @@ describe('single outboard', () => {
         const surge = drive.surge - idle.surge
         const sway = drive.sway - idle.sway
         expect(Math.hypot(surge, sway)).toBeCloseTo(Math.abs(outboardForces(pose, throttle, 0).surge))
-        if (speed < 1.5) expect(sway / surge).toBeGreaterThan(Math.tan(RUDDER_LOCK))
-        else expect(sway / surge).toBeCloseTo(Math.tan(RUDDER_LOCK))
+        if (speed < 1.5) expect(sway / surge).toBeGreaterThan(Math.tan(OUTBOARD_LOCK))
+        else expect(sway / surge).toBeCloseTo(Math.tan(OUTBOARD_LOCK))
       }
     }
   })
@@ -136,9 +143,9 @@ describe('single outboard', () => {
     expect(force.yaw).toBeCloseTo(MOTOR_Z * force.sway)
     expect(Math.hypot(force.surge, force.sway)).toBeCloseTo(outboardForces(still, 0.5, 0).surge)
     const ahead = run(0, 0.25, 1)
-    // About 1–2 degrees in the first two seconds, with the helm initially centred.
+    // About two degrees in the first two seconds, with the helm initially centred.
     expect(ahead.yaw).toBeLessThan(-0.017)
-    expect(ahead.yaw).toBeGreaterThan(-0.04)
+    expect(ahead.yaw).toBeGreaterThan(-0.05)
     expect(run(0, 0.25, -1).yaw).toBeCloseTo(-ahead.yaw)
     expect(run(0, -0.25, 1).yaw).toBeGreaterThan(0)
     expect(run(0, 1, 0).yaw).toBe(0)
@@ -154,7 +161,7 @@ describe('single outboard', () => {
         for (let i = 0; i < 3 * hz; i++) stepMotor(boat, motor, -0.5, steering, 1 / hz)
         expect(across(-MOTOR_LOA / 2)).toBeLessThan(-0.55)
         expect(across(MOTOR_LOA / 2)).toBeGreaterThan(0)
-        expect(across(MOTOR_LOA / 2)).toBeLessThan(0.06)
+        expect(across(MOTOR_LOA / 2)).toBeLessThan(0.09)
         // The bow can keep swinging out after the first few seconds in neutral.
         let peakSwing = 0
         for (let i = 1; i <= 10 * hz; i++) {
@@ -162,7 +169,7 @@ describe('single outboard', () => {
           peakSwing = Math.max(peakSwing, Math.abs(across(MOTOR_LOA / 2)))
           if (i === 3 * hz) expect(across(-MOTOR_LOA / 2)).toBeLessThan(-1.2)
         }
-        expect(peakSwing).toBeLessThan(0.22)
+        expect(peakSwing).toBeLessThan(0.8)
       }
     }
   })

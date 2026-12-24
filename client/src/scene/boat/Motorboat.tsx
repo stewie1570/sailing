@@ -9,11 +9,11 @@ import { useChallenge } from '../challenge'
 import { Crate } from '../ChallengeView'
 import { useRunningLights } from '../navigationLights'
 import { createMotorDockingTimer } from './docking'
-import { RUDDER_LOCK, WHEEL_LOCK } from './dynamics'
+import { WHEEL_LOCK } from './dynamics'
 import { buildPropeller, buildWheel, WHEEL_RADIUS } from './geometry'
 import { getHelm, updateHelm } from './helm'
 import { useHullMotion } from './useHullMotion'
-import { createOutboard, MOTOR_Z, stepMotor } from './motorDynamics'
+import { createOutboard, MOTOR_Z, OUTBOARD_LOCK, stepMotor } from './motorDynamics'
 import { buildMotorboat, buildOutboard, MOTOR_CARGO, MOTOR_LIGHTS, MOTOR_WHEEL } from './motorGeometry'
 import { chaseYaw } from './physics'
 import { activeClaim, freshWreck } from './ram'
@@ -49,7 +49,7 @@ function useMotorModel(map: MapData) {
 
   function animate(dt: number, throttle: number, steering: number) {
     wheel.rotation.set(0, 0, steering * WHEEL_LOCK)
-    if (leg.current) leg.current.rotation.y = steering * RUDDER_LOCK
+    if (leg.current) leg.current.rotation.y = steering * OUTBOARD_LOCK
     prop.rotateZ(throttle * 24 * dt)
   }
 

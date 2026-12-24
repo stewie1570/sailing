@@ -356,6 +356,23 @@ export function diveHeight(x: number, z: number, time: number, depth = 0) {
   return swell(x, z, time) * Math.max(0, 1 - depth / 2) - depth
 }
 
+/** A falling swell can lower the keel onto a stationary diver between
+ * frames. Clear that small overlap vertically before the planar solver
+ * searches for a way out sideways. Never force a dive through the bed. */
+export function clearDiveCeiling(dive: { depth: number; down: number }, blockedAt: (depth: number) => boolean) {
+  if (!blockedAt(dive.depth)) return
+  let lo = dive.depth
+  let hi = lo + 0.25 // Full peak-to-trough travel of the long swell, plus 1 cm.
+  if (blockedAt(hi)) return
+  for (let i = 0; i < 8; i++) {
+    const mid = (lo + hi) / 2
+    if (blockedAt(mid)) lo = mid
+    else hi = mid
+  }
+  dive.depth = hi
+  dive.down = Math.max(0, dive.down)
+}
+
 /** Standing swell with a spatial phase offset, mirrored in Water.tsx. */
 export function swell(x: number, z: number, t: number): number {
   const a = Math.sin(x * 0.0031 + z * 0.0022)

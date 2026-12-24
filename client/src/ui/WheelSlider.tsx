@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent } from 'react'
 import { useVessel } from '../scene/boat/vessel'
 import { RUDDER_LOCK } from '../scene/boat/dynamics'
+import { OUTBOARD_LOCK } from '../scene/boat/motorDynamics'
 import {
   RUDDER_GRAB,
   RUDDER_RELEASE,
@@ -26,8 +27,8 @@ function rudderFromX(el: HTMLElement, clientX: number) {
   return 2 * clamp01(t) - 1
 }
 
-function rudderText(value: number) {
-  const deg = Math.abs(value) * RUDDER_LOCK * (180 / Math.PI)
+function rudderText(value: number, lock: number) {
+  const deg = Math.abs(value) * lock * (180 / Math.PI)
   if (deg < 0.8) return 'Straight'
   return `${deg.toFixed(0)}° ${value < 0 ? 'port' : 'stbd'}`
 }
@@ -287,7 +288,7 @@ export function WheelSlider() {
       aria-valuemin={-1}
       aria-valuemax={1}
       aria-valuenow={Number(rudder.toFixed(2))}
-      aria-valuetext={rudderText(rudder)}
+      aria-valuetext={rudderText(rudder, vessel === 'motor' ? OUTBOARD_LOCK : RUDDER_LOCK)}
       tabIndex={-1}
       onContextMenu={(e) => e.preventDefault()}
       onPointerDown={onDown}
@@ -295,7 +296,7 @@ export function WheelSlider() {
       onPointerUp={onUp}
       onPointerCancel={onUp}
     >
-      <div className="wheel-readout">{rudderText(rudder)}</div>
+      <div className="wheel-readout">{rudderText(rudder, vessel === 'motor' ? OUTBOARD_LOCK : RUDDER_LOCK)}</div>
       <div className="wheel-track">
         <span className="wheel-end">Port</span>
         <span className="wheel-zero" />

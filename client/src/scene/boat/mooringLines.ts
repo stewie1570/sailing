@@ -97,7 +97,7 @@ const UP = new THREE.Vector3(0, 1, 0)
 export function createMooringLines(map: MapData, kind: VesselKind = 'sail') {
   const docks = dockBoxes(map)
   const piles = dockPiles(docks)
-  const radius = kind === 'ferry' ? 0.065 : 0.035
+  const radius = kind === 'eclipse' ? 0.14 : kind === 'ferry' ? 0.065 : 0.035
   const mesh = new THREE.InstancedMesh(
     new THREE.CylinderGeometry(radius, radius, 1, 6),
     new THREE.MeshLambertMaterial({ color: 0xffcf82 }),

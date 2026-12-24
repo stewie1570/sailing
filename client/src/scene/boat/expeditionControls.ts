@@ -1,5 +1,5 @@
 import { readExpeditionInputs, type ExpeditionAction } from '../../input/expeditionBindings'
-import type { PadSample } from '../../input/gamepad'
+import { rateStep, type PadSample } from '../../input/gamepad'
 import { driveCamera } from '../cameraDrive'
 import { createBridgeCamera } from './eclipseBridge'
 import { newCradle } from './cradle'
@@ -20,7 +20,7 @@ export function setAzimuth(angle: number) {
 }
 
 export function stick(ahead: number, turn: number) {
-  // Latch the two axes together. A small central detent makes a full stop easy on touch.
+  // Limit both axes together. A small central detent makes a full stop easy on touch.
   const radius = Math.hypot(ahead, turn)
   dive.ahead = radius < 0.2 ? 0 : ahead / Math.max(1, radius)
   dive.turn = radius < 0.2 ? 0 : turn / Math.max(1, radius)
@@ -35,7 +35,8 @@ export function toggleCourse() {
   dive.headingTarget = dive.headingTarget === null ? telemetry.yaw : null
 }
 
-const owned = new Set<string>()
+type DiveAxis = 'ahead' | 'turn' | 'up' | 'ballast'
+const owned = new Set<DiveAxis>()
 const pressed = new Set<ExpeditionAction>()
 
 export function allStop() {
@@ -53,8 +54,6 @@ export function resetExpedition() {
   pressed.clear()
 }
 
-// Release only the levers driven by keys or a pad. An idle device must
-// leave latched touch orders alone, including after closing settings.
 export function driveExpedition(kind: ExpeditionKind, pads: readonly PadSample[], dt: number, keys?: ReadonlySet<string>) {
   if (cradle.phase === 'launching' || cradle.phase === 'recovering') {
     pressed.clear()
@@ -71,16 +70,17 @@ export function driveExpedition(kind: ExpeditionKind, pads: readonly PadSample[]
     pressed.add(id)
     return true
   }
-  function lever<K extends string>(source: Record<K, number>, key: K, value: number) {
-    if (value) owned.add(key)
-    if (value || owned.delete(key)) source[key] = value || 0
-  }
   if (kind === 'eclipse') {
-    lever(bridge, 'port', read('portAhead') - read('portAstern'))
-    lever(bridge, 'starboard', read('stbdAhead') - read('stbdAstern'))
-    lever(bridge, 'rudder', read('rudderStbd') - read('rudderPort'))
-    lever(bridge, 'bow', read('bowStbd') - read('bowPort'))
-    lever(bridge, 'pod', read('podAhead') - read('podAstern'))
+    // Stick/trigger deflection sets the speed of the lever. The bridge
+    // keeps the last order through release, disconnect and input changes.
+    function move(current: number, positive: ExpeditionAction, negative: ExpeditionAction) {
+      return rateStep(current, read(positive) - read(negative), 0.9, dt, -1, 1)
+    }
+    bridge.port = move(bridge.port, 'portAhead', 'portAstern')
+    bridge.starboard = move(bridge.starboard, 'stbdAhead', 'stbdAstern')
+    bridge.rudder = move(bridge.rudder, 'rudderStbd', 'rudderPort')
+    bridge.bow = move(bridge.bow, 'bowStbd', 'bowPort')
+    bridge.pod = move(bridge.pod, 'podAhead', 'podAstern')
     setAzimuth(bridge.az + (read('podPort') - read('podStbd')) * dt * 1.6)
     if (read('stop')) allStop()
     if (rising('launch') && !cradle.reason) cradle.requested = true
@@ -88,10 +88,16 @@ export function driveExpedition(kind: ExpeditionKind, pads: readonly PadSample[]
       if (rising(view)) bridgeCamera.request = view
     }
   } else {
-    lever(dive, 'ahead', read('ahead') - read('reverse'))
-    lever(dive, 'turn', read('turnStbd') - read('turnPort'))
-    lever(dive, 'up', read('ascend') - read('descend'))
-    lever(dive, 'ballast', read('flood') - read('blow'))
+    // Triton's axes follow the input directly. Release only the axis the
+    // device moved, leaving other touch controls and hold modes alone.
+    function direct(key: DiveAxis, value: number) {
+      if (value) owned.add(key)
+      if (value || owned.delete(key)) dive[key] = value
+    }
+    direct('ahead', read('ahead') - read('reverse'))
+    direct('turn', read('turnStbd') - read('turnPort'))
+    direct('up', read('ascend') - read('descend'))
+    direct('ballast', read('flood') - read('blow'))
     if (read('hold')) dive.ballast = 0
     if (read('neutral')) stick(0, 0)
     if (rising('depth')) toggleDepth()
