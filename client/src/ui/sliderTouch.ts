@@ -22,3 +22,17 @@ export function useCancelSliderTouch(ref: RefObject<HTMLElement | null>) {
     }
   }, [ref])
 }
+
+/** A rail's knob center travels between two inset stops. Use the same
+ * geometry to draw a setting and to read it back from a pointer. */
+const KNOB_RADIUS = 14
+export function sliderFraction(el: HTMLElement, axis: 'x' | 'y', coordinate: number, inset = KNOB_RADIUS) {
+  const rect = el.getBoundingClientRect()
+  const start = axis === 'x' ? rect.left : rect.top
+  const size = axis === 'x' ? rect.width : rect.height
+  return Math.min(1, Math.max(0, (coordinate - start - inset) / Math.max(1, size - 2 * inset)))
+}
+
+export function sliderPosition(fraction: number) {
+  return `calc(${KNOB_RADIUS}px + ${fraction} * (100% - ${2 * KNOB_RADIUS}px))`
+}

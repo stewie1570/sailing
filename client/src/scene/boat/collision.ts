@@ -1,3 +1,4 @@
+import { distPointSeg, edgeCross } from '../planGeometry'
 import { buildTerrain, gridCoord, terrainMeshHeight, type Terrain } from '../terrainGrid'
 import type { MapData } from '../../map/mapData'
 import {
@@ -236,10 +237,6 @@ function hitsTerrain(t: Terrain, shape: BoatShape, x: number, z: number, yaw: nu
   return false
 }
 
-function edgeCross(ox: number, oz: number, ax: number, az: number, bx: number, bz: number) {
-  return (ax - ox) * (bz - oz) - (az - oz) * (bx - ox)
-}
-
 function pointInConvex(xz: Float32Array, x: number, z: number): boolean {
   const n = xz.length
   for (let i = 0; i < n; i += 2) {
@@ -247,17 +244,6 @@ function pointInConvex(xz: Float32Array, x: number, z: number): boolean {
     if (edgeCross(xz[i], xz[i + 1], xz[j], xz[j + 1], x, z) < -1e-6) return false
   }
   return n >= 6
-}
-
-function distPointSeg(px: number, pz: number, ax: number, az: number, bx: number, bz: number) {
-  const abx = bx - ax
-  const abz = bz - az
-  const len2 = abx * abx + abz * abz
-  let t = 0
-  if (len2 > 1e-12) t = Math.min(1, Math.max(0, ((px - ax) * abx + (pz - az) * abz) / len2))
-  const dx = ax + abx * t - px
-  const dz = az + abz * t - pz
-  return Math.hypot(dx, dz)
 }
 
 function polyHitsCircle(xz: Float32Array, lx: number, lz: number, r: number): boolean {

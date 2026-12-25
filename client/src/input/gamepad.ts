@@ -27,6 +27,8 @@ export const ACTIONS = [
   { id: 'rudderPort', label: 'Rudder to port', group: 'Steering' },
   { id: 'rudderStbd', label: 'Rudder to starboard', group: 'Steering' },
   { id: 'toggleActive', label: 'Toggle active throttles', group: 'Engines' },
+  { id: 'bothAhead', label: 'Both throttles ahead', group: 'Engines' },
+  { id: 'bothAstern', label: 'Both throttles astern', group: 'Engines' },
   { id: 'portAhead', label: 'Port throttle ahead', group: 'Engines' },
   { id: 'portAstern', label: 'Port throttle astern', group: 'Engines' },
   { id: 'stbdAhead', label: 'Starboard throttle ahead', group: 'Engines' },
@@ -66,7 +68,7 @@ export function scopeOf(id: ActionId): BindingScope {
 /** Functions to program for one mode. Shared rows are in both lists. */
 export function actionsFor(mode: HelmMode, single = false) {
   return ACTIONS.filter((action) => {
-    if (single && (action.group === 'Mode' || action.id === 'portAhead' || action.id === 'portAstern')) return false
+    if (single && (action.group === 'Mode' || action.id === 'bothAhead' || action.id === 'bothAstern' || action.id === 'portAhead' || action.id === 'portAstern')) return false
     const scope = scopeOf(action.id)
     return scope === 'shared' || scope === mode
   })
@@ -84,6 +86,11 @@ export interface PadSample {
   mapping: string
   buttons: number[]
   axes: number[]
+}
+
+export function samePads(a: readonly PadSample[], b: readonly PadSample[]) {
+  return a.length === b.length && a.every((pad, i) =>
+    pad.id === b[i].id && pad.index === b[i].index && pad.mapping === b[i].mapping)
 }
 
 export function deflection(raw: number, sign: 1 | -1, dead = DEADZONE) {

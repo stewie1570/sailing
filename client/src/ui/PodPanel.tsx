@@ -8,6 +8,8 @@ import {
   azimuthFromPointer,
   formatAzimuth,
   formatOrder,
+  leverPoint,
+  thrustAzimuth,
   setPodDrag,
   updatePods,
   usePods,
@@ -66,9 +68,8 @@ function Dome({ end, azimuth, thrust, heading }: { end: PodEnd; azimuth: number;
   useEffect(() => () => setPodDrag(end, false), [end])
 
   const mag = Math.min(1, Math.abs(thrust))
-  const aim = thrust < 0 ? wrapAzimuth(azimuth + Math.PI) : azimuth
-  const x = -Math.sin(aim) * mag
-  const y = -Math.cos(aim) * mag
+  const aim = thrustAzimuth(azimuth, thrust)
+  const { x, y } = leverPoint(azimuth, thrust)
   const deg = (-aim * 180) / Math.PI
   const headDeg = (-heading * 180) / Math.PI
   const order = formatOrder(thrust)
@@ -118,7 +119,7 @@ function Unit({ end, pods }: { end: PodEnd; pods: Pods }) {
   const azimuth = end === 'bow' ? pods.bowAz : pods.sternAz
   const thrust = end === 'bow' ? pods.bowThrust : pods.sternThrust
   const heading = end === 'bow' ? (pods.bowAim ?? azimuth) : (pods.sternAim ?? azimuth)
-  const aim = thrust < 0 ? wrapAzimuth(azimuth + Math.PI) : azimuth
+  const aim = thrustAzimuth(azimuth, thrust)
   return (
     <section className="pod-unit" aria-label={end === 'bow' ? 'Bow pod' : 'Stern pod'}>
       <header className="pod-name">{end === 'bow' ? 'Bow' : 'Stern'}</header>

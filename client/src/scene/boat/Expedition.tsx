@@ -1,3 +1,5 @@
+import { disposeMesh } from './meshParts'
+import { disposeNameSprite, makeNameSprite, retitle } from './nameSprite'
 import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import type { Points, Vector3 } from 'three'
@@ -17,7 +19,6 @@ import { bridgeOrders, diveOrders, stepEclipse, stepTriton, subState } from './e
 import { buildEclipse, buildTriton, eclipseCameraShape, expeditionLights } from './expeditionGeometry'
 import { chaseOffset, chaseYaw, rotateYaw } from './physics'
 import { activeClaim, holdStill, resumeBerth } from './ram'
-import { makeNameSprite, retitle } from './RemoteBoat'
 import { enginesRunning, publishTelemetry } from './telemetry'
 import { useHullMotion } from './useHullMotion'
 import { useLocalHull } from './useLocalHull'
@@ -35,10 +36,8 @@ function useModel(map: MapData, kind: ExpeditionKind) {
   const drive = useMemo(() => kind === 'eclipse' ? buildEclipseDrive() : null, [kind])
   const lights = useRunningLights(hull, expeditionLights[kind])
   useEffect(() => () => {
-    hull.geometry.dispose()
-    hull.material.dispose()
-    drive?.mesh.geometry.dispose()
-    drive?.mesh.material.dispose()
+    disposeMesh(hull)
+    if (drive) disposeMesh(drive.mesh)
   }, [hull, drive])
   const { attitude, lines } = motion
   const model = <><group ref={attitude}><primitive object={hull} />{drive && <primitive object={drive.mesh} />}</group>
@@ -263,8 +262,7 @@ export function RemoteExpedition({ map, kind, playerId }: { map: MapData; kind: 
   const name = useRef('')
   const tag = useMemo(() => kind === 'eclipse' ? makeNameSprite('', 39, 30) : makeNameSprite('', 2, 4), [kind])
   useEffect(() => () => {
-    tag.material.map?.dispose()
-    tag.material.dispose()
+    disposeNameSprite(tag)
   }, [tag])
 
   useFrame((state, delta) => {

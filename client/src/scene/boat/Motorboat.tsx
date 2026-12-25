@@ -1,3 +1,5 @@
+import { disposeMesh } from './meshParts'
+import { disposeNameSprite, makeNameSprite, retitle } from './nameSprite'
 import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
@@ -17,7 +19,6 @@ import { createOutboard, MOTOR_Z, OUTBOARD_LOCK, stepMotor } from './motorDynami
 import { buildMotorboat, buildOutboard, MOTOR_CARGO, MOTOR_LIGHTS, MOTOR_WHEEL } from './motorGeometry'
 import { chaseYaw } from './physics'
 import { activeClaim, freshWreck } from './ram'
-import { makeNameSprite, retitle } from './RemoteBoat'
 import { publishWheel, publishWheelWorld } from './telemetry'
 import { useLocalHull } from './useLocalHull'
 import { useRemotePose } from './useRemotePose'
@@ -40,11 +41,7 @@ function useMotorModel(map: MapData) {
   const leg = useRef<THREE.Group>(null)
 
   useEffect(() => () => {
-    for (const mesh of [hull, engine, prop, wheel]) {
-      mesh.geometry.dispose()
-      if (Array.isArray(mesh.material)) mesh.material.forEach(m => m.dispose())
-      else mesh.material.dispose()
-    }
+    for (const mesh of [hull, engine, prop, wheel]) disposeMesh(mesh)
   }, [hull, engine, prop, wheel])
 
   function animate(dt: number, throttle: number, steering: number) {
@@ -169,8 +166,7 @@ export function RemoteMotorboat({ map, playerId }: { map: MapData; playerId: str
   const name = useRef('Sailor')
   const tag = useMemo(() => makeNameSprite('Sailor', 4.3, 5), [])
   useEffect(() => () => {
-    tag.material.map?.dispose()
-    tag.material.dispose()
+    disposeNameSprite(tag)
   }, [tag])
 
   useFrame((state, delta) => {

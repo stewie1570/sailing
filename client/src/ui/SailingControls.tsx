@@ -1,28 +1,11 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
-import { useCancelSliderTouch } from './sliderTouch'
+import { sliderFraction, sliderPosition, useCancelSliderTouch } from './sliderTouch'
 import { HEADSAIL_OUT, getHelm, setControlDrag, updateHelm, useHelm, type Control } from '../scene/boat/helm'
 import { getPoleSide, getSpinHalf, jibBacked, JIB_STALL, luffAmount, readRig } from '../scene/boat/sail'
 import { jibSheetRoom } from '../scene/boat/jibSheets'
 import { telemetry } from '../scene/boat/telemetry'
 import { compassPoint, getWind, useWindDisplay } from '../scene/boat/wind'
 import { subscribeRenderFrame } from '../scene/framePacing'
-
-function clamp01(v: number) {
-  return Math.min(1, Math.max(0, v))
-}
-
-function tightnessFromY(el: HTMLElement, clientY: number, max: number) {
-  const r = el.getBoundingClientRect()
-  const pad = 14
-  const t = (clientY - r.top - pad) / Math.max(1, r.height - pad * 2)
-  return Math.min(max, clamp01(t))
-}
-
-function furlerFromX(el: HTMLElement, clientX: number) {
-  const r = el.getBoundingClientRect()
-  const pad = 14
-  return clamp01((clientX - r.left - pad) / Math.max(1, r.width - pad * 2))
-}
 
 function furlerReadout(out: number) {
   if (out < 0.04) return 'Furled'
@@ -48,10 +31,10 @@ function ClothFurler({
   const trackRef = useRef<HTMLDivElement>(null)
   const [dragging, setDragging] = useState(false)
   useCancelSliderTouch(trackRef)
-  const at = `calc(14px + ${value} * (100% - 28px))`
+  const at = sliderPosition(value)
   const shownDragging = dragging && !disabled
 
-  const apply = (el: HTMLElement, clientX: number) => onValue(furlerFromX(el, clientX))
+  const apply = (el: HTMLElement, clientX: number) => onValue(sliderFraction(el, 'x', clientX))
   const onDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (disabled) return
     e.preventDefault()
@@ -137,7 +120,7 @@ function SheetColumn({
   const place = tightness < 0.04 ? 'Eased' : tightness > 0.96 ? 'Tight' : `${Math.round(tightness * 100)}% tight`
   const text = limited ? `${place}, limited to ${Math.round(max * 100)}%` : place
 
-  const apply = (el: HTMLElement, clientY: number) => onTightness(tightnessFromY(el, clientY, max))
+  const apply = (el: HTMLElement, clientY: number) => onTightness(Math.min(max, sliderFraction(el, 'y', clientY)))
   const onDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     e.preventDefault()
     e.stopPropagation()
@@ -180,8 +163,8 @@ function SheetColumn({
         onPointerCancel={onUp}
         onContextMenu={(e) => e.preventDefault()}
       >
-        {limited && <div className="sheet-stop" style={{ top: `calc(14px + ${max} * (100% - 28px))` }} />}
-        <div className={`sheet-knob${knob ? ` ${knob}` : ''}`} style={{ top: `calc(14px + ${tightness} * (100% - 28px))` }} />
+        {limited && <div className="sheet-stop" style={{ top: sliderPosition(max) }} />}
+        <div className={`sheet-knob${knob ? ` ${knob}` : ''}`} style={{ top: sliderPosition(tightness) }} />
       </div>
     </div>
   )

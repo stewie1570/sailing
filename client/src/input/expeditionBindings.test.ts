@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { bridge, bridgeCamera, cradle, dive, driveExpedition, resetExpedition, stick, sub } from '../scene/boat/expeditionControls'
-import { assignInput, expeditionActions, loadProfile, profileFor, restoreInputs } from './expeditionBindings'
+import { assignInput, profileActions, loadProfile, profileFor, restoreInputs } from './vesselProfiles'
 import { heldInputFilter, type PadSample } from './gamepad'
 
 const pad: PadSample = { id: 'Test pad', index: 0, mapping: 'standard', axes: [0, 0, 0, 0], buttons: [] }
@@ -24,7 +24,7 @@ describe('expedition helm assignments', () => {
   })
 
   it.each(['eclipse', 'triton'] as const)('has unique default keys and actions on %s', kind => {
-    const rows = expeditionActions[kind]
+    const rows = profileActions[kind]
     expect(new Set(rows.map(row => row.key)).size).toBe(rows.length)
     expect(new Set(rows.map(row => row.id)).size).toBe(rows.length)
   })

@@ -1,3 +1,4 @@
+import { disposeMesh } from './meshParts'
 import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
@@ -30,13 +31,6 @@ type OrbitLike = {
   update: () => void
   enabled?: boolean
   sphericalDelta?: { set: (x: number, y: number, z: number) => void }
-}
-
-function disposeMesh(mesh: THREE.Mesh) {
-  mesh.geometry.dispose()
-  const material = mesh.material
-  if (Array.isArray(material)) material.forEach((item) => item.dispose())
-  else material.dispose()
 }
 
 /**

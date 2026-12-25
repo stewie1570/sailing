@@ -1,3 +1,5 @@
+import { disposeMesh } from './meshParts'
+import { disposeNameSprite, makeNameSprite, retitle } from './nameSprite'
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
@@ -12,14 +14,7 @@ import { RemoteExpedition } from './Expedition'
 import { expedition } from './vessel'
 import { RemoteMotorboat } from './Motorboat'
 import { useRemotePose } from './useRemotePose'
-import { RemoteBoat, makeNameSprite, retitle } from './RemoteBoat'
-
-function disposeMesh(mesh: THREE.Mesh) {
-  mesh.geometry.dispose()
-  const material = mesh.material
-  if (Array.isArray(material)) material.forEach((item) => item.dispose())
-  else material.dispose()
-}
+import { RemoteBoat } from './RemoteBoat'
 
 /**
  * Someone else's ferry, posed from the snapshot they publish.
@@ -47,9 +42,7 @@ export function RemoteFerry({ playerId, map }: { playerId: string; map: MapData 
   useEffect(() => {
     return () => {
       for (const mesh of [hull, house, bowPod, sternPod, bowScrew, sternScrew]) disposeMesh(mesh)
-      const material = nameTag.material as THREE.SpriteMaterial
-      material.map?.dispose()
-      material.dispose()
+      disposeNameSprite(nameTag)
     }
   }, [hull, house, bowPod, sternPod, bowScrew, sternScrew, nameTag])
 

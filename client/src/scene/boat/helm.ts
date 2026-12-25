@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from 'react'
+import { useSyncExternalStore } from 'react'
 import { bothTaut, jibSheetRoom } from './jibSheets'
 import { telemetry } from './telemetry'
 
@@ -199,14 +199,11 @@ export function useHelm(): HelmState {
   )
 }
 
-const THROTTLE_RATE = 0.85
-const RUDDER_RATE = 1.05
-const SHEET_RATE = 0.5
 const KEY_HOLD_MS = 180
 
 export type HelmMode = 'engine' | 'sailing'
 
-function nudge(value: number, delta: number, heldUntil: number, now: number): { value: number; heldUntil: number } {
+export function nudge(value: number, delta: number, heldUntil: number, now: number): { value: number; heldUntil: number } {
   if (delta === 0) return { value, heldUntil }
   if (value === 0 && heldUntil > now) return { value: 0, heldUntil }
   const next = clamp(value + delta)
@@ -223,109 +220,4 @@ export function isTypingTarget(event: KeyboardEvent) {
   if (active.isContentEditable) return true
   const tag = active.tagName
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT'
-}
-
-/**
- * On the engine tab, up and down trim both screws. On the sailing tab those
- * keys ease and harden the sheet instead. Left and right always steer.
- * Q/A and E/D still move one screw, so a keyboard can split the engines.
- */
-export function useHelmKeyboard(mode: HelmMode, single = false) {
-  useEffect(() => {
-    const held = new Set<string>()
-    const pause = { port: 0, starboard: 0, rudder: 0 }
-    let raf = 0
-    let last = performance.now()
-
-    const arrowsDriveEngines = mode === 'engine'
-    const drivesPort = () => (arrowsDriveEngines && (held.has('ArrowUp') || held.has('ArrowDown'))) || held.has('KeyQ') || held.has('KeyA')
-    const drivesStbd = () => (arrowsDriveEngines && (held.has('ArrowUp') || held.has('ArrowDown'))) || held.has('KeyE') || held.has('KeyD')
-    const drivesRudder = () => held.has('ArrowLeft') || held.has('ArrowRight')
-
-    const release = () => {
-      const h = getHelm()
-      const port = !drivesPort() && !drag.port && Math.abs(h.port) <= NEUTRAL_RELEASE ? 0 : h.port
-      const starboard = !drivesStbd() && !drag.starboard && Math.abs(h.starboard) <= NEUTRAL_RELEASE ? 0 : h.starboard
-      const rudder = !drivesRudder() && !drag.rudder && Math.abs(h.rudder) <= RUDDER_RELEASE ? 0 : h.rudder
-      updateHelm({ port, starboard, rudder })
-    }
-
-    const stop = () => {
-      if (!raf) return
-      cancelAnimationFrame(raf)
-      raf = 0
-    }
-    const tick = (now: number) => {
-      if (held.size === 0) {
-        raf = 0
-        return
-      }
-      raf = requestAnimationFrame(tick)
-      const dt = Math.min(0.05, (now - last) / 1000)
-      last = now
-      const h = getHelm()
-      let port = h.port
-      let starboard = h.starboard
-      let rudder = h.rudder
-      let sheet = h.sheet
-      const both = arrowsDriveEngines ? (held.has('ArrowUp') ? 1 : 0) - (held.has('ArrowDown') ? 1 : 0) : 0
-      const portDelta = both + (held.has('KeyQ') ? 1 : 0) - (held.has('KeyA') ? 1 : 0)
-      const stbdDelta = both + (held.has('KeyE') ? 1 : 0) - (held.has('KeyD') ? 1 : 0)
-      const rudderDelta = (held.has('ArrowRight') ? 1 : 0) - (held.has('ArrowLeft') ? 1 : 0)
-      const sheetDelta = arrowsDriveEngines ? 0 : (held.has('ArrowUp') ? 1 : 0) - (held.has('ArrowDown') ? 1 : 0)
-      if (!single && !drag.port && portDelta !== 0) {
-        const step = nudge(port, portDelta * THROTTLE_RATE * dt, pause.port, now)
-        port = step.value
-        pause.port = step.heldUntil
-      }
-      if (!drag.starboard && stbdDelta !== 0) {
-        const step = nudge(starboard, stbdDelta * THROTTLE_RATE * dt, pause.starboard, now)
-        starboard = step.value
-        pause.starboard = step.heldUntil
-      }
-      if (!drag.rudder && rudderDelta !== 0) {
-        const step = nudge(rudder, rudderDelta * RUDDER_RATE * dt, pause.rudder, now)
-        rudder = step.value
-        pause.rudder = step.heldUntil
-      }
-      if (!drag.sheet && sheetDelta !== 0) sheet = clamp01(sheet + sheetDelta * SHEET_RATE * dt)
-      updateHelm({ port, starboard, rudder, sheet })
-    }
-    const start = () => {
-      if (raf) return
-      last = performance.now()
-      raf = requestAnimationFrame(tick)
-    }
-
-    const down = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return
-      if (isTypingTarget(e)) return
-      if (single && !e.code.startsWith('Arrow')) return
-      if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyQ', 'KeyA', 'KeyE', 'KeyD'].includes(e.code)) return
-      e.preventDefault()
-      held.add(e.code)
-      start()
-    }
-    const up = (e: KeyboardEvent) => {
-      if (!held.has(e.code)) return
-      held.delete(e.code)
-      if (held.size === 0) stop()
-      release()
-    }
-
-    const blur = () => {
-      held.clear()
-      stop()
-      release()
-    }
-    window.addEventListener('keydown', down, true)
-    window.addEventListener('keyup', up, true)
-    window.addEventListener('blur', blur)
-    return () => {
-      stop()
-      window.removeEventListener('keydown', down, true)
-      window.removeEventListener('keyup', up, true)
-      window.removeEventListener('blur', blur)
-    }
-  }, [mode, single])
 }

@@ -1,17 +1,8 @@
+import { useMediaQuery } from '../useMediaQuery'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 export function useReducedMotion() {
-  const [reduced, setReduced] = useState(
-    () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches,
-  )
-  useEffect(() => {
-    const query = window.matchMedia('(prefers-reduced-motion: reduce)')
-    const sync = () => setReduced(query.matches)
-    sync()
-    query.addEventListener('change', sync)
-    return () => query.removeEventListener('change', sync)
-  }, [])
-  return reduced
+  return useMediaQuery('(prefers-reduced-motion: reduce)')
 }
 
 /** The latest cue whose time is at or before `time`. */

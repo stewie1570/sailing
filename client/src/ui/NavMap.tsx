@@ -1,3 +1,4 @@
+import { PHONE_HELM, useMediaQuery } from './useMediaQuery'
 import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import type { ShipMessage } from '../net/protocol'
@@ -39,20 +40,6 @@ function buoyRadius(span: ChartSpan) {
 /** How close the pointer must be, in CSS pixels, to count as over another boat. */
 const SHIP_HIT = 18
 
-/** Same phone cutoff as the helm layout in index.css and WheelSlider.tsx. */
-const PHONE_HELM = '(max-width: 500px), (max-height: 500px) and (max-width: 950px)'
-
-function usePhoneHelm() {
-  const [phone, setPhone] = useState(() => window.matchMedia(PHONE_HELM).matches)
-  useEffect(() => {
-    const media = window.matchMedia(PHONE_HELM)
-    const sync = () => setPhone(media.matches)
-    sync()
-    media.addEventListener('change', sync)
-    return () => media.removeEventListener('change', sync)
-  }, [])
-  return phone
-}
 
 interface ChartShip {
   ship: ShipMessage
@@ -110,7 +97,7 @@ export function NavMap() {
   const [wide, setWide] = useState(false)
   // Only the ferry starts with the chart open on phones.
   const [open, setOpen] = useState(() => getVessel() === 'ferry')
-  const phone = usePhoneHelm()
+  const phone = useMediaQuery(PHONE_HELM)
   const chartOn = !phone || open
   const grown = wide && !phone
   const spanRef = useRef<ChartSpan>('lake')

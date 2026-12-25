@@ -63,7 +63,11 @@ describe('standard controller layouts', () => {
     expect(map.sailing.spinOut).toEqual(control('axis', 2, 1))
     expect(map.sailing.spinIn).toEqual(control('axis', 2, -1))
 
-    for (const action of ACTIONS) {
+    // The paired throttle shortcuts start on the keyboard only.
+    expect(map.engine.bothAhead).toBeUndefined()
+    expect(map.engine.bothAstern).toBeUndefined()
+    const padDefaults = ACTIONS.filter(action => action.id !== 'bothAhead' && action.id !== 'bothAstern')
+    for (const action of padDefaults) {
       expect(map[scopeOf(action.id)][action.id], action.id).toBeTruthy()
     }
     expect(withoutPad(bindingsFor('playstation', 'pad'))).toEqual(withoutPad(map))
@@ -76,7 +80,7 @@ describe('standard controller layouts', () => {
       ...Object.values(defaultBindings().engine),
       ...Object.values(defaultBindings().sailing),
     ]
-    expect(all.length).toBe(ACTIONS.length)
+    expect(all.length).toBe(padDefaults.length)
     expect(all.some((binding) => binding && binding.source === 'button' && [10, 11, 16].includes(binding.index))).toBe(false)
     expect(JSON.stringify(defaultBindings())).not.toMatch(/xbox|playstation|nintendo|logitech|045e|054c|057e/i)
   })
