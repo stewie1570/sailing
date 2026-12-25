@@ -5,10 +5,10 @@ import { describe, expect, it } from 'vitest'
 import { MapData, type MapTextures } from '../../map/mapData'
 import { QUALITY_PRESETS } from '../quality'
 import { dockBoxes, fingerBerths } from '../harborLayout'
-import { blocked, colliderWorld, hullOverlap } from './collision'
-import { createOutboard, stepMotor } from './motorDynamics'
+import { blocked, colliderWorld, dockObstacle, hullOverlap } from './collision'
+import { createOutboard, MOTOR_INERTIA_PER_MASS, stepMotor } from './motorDynamics'
 import { bridgeOrders, stepEclipse } from './expeditionDynamics'
-import { integrate, type Pose } from './physics'
+import { integrate, type DockContact, type Pose } from './physics'
 import { hullShape } from './shapes'
 
 function decodeHeightmap(path: string) {
@@ -78,6 +78,14 @@ const preset = QUALITY_PRESETS.low
 
 function worldFor(kind: 'eclipse' | 'motor' | 'sail') {
   return colliderWorld(map, preset.terrainSegments, preset.treeFraction, hullShape(kind))
+}
+
+function motorContact(world: ReturnType<typeof worldFor>): DockContact {
+  return {
+    radius: world.shape.radius,
+    inertiaPerMass: MOTOR_INERTIA_PER_MASS,
+    obstacle: (x, z, yaw) => dockObstacle(world, x, z, yaw, 0),
+  }
 }
 
 function ends(pose: Pose, half: number) {
@@ -236,6 +244,26 @@ describe('contact on the shipped chart', () => {
     expect(hit(pose.x, pose.z, pose.yaw)).toBe(false)
   })
 
+  it('checks the touching end without kicking the motorboat back or stopping its slide', () => {
+    const world = worldFor('motor')
+    const finger = fingerBerths(map)[0]
+    const hit = (x: number, z: number, yaw: number) => blocked(world, x, z, yaw, 0)
+    for (const end of [-1, 1]) {
+      const start = approach(hit, finger.x - 16, finger.z, end * 0.15, 1, 0)!
+      const boat = { ...start, speed: 0.4, sway: 0.2, yawRate: 0 }
+      const motor = createOutboard()
+      const contact = motorContact(world)
+      for (let i = 0; i < 12; i++) {
+        const before = { ...boat }
+        integrate(boat, 1 / 60, hit, (p, dt) => stepMotor(p, motor, 0, 0, dt), undefined, contact)
+        expect(shift(boat, before)).toBeLessThan(0.01)
+        expect(hit(boat.x, boat.z, boat.yaw)).toBe(false)
+      }
+      expect(boat.speed).toBeGreaterThan(0.35)
+      expect(end * boat.yawRate).toBeLessThan(-0.01)
+    }
+  })
+
   it('lets the motorboat stern swing when the bow is against a finger', () => {
     const world = worldFor('motor')
     const finger = fingerBerths(map)[0]
@@ -246,8 +274,9 @@ describe('contact on the shipped chart', () => {
     const pose: Pose = { ...contact!, speed: 0, sway: 0, yawRate: 0 }
     const start = ends(pose, 3.8)
     const motor = createOutboard()
+    const dock = motorContact(world)
     for (let i = 0; i < 6 / 0.05; i++) {
-      integrate(pose, 0.05, hit, (p, dt) => stepMotor(p, motor, 0.4, 1, dt), (x, z, y) => hullOverlap(world, x, z, y, 0))
+      integrate(pose, 0.05, hit, (p, dt) => stepMotor(p, motor, 0.4, 1, dt), (x, z, y) => hullOverlap(world, x, z, y, 0), dock)
     }
     const now = ends(pose, 3.8)
     expect(Math.abs(pose.yaw - yaw)).toBeGreaterThan(0.4)

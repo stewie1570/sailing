@@ -9,10 +9,11 @@ export const OUTBOARD_LOCK = (80 * Math.PI) / 180
 // Pathfinder 2500 sea trial mass. Inertia estimated from length and beam.
 // SI units throughout. See README for calibration and assumptions.
 const MASS = 2020
+// Include the water accelerated sideways by the bow and stern in a turn.
+export const MOTOR_INERTIA_PER_MASS = 2 * (MOTOR_LOA ** 2 + MOTOR_BEAM ** 2) / 12
 const HULL = {
   mass: MASS,
-  // Include the water accelerated sideways by the bow and stern in a turn.
-  inertia: 2 * MASS * (MOTOR_LOA ** 2 + MOTOR_BEAM ** 2) / 12,
+  inertia: MASS * MOTOR_INERTIA_PER_MASS,
   endArea: 2.1,
   sideArea: 7.5,
   windArm: 0.38,
@@ -25,6 +26,17 @@ const STATIC_THRUST = 4200
 const USEFUL_POWER = 113000
 const LEG_AREA = 0.055
 const NORMAL_SLOPE = 1.25
+
+// Blend out the slow-speed manoeuvring forces by about three knots.
+function dockingWeight(surge: number) {
+  return Math.max(0, 1 - (surge / 1.5) ** 2) ** 2
+}
+
+// Estimate 0.6 m² of effective side area per end. The existing yaw
+// damping already covers gentle movements below 0.5 m/s.
+function endDrag(across: number) {
+  return -0.5 * WATER_DENSITY * 0.6 * across * Math.max(0, Math.abs(across) - 0.5)
+}
 
 /**
  * Surge forward, sway and yaw positive to port. The lower unit's local
@@ -48,7 +60,7 @@ export function outboardForces(pose: Pose, throttle: number, steering: number) {
     * Math.min(STATIC_THRUST, USEFUL_POWER / Math.max(1, advance))
   // At docking speed direct more of the same thrust sideways. Fade the
   // assist out by 1.5 m/s and leave passive flow over the leg unchanged.
-  const assist = Math.max(0, 1 - (u / 1.5) ** 2) ** 2
+  const assist = dockingWeight(u)
   const side = s * (1 + 0.4 * assist)
   const scale = thrust / Math.hypot(c, side)
   const sway = scale * side + normal * c
@@ -57,9 +69,9 @@ export function outboardForces(pose: Pose, throttle: number, steering: number) {
 
 const STILL_AIR = { wind: { speed: 0, blowYaw: 0 } }
 
-/** Propeller speed and leg position, both normalised to [-1, 1]. */
+/** Signed propeller speed and leg position, plus residual reverse flow. */
 export function createOutboard() {
-  return { rpm: 0, steering: 0 }
+  return { rpm: 0, steering: 0, reverseFlow: 0 }
 }
 
 type Outboard = ReturnType<typeof createOutboard>
@@ -81,6 +93,7 @@ export function stepMotor(
 ) {
   stepOutboard(motor, moored ? 0 : throttle, steering, dt)
   if (moored) {
+    motor.reverseFlow = 0
     holdStill(pose)
     return
   }
@@ -94,13 +107,27 @@ export function stepMotor(
   force.sway += drift.sway
   force.yaw += drift.yaw
 
-  // Resist sideways motion at the bow during a short reverse burst.
-  // Ease that resistance around one knot so a sustained turn can develop.
+  // The forefoot still resists sliding while coasting ahead and changing
+  // helm in neutral. As reverse checks headway, retain bow support from
+  // the reverse flow. Only the resistance lingers, never prop thrust.
+  const slow = dockingWeight(u)
   const bow = MOTOR_LOA / 2
-  const reverse = Math.max(0, -motor.rpm) / (1 + (speed / 0.5) ** 4)
-  const reaction = -7000 * reverse * (v + bow * r)
+  const reverse = Math.max(0, -motor.rpm)
+  motor.reverseFlow = Math.max(reverse, motor.reverseFlow * Math.exp(-dt / 1.5))
+  const ahead = 1500 * Math.max(0, u) * slow
+  const flow = reverse + slow * (motor.reverseFlow - reverse)
+  const backing = 7000 * flow / (1 + (speed / 0.5) ** 4)
+  const reaction = -Math.max(ahead, backing) * (v + bow * r)
   force.sway += reaction
   force.yaw += bow * reaction
+
+  // In a tight pivot the centre can be nearly still while the stern
+  // sweeps sideways. Use only the difference in drag for the turning
+  // moment. The lateral drag below already resists whole-hull drift.
+  const arm = HULL.waterlineLength / 2
+  const fore = endDrag(v + arm * r)
+  const aft = endDrag(v - arm * r)
+  force.yaw += slow * arm * (fore - aft)
 
   // Displacement drag eases onto the plane ahead. A square transom
   // backing into the water keeps its higher resistance.
@@ -109,7 +136,10 @@ export function stepMotor(
   const damping = 3000 + 4600 * speed + 18000 * Math.abs(r)
   // Implicit damping keeps the stiff lateral resistance stable at speed.
   const surge = (u + dt * (force.surge / HULL.mass + v * r)) / (1 + dt * drag / HULL.mass)
-  const sway = (v + dt * (force.sway / HULL.mass - u * r)) / (1 + dt * lateral / HULL.mass)
+  // At displacement speed the hull must accelerate water alongside it.
+  // Give sway some of the added inertia already modelled for yaw.
+  const swayStep = dt / (1 + 0.2 * slow)
+  const sway = (v + swayStep * (force.sway / HULL.mass - u * r)) / (1 + swayStep * lateral / HULL.mass)
   const yawRate = (r + dt * force.yaw / HULL.inertia) / (1 + dt * damping / HULL.inertia)
   const mid = pose.yaw + yawRate * dt / 2
   pose.speed = surge

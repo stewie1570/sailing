@@ -290,9 +290,15 @@ The [planar motion model](https://www.fossen.biz/html/marineCraftModel.html) tra
 
 The outboard takes about 0.9 seconds to swing from centre to full lock. Propeller speed builds gradually when you engage a gear. Neutral cuts thrust immediately. The hull keeps moving and turning as water resistance slows it. Apparent wind acts on the exposed hull and console, and the slope of the swell pushes the boat even when underway.
 
-In a calm-water simulation, four seconds at half throttle and full lock turns the boat about 40° and leaves little way on, because the leg is nearly athwartships. Three seconds after shifting to neutral and centring the wheel, it still turns at about a third of its initial rate.
+During a tight turn the stern can sweep sideways even when the centre hardly moves. Above 0.5 m/s of sideways motion at either end of the waterline, the difference in drag between bow and stern resists the turn. This extra turning resistance fades out by 1.5 m/s of forward or reverse speed. The threshold and effective area of 0.6 m² per end are tuning estimates.
 
-In reverse, extra lateral resistance at the bow reduces bow swing as the stern comes alongside. It depends on local sideways speed and reverse propeller speed. It falls to half strength at about one knot and fades rapidly beyond that so the boat can keep turning.
+In a calm-water simulation, four seconds at half throttle and full lock turns the boat about 37° and leaves little way on, because the leg is nearly athwartships. Three seconds after shifting to neutral and centring the wheel, it still turns at about a third of its initial rate.
+
+Approach at a shallow angle and turn away from the dock. Shift to neutral while steering towards the dock, then use reverse to slow down and bring the stern in. The hull carries its sideways motion through the shift. At low speed, the model adds up to 20% to the mass resisting sideways acceleration to account for water moving with the hull.
+
+While the boat still has headway, the submerged bow resists sliding sideways. As reverse slows the boat, the model uses the stronger of this resistance and the resistance from reverse flow. The latter halves at about one knot of forward or reverse speed. After shifting out of reverse, the extra resistance decays with a 1.5 second time constant. Neutral still cuts thrust immediately. The added mass, headway effect and residual flow fade out by about three knots. These are handling estimates.
+
+When the motorboat comes alongside a wooden dock at less than 1.5 m/s and the touching point closes at up to 1 m/s, the dock arrests the inward motion at that point. The hull can slide along the face or pivot as one end touches. Harder strikes still use the regular collision response.
 
 The model doubles the hull's estimated yaw inertia to account for water moved in a turn. This allowance, windage, engine response, effective submerged area (0.055 m²), normal coefficient (1.25 times the sine of incidence), ±80° lock, reverse thrust fraction and hull damping are estimates. The drag curve approximates the transition onto plane. The model omits trim, propeller ventilation and detailed flow separation.
 

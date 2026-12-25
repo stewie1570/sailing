@@ -37,6 +37,7 @@ import { boatShape, type BoatShape, type HullSlice, type Spar } from './geometry
  */
 
 interface Box {
+  dock?: boolean
   piles?: Disc[]
   x: number
   z: number
@@ -87,6 +88,7 @@ const scratch = new Float32Array(512)
 
 function boxOf(d: DockBox): Box {
   return {
+    dock: d.kind !== 'mole',
     x: d.x,
     z: d.z,
     y0: d.y,
@@ -531,6 +533,15 @@ export function hullOverlap(
     if (!prop) prop = hitsTrees(world.trees, shape, x, z, yaw, heave)
   }
   return { ground, prop }
+}
+
+/** Restrict contact probes to the wooden dock (including its piles) actually struck. */
+export function dockObstacle(world: ColliderWorld, x: number, z: number, yaw: number, heave: number) {
+  for (const box of world.boxes) {
+    if (box.dock && hitsBox(box, world.shape, x, z, yaw, heave)) {
+      return (px: number, pz: number, angle: number) => hitsBox(box, world.shape, px, pz, angle, heave)
+    }
+  }
 }
 
 /** True when this hull's mesh touches the shore, a dock, or any other solid. */
