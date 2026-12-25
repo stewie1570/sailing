@@ -1,7 +1,32 @@
 import { useState } from 'react'
 import { cleanName, filterCodeInput, isRoomCode } from '../net/protocol'
 import { hostGame, joinGame, leaveGame, sailAlone, useSession } from '../net/session'
-import { expedition, setVessel, useVessel } from '../scene/boat/vessel'
+import { setVessel, useVessel } from '../scene/boat/vessel'
+
+const vesselArt = {
+  sail: <>
+    <path fill="#e9eff1" d="M39 3v30H16Q29 23 39 3Z" />
+    <path fill="#77c8c5" d="m42 8 17 25H42Z" />
+    <path fill="#d5ab79" d="m10 35 53-1-9 8H21Z" />
+  </>,
+  motor: <>
+    <path fill="#82c6ce" d="m28 22 10-8 9 1 9 11H27Zm12-5-6 6h14l-5-6Z" fillRule="evenodd" />
+    <path fill="#edf1ed" d="m9 26 26 1 29-4-9 10-39 3Z" />
+    <path fill="#df966a" d="m16 36 39-3-6 5-29 1Z" />
+  </>,
+  ferry: <>
+    <path fill="#e8e9df" d="M15 17h43v3h-3v12h-3V20H20v12h-3V20h-2Zm9-8h16v7H24Z" />
+    <path fill="#7abac8" d="M26 11h5v3h-5Zm7 0h5v3h-5Z" />
+    <path fill="#dab07d" d="m23 29 3-5h8l4 5v3H23Zm16 0 3-5h6l3 5v3H39Z" />
+    <path fill="#86b9b4" d="m4 29 10 4h45l9-4-7 10H12Z" />
+  </>,
+  eclipse: <>
+    <path fill="#eff1eb" d="M14 22h39l8 5H8Zm8-6h23l6 4H18Zm9-6h9l4 4H27Z" />
+    <path fill="#81bfc9" d="m3 29 60-2-9 8H11Z" />
+    <circle cx="58" cy="36" r="4" fill="#afe1e6" />
+    <path fill="#efbc59" d="M48 36h5l2 2h11l-3 4H52l-4-3Z" />
+  </>,
+}
 
 export function Menu({ onLearn, hidden = false }: { onLearn: () => void; hidden?: boolean }) {
   const session = useSession()
@@ -33,17 +58,10 @@ export function Menu({ onLearn, hidden = false }: { onLearn: () => void; hidden?
               disabled={connecting}
               onClick={() => setVessel(kind)}
             >
+              <svg aria-hidden="true" viewBox="0 0 72 46">{vesselArt[kind]}</svg>
               {label}
             </button>
           ))}
-        </div>
-
-        <div role="status" aria-live="polite">
-          {expedition(vessel) && (
-            <p className="menu-notice">
-              <strong>Under construction</strong> — Launch Triton from the bridge and return to the marked area behind Eclipse to recover it.
-            </p>
-          )}
         </div>
 
         <label className="menu-field">
