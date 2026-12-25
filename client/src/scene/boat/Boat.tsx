@@ -95,6 +95,7 @@ export function Boat({ map, slot = 0 }: { map: MapData; slot?: number }) {
   const stbdProp = useMemo(() => buildPropeller(), [])
   const hardware = useMemo(() => helmHardware(), [])
   const { pose, world, wreckRef, stepHull } = useLocalHull(map, slot, 'sail')
+  const shafts = useRef({ port: 0, starboard: 0 })
   const heel = useRef(0)
   const wheelRef = useRef<THREE.Group>(null)
   const boomRef = useRef<THREE.Group>(null)
@@ -174,6 +175,7 @@ export function Boat({ map, slot = 0 }: { map: MapData; slot?: number }) {
         pose.sway = 0
         pose.yawRate = 0
         Object.assign(wreckRef.current, freshWreck())
+        shafts.current.port = shafts.current.starboard = 0
         camera.position.x += dx
         camera.position.z += dz
         follow.current.x = pose.x
@@ -218,10 +220,12 @@ export function Boat({ map, slot = 0 }: { map: MapData; slot?: number }) {
       spinHoist: getSpinHoist(),
     }
     const wreck = wreckRef.current
+    const rpm = shafts.current
+    if (wreck.phase !== 'sail') rpm.port = rpm.starboard = 0
     const status = stepDocking(time, wreck.phase === 'sail' ? lines.docks : [], pose, drive, sail)
     let rudder = drive.rudder
     const docking = stepHull(time, delta, follow.current, status, (body, step) => {
-      rudder = stepMotion(body, drive, step, { time, wind, sail }, status?.state === 'moored')
+      rudder = stepMotion(body, drive, step, { time, wind, sail }, status?.state === 'moored', rpm)
     })
 
     telemetry.rudder = rudder
@@ -238,8 +242,8 @@ export function Boat({ map, slot = 0 }: { map: MapData; slot?: number }) {
       z: pose.z,
       yaw: pose.yaw,
       rudder,
-      port: drive.port,
-      starboard: drive.starboard,
+      port: rpm.port,
+      starboard: rpm.starboard,
       hoist: hoistNow,
       boom: boomAngle,
       jibHoist: getJibHoist(),
@@ -270,8 +274,8 @@ export function Boat({ map, slot = 0 }: { map: MapData; slot?: number }) {
     }
     sheets.update(boomAngle, jibMesh, spinMesh, sail, getPoleSide(), frame)
     if (vaneRef.current) vaneRef.current.rotation.y = trim.main.awa
-    if (portSpinRef.current) portSpinRef.current.rotation.z += drive.port * 16 * spin
-    if (stbdSpinRef.current) stbdSpinRef.current.rotation.z -= drive.starboard * 16 * spin
+    if (portSpinRef.current) portSpinRef.current.rotation.z += rpm.port * 16 * spin
+    if (stbdSpinRef.current) stbdSpinRef.current.rotation.z -= rpm.starboard * 16 * spin
 
     const g = group.current
     // Sinking takes the keel's righting moment with it, so the lean eases out.
@@ -286,7 +290,7 @@ export function Boat({ map, slot = 0 }: { map: MapData; slot?: number }) {
     heel.current = stepHeel(heel.current, afloat * response.heel, frame)
     showLights(docking?.state === 'moored' || wreck.phase !== 'sail' ? 'off' : enginesRunning(drive.port, drive.starboard) ? 'power' : 'sail')
     const dock = docking?.state === 'moored' ? docking.dock : null
-    wash.screws(pose, time, drive.port, drive.starboard, rudder)
+    wash.screws(pose, time, rpm.port, rpm.starboard, rudder)
     const y = rideWaves(pose, time, wreck.depth, dock, heel.current, response.rollDamping)
     // Hung only inside a basin. The mesh is not part of the collider, so this is only a draw flag.
     const hung = inHarbor(map, pose.x, pose.z)

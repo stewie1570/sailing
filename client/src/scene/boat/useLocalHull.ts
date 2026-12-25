@@ -3,9 +3,9 @@ import type { MapData } from '../../map/mapData'
 import { MAX_SAILORS } from '../../net/protocol'
 import { eachFreshShip, myPlayerId } from '../../net/session'
 import { QUALITY_PRESETS, useQuality } from '../quality'
-import { type ColliderWorld, blocked, colliderWorld, dockObstacle, hullClearance, hullOverlap, hullPenetration } from './collision'
+import { type ColliderWorld, blocked, colliderWorld, hullClearance, hullOverlap, hullPenetration } from './collision'
+import { dockContact } from './dockContact'
 import type { DockingStatus } from './docking'
-import { MOTOR_INERTIA_PER_MASS } from './motorDynamics'
 import { clearDiveCeiling, diveHeight, integrate, spawnPose, type Pose } from './physics'
 import {
   beginSink, clearWreck, decideRam, freshWreck, holdStill, noteClaim,
@@ -91,12 +91,14 @@ export function useLocalHull(map: MapData, slot: number, kind: VesselKind, share
       let boatHit = false
       let ramSpeed = pose.speed
       const anchorY = anchored ? diveHeight(anchored.x, anchored.z, time) : 0
+      const height = (x: number, z: number) => diveHeight(x, z, time, dive?.depth)
+      const anchoredYacht = anchored && ((x: number, z: number, yaw: number, heave: number) =>
+        hullPenetration(world.shape, x, z, yaw, heave, anchored.x, anchored.z, anchored.yaw, anchorY,
+          0.001, hullShape('eclipse')) > 0)
       const hit = (x: number, z: number, yaw: number, probe = false, depth = dive?.depth) => {
         const heave = diveHeight(x, z, time, depth)
         if (blocked(world, x, z, yaw, heave)) return true
-        if (anchored && hullPenetration(world.shape, x, z, yaw, heave,
-          anchored.x, anchored.z, anchored.yaw, anchorY,
-          0.001, hullShape('eclipse')) > 0) return true
+        if (anchoredYacht?.(x, z, yaw, heave)) return true
         for (let i = 0; i < fleetCount; i++) {
           const other = fleet[i]
           const pen = hullPenetration(
@@ -132,12 +134,8 @@ export function useLocalHull(map: MapData, slot: number, kind: VesselKind, share
         }
       }
       integrate(pose, delta, hit, drive,
-        (x, z, yaw) => hullOverlap(world, x, z, yaw, diveHeight(x, z, time, dive?.depth)),
-        kind === 'motor' && docking ? {
-          radius: world.shape.radius,
-          inertiaPerMass: MOTOR_INERTIA_PER_MASS,
-          obstacle: (x, z, yaw) => dockObstacle(world, x, z, yaw, diveHeight(x, z, time)),
-        } : undefined,
+        (x, z, yaw) => hullOverlap(world, x, z, yaw, height(x, z)),
+        kind === 'motor' && !docking ? undefined : dockContact(kind, world, height, anchoredYacht),
       )
       if (fleetCount > 0) {
         const here = diveHeight(pose.x, pose.z, time, dive?.depth)

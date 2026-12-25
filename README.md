@@ -298,7 +298,13 @@ Approach at a shallow angle and turn away from the dock. Shift to neutral while 
 
 While the boat still has headway, the submerged bow resists sliding sideways. As reverse slows the boat, the model uses the stronger of this resistance and the resistance from reverse flow. The latter halves at about one knot of forward or reverse speed. After shifting out of reverse, the extra resistance decays with a 1.5 second time constant. Neutral still cuts thrust immediately. The added mass, headway effect and residual flow fade out by about three knots. These are handling estimates.
 
-When the motorboat comes alongside a wooden dock at less than 1.5 m/s and the touching point closes at up to 1 m/s, the dock arrests the inward motion at that point. The hull can slide along the face or pivot as one end touches. Harder strikes still use the regular collision response.
+### Close-quarters handling
+
+On the sloop, each propeller builds speed independently when you engage a gear. With sails furled and little way on, full revs take up to 0.35 seconds. Neutral disengages immediately. Water moving with the keel adds up to 50% to the inertia resisting sideways acceleration. As the keel starts to grip, resistance fore and aft checks the turn through neutral. These effects fade as sails go up or speed reaches 2.5 knots.
+
+The ferry carries its sideways slide as you ease off the pods. Its extra sideways inertia starts at 20% and fades by about three knots of forward or reverse speed. The extra braking at idle eases out over the first 10% of pod travel. These values are handling estimates.
+
+When a vessel comes alongside a wooden dock at less than 1.5 m/s and the touching point closes at up to 1 m/s, the dock arrests the inward motion at that point. The hull can slide along the face or pivot as one end touches. Triton can also brush the anchored Eclipse where their hulls meet at the current depth. Recovery still requires settling in the pickup circle. Harder strikes use the regular collision response.
 
 The model doubles the hull's estimated yaw inertia to account for water moved in a turn. This allowance, windage, engine response, effective submerged area (0.055 m²), normal coefficient (1.25 times the sine of incidence), ±80° lock, reverse thrust fraction and hull damping are estimates. The drag curve approximates the transition onto plane. The model omits trim, propeller ventilation and detailed flow separation.
 

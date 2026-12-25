@@ -273,7 +273,8 @@ function slideAlongDock(
   const { nx, nz } = contactNormal(x, z, yaw, intoX, intoZ, obstacle, 0.01)
   // A small rotation moves the contact into the dock by arm * angle.
   // Measure that distance against the actual hull, even on a round pile.
-  const angle = 0.002
+  // Limit the sweep to a centimetre even at the ends of a long ship.
+  const angle = Math.min(0.002, 0.01 / dock.radius)
   function armAt(turn: number) {
     if (!obstacle(x, z, yaw + turn)) return 0
     let lo = 0, hi = dock.radius

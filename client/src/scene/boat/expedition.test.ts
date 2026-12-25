@@ -7,10 +7,11 @@ import { CHART_MPP, type DockBox } from '../harborLayout'
 import { blocked, hullClearance, hullPenetration, type ColliderWorld } from './collision'
 import { aft, anchorYacht, HOLD_SECONDS, launchClear, launchReady, LIFT_SECONDS, newCradle, recoveryReady, stepCradle } from './cradle'
 import { dockingTimer } from './docking'
+import { dockContact } from './dockContact'
 import { dive, driveExpedition, resetExpedition, stick, sub } from './expeditionControls'
 import { bridgeOrders, diveOrders, eclipse, stepEclipse, stepTriton, subState, triton, wrap, yachtLoad } from './expeditionDynamics'
 import { buildEclipse, buildTriton, eclipseShape, tritonShape } from './expeditionGeometry'
-import { clearDiveCeiling, spawnPose } from './physics'
+import { clearDiveCeiling, integrate, spawnPose } from './physics'
 import { hullShape } from './shapes'
 import { slingPosition } from './useSternRig'
 import { MS_TO_KN } from './wind'
@@ -87,6 +88,33 @@ describe('Eclipse', () => {
 })
 
 describe('Triton', () => {
+  it('slides against the anchored yacht at the surface and can still dive under it', () => {
+    const yacht = (x: number, z: number, yaw: number, heave: number) =>
+      hullPenetration(tritonShape, x, z, yaw, heave, 0, 0, 0, 0, 0.001, eclipseShape) > 0
+    const state = subState(), orders = diveOrders()
+    const contact = dockContact('triton', lake(), () => -state.depth, yacht)
+    const hit = (x: number, z: number, yaw: number) => yacht(x, z, yaw, -state.depth)
+    const p = { ...idle, x: 12.7, speed: 0.2, sway: -0.2 }
+    expect(hit(p.x, p.z, p.yaw)).toBe(false)
+    let touched = false
+    for (let i = 0; i < 100; i++) {
+      const x = p.x
+      integrate(p, dt, hit, (body, step) => stepTriton(body, state, orders, step), undefined, contact)
+      expect(hit(p.x, p.z, p.yaw)).toBe(false)
+      expect(Math.abs(p.x - x)).toBeLessThan(0.012)
+      if (p.sway > -0.01) {
+        touched = true
+        break
+      }
+    }
+    expect(touched).toBe(true)
+    expect(p.speed).toBeGreaterThan(0.1)
+    expect(contact.obstacle(12, 0, 0)).toBeDefined()
+    state.depth = 12
+    expect(contact.obstacle(12, 0, 0)).toBeUndefined()
+    expect(hit(0, 0, 0)).toBe(false)
+  })
+
   it('mixes opposite signed thrust for yaw and symmetric thrust for three knots', () => {
     const p = { ...idle }, state = subState(), order = { ...diveOrders(), turn: 1 }
     for (let i = 0; i < 40; i++) stepTriton(p, state, order, dt)
