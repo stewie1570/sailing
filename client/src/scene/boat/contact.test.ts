@@ -183,6 +183,59 @@ describe('contact on the shipped chart', () => {
     expect(shift(now.stern, start.stern)).toBeGreaterThan(0.6)
   })
 
+  it('swings the Eclipse stern when a grounded bow cannot yaw about the centre', () => {
+    const world = worldFor('eclipse')
+    const yaw = 18 * Math.PI / 180
+    const pose: Pose = { x: -2891.3, z: -1408.1, yaw, speed: 0, sway: 0, yawRate: 0 }
+    expect(hullOverlap(world, pose.x, pose.z, pose.yaw, 0).ground).toBeGreaterThan(0)
+    expect(hullOverlap(world, pose.x, pose.z, pose.yaw, 0).ground).toBeLessThan(0.22)
+    // This turn walks the grounded bow up the bank if the hull pivots about its centre.
+    expect(blocked(world, pose.x, pose.z, pose.yaw - 0.02, 0)).toBe(true)
+    const start = ends(pose, 81.25)
+    const hit = (x: number, z: number, y: number) => blocked(world, x, z, y, 0)
+    for (let i = 0; i < 6 / 0.05; i++) {
+      integrate(pose, 0.05, hit, (p, dt) => { p.yawRate = -0.03; p.yaw -= 0.03 * dt }, (x, z, y) => hullOverlap(world, x, z, y, 0))
+    }
+    const now = ends(pose, 81.25)
+    expect(pose.yaw).toBeLessThan(yaw - 0.05)
+    expect(shift(now.stern, start.stern)).toBeGreaterThan(4)
+    expect(shift(now.bow, start.bow)).toBeLessThan(1)
+  })
+
+  it('lets a motorboat swing off a shoal when the helm would otherwise dig in', () => {
+    const world = worldFor('motor')
+    const pose: Pose = { x: -2908, z: -1354, yaw: 0, speed: 0, sway: 0, yawRate: 0 }
+    const overlap = hullOverlap(world, pose.x, pose.z, pose.yaw, 0)
+    expect(overlap.ground).toBeGreaterThan(0)
+    expect(overlap.ground).toBeLessThan(0.22)
+    expect(overlap.prop).toBe(false)
+    const motor = createOutboard()
+    const hit = (x: number, z: number, y: number) => blocked(world, x, z, y, 0)
+    for (let i = 0; i < 6 / 0.05; i++) {
+      integrate(pose, 0.05, hit, (p, dt) => stepMotor(p, motor, 0.4, 1, dt), (x, z, y) => hullOverlap(world, x, z, y, 0))
+    }
+    expect(Math.abs(pose.yaw)).toBeGreaterThan(0.2)
+    expect(blocked(world, pose.x, pose.z, pose.yaw, 0)).toBe(false)
+  })
+
+  it('swings the Eclipse stern while the bow stays on the mole', () => {
+    const world = worldFor('eclipse')
+    const mole = dockBoxes(map).find(d => d.kind === 'mole' && Math.abs(d.x + 2912.5) < 2)!
+    const hit = (x: number, z: number, y: number) => blocked(world, x, z, y, 0)
+    const contact = approach(hit, mole.x, mole.z - 140, 0, 0, 1)
+    expect(contact).not.toBeNull()
+    expect(hit(contact!.x, contact!.z, contact!.yaw + 0.01)).toBe(true)
+    const pose: Pose = { ...contact!, speed: 0, sway: 0, yawRate: 0 }
+    const start = ends(pose, 81.25)
+    for (let i = 0; i < 4 / 0.05; i++) {
+      integrate(pose, 0.05, hit, (p, dt) => { p.yawRate = 0.04; p.yaw += 0.04 * dt }, (x, z, y) => hullOverlap(world, x, z, y, 0))
+    }
+    const now = ends(pose, 81.25)
+    expect(pose.yaw).toBeGreaterThan(0.08)
+    expect(shift(now.stern, start.stern)).toBeGreaterThan(shift(now.bow, start.bow) + 2)
+    expect(hit(pose.x, pose.z, pose.yaw)).toBe(false)
+  })
+
   it('lets the motorboat stern swing when the bow is against a finger', () => {
     const world = worldFor('motor')
     const finger = fingerBerths(map)[0]
