@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import { bridgeExitLocal, overFerryDeck, shipToWorld, worldToShip } from './ferryBridge'
-import { BRIDGE_EYE } from './ferryGeometry'
+import { POD_SCREW_OFFSET } from './wash'
 import { swell } from './physics'
 import { boatShape } from './geometry'
 import { stepFerry, type FerryPose } from './ferryDynamics'
-import { buildFerry, ferryShape } from './ferryGeometry'
+import { BRIDGE_EYE, buildFerry, buildPod, buildPodScrew, ferryShape, POD_Y, POD_Z } from './ferryGeometry'
 import { azimuthFromPointer, ferryStickPatch, formatAzimuth, formatOrder, getPods, nudgePod, podFromStick, resetPods, stepPods, updatePods, type StickMemory } from './pods'
 
 function rest(): FerryPose {
@@ -278,6 +278,40 @@ function disposeFerry(mesh: THREE.Mesh) {
   if (Array.isArray(material)) material.forEach((item) => item.dispose())
   else material.dispose()
 }
+
+describe('submerged ferry pods', () => {
+  it('closes the nacelle, column, hub and blades on all sides', () => {
+    for (const mesh of [buildPod(), buildPodScrew()]) {
+      // At 180 degrees only unmatched edges or folded-back faces remain.
+      const seams = new THREE.EdgesGeometry(mesh.geometry, 180)
+      expect(seams.getAttribute('position').count, mesh.name).toBe(0)
+      seams.dispose()
+      disposeFerry(mesh)
+    }
+  })
+
+  it('keeps the spinning screws above the draft and clear of the hull through a full turn', () => {
+    const hull = buildFerry()
+    const screw = buildPodScrew()
+    const pos = screw.geometry.getAttribute('position')
+    let radius = 0
+    for (let i = 0; i < pos.count; i++) {
+      radius = Math.max(radius, Math.hypot(pos.getX(i), pos.getY(i)))
+    }
+    expect(POD_Y - radius).toBeGreaterThanOrEqual(ferryShape().skinMinY)
+    const ray = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0, 1, 0))
+    for (const z of [POD_Z, -POD_Z]) {
+      for (let i = 0; i < 16; i++) {
+        const angle = i * Math.PI / 8
+        ray.ray.origin.set(POD_SCREW_OFFSET * Math.sin(angle), -3, z + POD_SCREW_OFFSET * Math.cos(angle))
+        const [hit] = ray.intersectObject(hull, false)
+        expect(hit.point.y).toBeGreaterThan(POD_Y + radius)
+      }
+    }
+    disposeFerry(screw)
+    disposeFerry(hull)
+  })
+})
 
 describe('ferry deck', () => {
   it('faces upward so the water does not show through', () => {

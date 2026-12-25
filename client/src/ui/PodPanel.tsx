@@ -22,6 +22,15 @@ import { useCancelSliderTouch } from './sliderTouch'
 
 /** Fraction of the dome the ball can travel. Matches the stem in the stylesheet. */
 const TRAVEL = 0.32
+// Match the 18px ball. Map the remaining touch travel onto the original
+// thrust range so the larger stop target still leaves room for dead slow.
+const TOUCH_GRAB_PX = 9
+
+function touchReach(distance: number, travel: number) {
+  if (distance <= TOUCH_GRAB_PX) return 0
+  const fraction = (distance - TOUCH_GRAB_PX) / Math.max(1, travel - TOUCH_GRAB_PX)
+  return NEUTRAL_GRAB + fraction * (1 - NEUTRAL_GRAB)
+}
 
 function Dome({ end, azimuth, thrust, heading }: { end: PodEnd; azimuth: number; thrust: number; heading: number }) {
   const ref = useRef<HTMLDivElement>(null)
@@ -32,15 +41,16 @@ function Dome({ end, azimuth, thrust, heading }: { end: PodEnd; azimuth: number;
   const thrustKey = end === 'bow' ? 'bowThrust' : 'sternThrust'
   const name = end === 'bow' ? 'Bow pod' : 'Stern pod'
 
-  const place = (clientX: number, clientY: number, release: boolean) => {
+  const place = ({ clientX, clientY, pointerType }: ReactPointerEvent<HTMLDivElement>, release: boolean) => {
     const el = ref.current
     if (!el) return
     const r = el.getBoundingClientRect()
     const dx = clientX - (r.left + r.width / 2)
     const dy = clientY - (r.top + r.height / 2)
-    const travel = Math.min(r.width, r.height) * TRAVEL
-    const reach = Math.min(1, Math.hypot(dx, dy) / Math.max(1, travel))
-    const held = detent(reach, notch.current, NEUTRAL_GRAB, NEUTRAL_RELEASE)
+    const travel = Math.max(1, Math.min(r.width, r.height) * TRAVEL)
+    const distance = Math.hypot(dx, dy)
+    const reach = pointerType === 'touch' ? touchReach(distance, travel) : distance / travel
+    const held = detent(Math.min(1, reach), notch.current, NEUTRAL_GRAB, NEUTRAL_RELEASE)
     notch.current = release ? false : held.held
     const next = release && held.value <= NEUTRAL_RELEASE ? 0 : held.value
     if (next === 0) updatePods({ [thrustKey]: 0 })
@@ -52,15 +62,15 @@ function Dome({ end, azimuth, thrust, heading }: { end: PodEnd; azimuth: number;
     e.currentTarget.setPointerCapture(e.pointerId)
     setPodDrag(end, true)
     setDragging(true)
-    place(e.clientX, e.clientY, false)
+    place(e, false)
   }
   const onMove = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (!e.currentTarget.hasPointerCapture(e.pointerId)) return
     e.preventDefault()
-    place(e.clientX, e.clientY, false)
+    place(e, false)
   }
   const onUp = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (e.currentTarget.hasPointerCapture(e.pointerId)) place(e.clientX, e.clientY, true)
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) place(e, true)
     setPodDrag(end, false)
     setDragging(false)
   }
