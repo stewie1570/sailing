@@ -44,6 +44,8 @@ const HULL = {
   ...WATERLINE.ferry,
 }
 
+export const FERRY_INERTIA_PER_MASS = HULL.inertia / HULL.mass
+
 function clamp(v: number, lo: number, hi: number) {
   return Math.min(hi, Math.max(lo, v))
 }
@@ -104,12 +106,17 @@ export function stepFerry(pose: FerryPose, command: Pods, dt: number, air?: Drif
     yaw += drift.yaw
   }
 
-  // Resistance fades continuously to zero, leaving small wind and wave forces free to move the hull.
-  const idle = Math.abs(command.bowThrust) < 0.03 && Math.abs(command.sternThrust) < 0.03
-  if (idle) surge -= HULL.idleDrag * u / (1 + surgeAbs)
+  // Feather the stopping resistance through the first 10% of pod travel.
+  // A tiny nudge used to drop all idle braking in a single step.
+  const demand = Math.max(Math.abs(command.bowThrust), Math.abs(command.sternThrust))
+  const idle = Math.max(0, 1 - (demand / 0.1) ** 2) ** 2
+  surge -= idle * HULL.idleDrag * u / (1 + surgeAbs)
 
   let nu = u + (surge / HULL.mass + v * r) * step
-  let nv = v + (sway / HULL.mass - u * r) * step
+  // Carry water sideways with the broad hull when crabbing alongside.
+  // Retain the original pod moment and cruise response.
+  const slow = Math.max(0, 1 - (u / 1.5) ** 2) ** 2
+  let nv = v + (sway / HULL.mass - u * r) * step / (1 + 0.2 * slow)
   let nr = r + (yaw / HULL.inertia) * step
   nu = clamp(nu, -7, 14)
   nv = clamp(nv, -2.2, 2.2)

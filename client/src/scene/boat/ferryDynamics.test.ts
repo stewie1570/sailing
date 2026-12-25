@@ -247,6 +247,23 @@ describe('ferry dynamics', () => {
     expect(cruise.speed).toBeGreaterThan(7)
     expect(cruise.speed).toBeLessThan(9.5)
   })
+
+  it('feathers braking through tiny pod inputs instead of switching it off at 3%', () => {
+    const speed = (thrust: number) =>
+      run({ ...rest(), speed: 0.5 }, { ...stopped, bowThrust: thrust }, 1).speed
+    expect(speed(0.03)).toBeGreaterThan(speed(0))
+    expect(speed(0.03)).toBeLessThan(speed(0.1))
+    expect(speed(0.031) - speed(0.029)).toBeLessThan(0.005)
+  })
+
+  it('carries a sideways slide after stopping the pods without creating a turn', () => {
+    for (const side of [-1, 1]) {
+      const boat = run({ ...rest(), sway: side * 0.2 }, stopped, 3)
+      expect(side * boat.sway).toBeGreaterThan(0.075)
+      expect(side * boat.sway).toBeLessThan(0.1)
+      expect(boat.yawRate).toBe(0)
+    }
+  })
 })
 
 describe('ferry bridge camera', () => {

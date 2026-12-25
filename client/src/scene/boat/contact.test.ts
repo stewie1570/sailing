@@ -4,12 +4,16 @@ import { inflateSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
 import { MapData, type MapTextures } from '../../map/mapData'
 import { QUALITY_PRESETS } from '../quality'
-import { dockBoxes, fingerBerths } from '../harborLayout'
-import { blocked, colliderWorld, dockObstacle, hullOverlap } from './collision'
-import { createOutboard, MOTOR_INERTIA_PER_MASS, stepMotor } from './motorDynamics'
-import { bridgeOrders, stepEclipse } from './expeditionDynamics'
-import { integrate, type DockContact, type Pose } from './physics'
+import { berthsFor, chartToWorld, dockBoxes, fingerBerths } from '../harborLayout'
+import { blocked, colliderWorld, hullOverlap } from './collision'
+import { dockContact } from './dockContact'
+import { stepMotion } from './dynamics'
+import { stepFerry } from './ferryDynamics'
+import { createOutboard, stepMotor } from './motorDynamics'
+import { bridgeOrders, diveOrders, stepEclipse, stepTriton, subState } from './expeditionDynamics'
+import { integrate, type Pose } from './physics'
 import { hullShape } from './shapes'
+import type { VesselKind } from './vessel'
 
 function decodeHeightmap(path: string) {
   const data = readFileSync(path)
@@ -76,16 +80,8 @@ const map = new MapData(
 )
 const preset = QUALITY_PRESETS.low
 
-function worldFor(kind: 'eclipse' | 'motor' | 'sail') {
+function worldFor(kind: VesselKind) {
   return colliderWorld(map, preset.terrainSegments, preset.treeFraction, hullShape(kind))
-}
-
-function motorContact(world: ReturnType<typeof worldFor>): DockContact {
-  return {
-    radius: world.shape.radius,
-    inertiaPerMass: MOTOR_INERTIA_PER_MASS,
-    obstacle: (x, z, yaw) => dockObstacle(world, x, z, yaw, 0),
-  }
 }
 
 function ends(pose: Pose, half: number) {
@@ -244,6 +240,38 @@ describe('contact on the shipped chart', () => {
     expect(hit(pose.x, pose.z, pose.yaw)).toBe(false)
   })
 
+  it.each(['sail', 'ferry', 'eclipse', 'triton'] as const)('lets %s glide along a dock on first contact', kind => {
+    const world = worldFor(kind)
+    const slip = berthsFor(kind === 'triton' ? 'sail' : kind)[0]
+    const { x, z } = chartToWorld(map, slip.px, slip.py)
+    const side = kind === 'eclipse' ? -1 : 1
+    const hit = (x: number, z: number, yaw: number) => blocked(world, x, z, yaw, 0)
+    // The sloop is widest aft of centre. Give it enough angle for the
+    // forward shoulder to touch first, as on the straighter-sided hulls.
+    const yaw = slip.yaw + side * (kind === 'sail' ? 0.2 : 0.04)
+    const start = approach(hit, x, z, yaw, side * Math.cos(slip.yaw), -side * Math.sin(slip.yaw))!
+    expect(start).not.toBeNull()
+    const boat = { ...start, speed: 0.2, sway: side * 0.2, yawRate: 0 }
+    const along = () => boat.speed * Math.cos(boat.yaw - slip.yaw) - boat.sway * Math.sin(boat.yaw - slip.yaw)
+    const initial = along()
+    const contact = dockContact(kind, world, () => 0)
+    const drive = bridgeOrders(), sub = subState()
+    function coast(p: Pose, dt: number) {
+      if (kind === 'sail') stepMotion(p, drive, dt)
+      if (kind === 'ferry') stepFerry(p, { bowAz: 0, sternAz: 0, bowThrust: 0, sternThrust: 0 }, dt)
+      if (kind === 'eclipse') stepEclipse(p, drive, drive, dt)
+      if (kind === 'triton') stepTriton(p, sub, diveOrders(), dt)
+    }
+    for (let i = 0; i < 12; i++) {
+      const before = { ...boat }
+      integrate(boat, 1 / 60, hit, coast, undefined, contact)
+      expect(shift(boat, before)).toBeLessThan(0.008)
+      expect(hit(boat.x, boat.z, boat.yaw)).toBe(false)
+    }
+    expect(along()).toBeGreaterThan(0.9 * initial)
+    expect(side * boat.yawRate).toBeLessThan(0)
+  })
+
   it('checks the touching end without kicking the motorboat back or stopping its slide', () => {
     const world = worldFor('motor')
     const finger = fingerBerths(map)[0]
@@ -252,7 +280,7 @@ describe('contact on the shipped chart', () => {
       const start = approach(hit, finger.x - 16, finger.z, end * 0.15, 1, 0)!
       const boat = { ...start, speed: 0.4, sway: 0.2, yawRate: 0 }
       const motor = createOutboard()
-      const contact = motorContact(world)
+      const contact = dockContact('motor', world, () => 0)
       for (let i = 0; i < 12; i++) {
         const before = { ...boat }
         integrate(boat, 1 / 60, hit, (p, dt) => stepMotor(p, motor, 0, 0, dt), undefined, contact)
@@ -274,7 +302,7 @@ describe('contact on the shipped chart', () => {
     const pose: Pose = { ...contact!, speed: 0, sway: 0, yawRate: 0 }
     const start = ends(pose, 3.8)
     const motor = createOutboard()
-    const dock = motorContact(world)
+    const dock = dockContact('motor', world, () => 0)
     for (let i = 0; i < 6 / 0.05; i++) {
       integrate(pose, 0.05, hit, (p, dt) => stepMotor(p, motor, 0.4, 1, dt), (x, z, y) => hullOverlap(world, x, z, y, 0), dock)
     }

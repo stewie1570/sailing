@@ -88,6 +88,8 @@ const HULL = {
   walk: 250,
 }
 
+export const SAIL_INERTIA_PER_MASS = HULL.inertia / HULL.mass
+
 /**
  * Share of calm-water resistance kept while a sail is drawing.
  * Surge eases so the boat gathers way. The low-speed part of sway eases
@@ -150,11 +152,18 @@ function jibHelmMoment(jibN: number, speed: number, sway: number, wash: number) 
 }
 
 function engineThrust(throttle: number) {
-  // Rpm follows the lever and thrust follows rpm squared, so the lower
-  // orders (dead slow, slow) are gentle and full ahead is still full power.
+  // Keep lower orders gentle while retaining full thrust at full ahead.
   const shaped = Math.sign(throttle) * Math.abs(throttle) ** 1.4
   if (shaped >= 0) return shaped * HULL.ahead
   return shaped * HULL.ahead * HULL.astern
+}
+
+/** Each clutch releases immediately. Take up the new load from zero
+ * when reversing, with up to 0.35 s to reach full revs under bare poles. */
+function engage(rpm: number, order: number, slow: number, dt: number) {
+  if (order === 0 || slow === 0) return order
+  const start = rpm * order > 0 ? Math.abs(rpm) : 0
+  return Math.sign(order) * Math.min(Math.abs(order), start + dt / (0.35 * slow))
 }
 
 export interface AirDrive extends DriftConditions {
@@ -189,17 +198,27 @@ export function stepMotion(
   dt: number,
   air?: AirDrive,
   moored = false,
+  shafts?: Pick<Drive, 'port' | 'starboard'>,
 ) {
   // Keep the running rigging live even alongside. The lines constrain only
   // planar motion, leaving heave, heel and the caller's collision checks live.
   const rig = air ? rigForce(pose, air.wind, air.sail, dt) : null
   if (moored) {
+    if (shafts) shafts.port = shafts.starboard = 0
     holdStill(pose)
     return drive.rudder
   }
 
-  const port = clamp(drive.port, -1, 1)
-  const stbd = clamp(drive.starboard, -1, 1)
+  const cloth = air ? Math.max(air.sail.hoist, air.sail.jibHoist, air.sail.spinHoist) : 0
+  const bare = Math.max(0, 1 - cloth / SAILING_HOIST)
+  const bite = keelBite(Math.abs(pose.speed))
+  const slow = bare * (1 - bite)
+  let port = clamp(drive.port, -1, 1)
+  let stbd = clamp(drive.starboard, -1, 1)
+  if (shafts) {
+    port = shafts.port = engage(shafts.port, port, slow, dt)
+    stbd = shafts.starboard = engage(shafts.starboard, stbd, slow, dt)
+  }
 
   const fp = engineThrust(port)
   const fs = engineThrust(stbd)
@@ -226,7 +245,6 @@ export function stepMotion(
     const headsailN = rig.jib.n + rig.spin.n
     n += rig.n - headsailN + jibHelmMoment(headsailN, pose.speed, pose.sway, wash)
   }
-  const cloth = air ? Math.max(air.sail.hoist, air.sail.jibHoist, air.sail.spinHoist) : 0
   const sailing = cloth > SAILING_HOIST
 
   // Outward-turning screws walk the stern inward when they run astern.
@@ -242,13 +260,14 @@ export function stepMotion(
 
   // Blend out the bare-poles model as the sail plan and keel take over.
   // No throttle switch: a nudge of a lever should not switch off the breeze.
-  const exposure = Math.max(0, 1 - cloth / SAILING_HOIST) / (1 + (spd / 2) ** 2)
+  const exposure = bare / (1 + (spd / 2) ** 2)
+  const coast = 1 / (1 + (aheadWash + asternWash) ** 2)
   if (exposure > 0) {
     // Even pivoting in place, the bow and stern sweep sideways through water.
     // Ease this into the existing powered turn model as prop wash builds.
     const cross = r * HULL.yawArm
     const drag = HULL.swayLin * cross + HULL.swayQuad * cross * Math.abs(cross)
-    n -= exposure * HULL.yawArm * drag / (1 + (aheadWash + asternWash) ** 2)
+    n -= exposure * HULL.yawArm * drag * coast
   }
   if (air && exposure > 0) {
     const drift = driftForces(pose, air, HULL, exposure)
@@ -288,12 +307,18 @@ export function stepMotion(
   n -= (HULL.yawLin + HULL.yawSpeed * surgeAbs) * r + HULL.yawQuad * Math.max(spd, 0.4) * r * Math.abs(r)
 
   let nu = u + (fx / HULL.mass + v * r) * dt
-  let nv = v + (fy / HULL.mass - u * r) * dt
+  // Water carried sideways by the hull and keel adds inertia at low speed.
+  const swayStep = dt / (1 + 0.5 * slow)
+  let nv = v + (fy / HULL.mass - u * r) * swayStep
   // Implicit fin. The side force is stiff once there is way on, and a long
   // frame must not fling the hull the other way.
-  const keel = keelBite(surgeAbs) * HULL.swaySpeed * surgeAbs
-  nv /= 1 + (keel / HULL.mass) * dt
-  let nr = r + (n / HULL.inertia) * dt
+  const keel = bite * HULL.swaySpeed * surgeAbs
+  nv /= 1 + (keel / HULL.mass) * swayStep
+  // As the keel takes hold, distribute some resistance fore and aft.
+  // The ends move at v ± arm*r. Their drag difference checks yaw as
+  // well as drift, especially through the shift into neutral.
+  const turnDrag = slow * coast * keel * HULL.yawArm ** 2
+  let nr = (r + (n / HULL.inertia) * dt) / (1 + dt * turnDrag / HULL.inertia)
   nu = clamp(nu, -6, SPEED_GUARD)
   nv = clamp(nv, -4, 4)
   nr = clamp(nr, -1.2, 1.2)
