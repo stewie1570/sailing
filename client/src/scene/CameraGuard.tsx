@@ -9,6 +9,7 @@ import { publishWheel, wheelScreen, wheelWorld } from './boat/telemetry'
 import { cockpitDirection, cockpitOffset, facingForward, sailHelmPitch } from './cameraDrive'
 import {
   anchoredViewBlocked,
+  cameraInsideVessel,
   cameraNear,
   cargoBoxes,
   chaseBody,
@@ -119,9 +120,10 @@ export function CameraGuard() {
     }
     // Allow the open space over the motorboat seat and the approach to the ferry chair.
     const allowInsideHull = seated.current || !!helm || (body.kind === 'ferry' && overFerryDeck(local.x, local.y, local.z))
-    // Cockpit, bridge and helm cameras ride inside the driven hull. That hull
-    // already has the collision, so the lens stays where the vessel put it.
-    const insideVessel = seated.current || !!helm
+    // The cabin and the bridge ride inside the driven hull. The motorboat
+    // helm stays on the guard, so the near plane closes before the seat
+    // and the T-top.
+    const insideVessel = cameraInsideVessel(seated.current)
     const resolved = resolveChaseCamera({
       camera: camera.position,
       target: target.current,

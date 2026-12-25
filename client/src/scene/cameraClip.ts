@@ -13,8 +13,10 @@ import { carHalfLength, carHalfWidth, carLayout } from './carGeometry'
  * parcel or a dock. The picture is held a short way outside those solids.
  * The aim the sailor set is left alone, so once the bow or the parcel is
  * out of the way the view returns to the distance they chose.
- * A camera inside the driven vessel skips this clip. The hull collision
- * already keeps that vessel, and the lens inside it, out of the yacht.
+ * A cabin or bridge camera skips this clip. The hull collision already
+ * keeps that vessel, and the lens inside it, out of the yacht. The
+ * motorboat helm stays on the clip, so the near plane closes before the
+ * seat and the T-top.
  *
  * The near plane starts at 1.5 m. That far in front of the lens, a surface
  * opens up while the camera is still outside it. {@link cameraNear} shrinks
@@ -85,8 +87,8 @@ export interface ChaseQuery {
    */
   allowInsideHull?: boolean
   /**
-   * The lens is inside the vessel the sailor is driving. That hull already
-   * stops at the yacht, the shore and the harbour, so the camera stays with it.
+   * The lens is inside a cabin or bridge. That hull already stops at the
+   * yacht, the shore and the harbour, so the camera stays with it.
    */
   insideVessel?: boolean
   boxes?: readonly CameraBox[]
@@ -133,6 +135,15 @@ export function chaseBody(): ChaseBody | null {
 
 export function clearChaseBody() {
   storedOn = false
+}
+
+/**
+ * The cabin and the bridge ride inside the driven hull. The motorboat helm
+ * sits in open air between the seat and the T-top, closer than the far near
+ * plane, so that lens keeps the chase guard.
+ */
+export function cameraInsideVessel(seated: boolean) {
+  return seated
 }
 
 /**
