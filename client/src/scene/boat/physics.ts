@@ -89,8 +89,15 @@ const STANDOFF = 0.07
 const BURY_GROUND = 0.22
 /** How far one resolution may carry a buried hull back to open water. */
 const MAX_EXTRACT = 8
-/** How far to look for that open water. A mole is wider than one extract step. */
-const SEARCH = 20
+/**
+ * How far to look for open water. A short search leaves a long hull frozen
+ * when only the bow or stern is on the bottom: the centre can sit tens of
+ * metres from water deep enough to float the keel. The same shoal can trap
+ * a smaller boat past the old 20 m limit.
+ */
+const SEARCH = 120
+/** How far along the hull a contact pivot may sit, metres from the centre. */
+const PIVOT_REACH = 96
 
 export interface HullEmbed {
   /** Metres of skin below the terrain mesh. */
@@ -106,6 +113,10 @@ export interface HullEmbed {
  * and the closing speed rebounds. A glancing blow keeps sliding. A hull
  * that is already inside the ground or a dock — a hard hit that skipped the
  * skin — is pushed back out instead of being left there with no way on.
+ * The search for that open water reaches past a grounded bow or stern, so
+ * the end still afloat can move. When the bow or stern is the part touching,
+ * yawing about the centre would drive that end further in, so the step is
+ * retried as a pivot about the contact and the free end can swing.
  *
  * `probe` on `hit` marks a clearance sample. The hull's own step does not set it,
  * so a ram is only counted for a pose the boat actually tried to reach.
@@ -267,6 +278,89 @@ function applyRebound(pose: Pose, speed: number, sway: number, yawRate: number, 
 }
 
 /**
+ * Centre of a hull that has yawed to `yaw` while the point `station` metres
+ * ahead of the old centre stays put. Positive station is toward the bow.
+ */
+function pivotAt(prevX: number, prevZ: number, prevYaw: number, yaw: number, station: number) {
+  const px = prevX + station * Math.sin(prevYaw)
+  const pz = prevZ + station * Math.cos(prevYaw)
+  return {
+    x: px - station * Math.sin(yaw),
+    z: pz - station * Math.cos(yaw),
+  }
+}
+
+/**
+ * Yaw to `yaw` about the station nearest the centre that `ok` accepts.
+ * A turn about the centre is tried first. When the bow or stern is the
+ * contact, that turn drives the touching end in, and a station out toward
+ * that end is the one that lets the free end swing.
+ */
+function pivotPose(
+  prevX: number,
+  prevZ: number,
+  prevYaw: number,
+  yaw: number,
+  ok: (x: number, z: number, yaw: number) => boolean,
+) {
+  const at = (station: number) => {
+    const p = pivotAt(prevX, prevZ, prevYaw, yaw, station)
+    return ok(p.x, p.z, yaw) ? { x: p.x, z: p.z, yaw } : null
+  }
+  const mid = at(0)
+  if (mid) return mid
+  let best: { station: number; pose: { x: number; z: number; yaw: number } } | null = null
+  for (const sign of [1, -1]) {
+    let blockedAt = 0
+    let clearAt = 0
+    for (let station = 2; station <= PIVOT_REACH; station += 2) {
+      if (at(sign * station)) {
+        clearAt = station
+        break
+      }
+      blockedAt = station
+    }
+    if (!clearAt) continue
+    let lo = blockedAt
+    let hi = clearAt
+    for (let i = 0; i < 6; i++) {
+      const sample = (lo + hi) * 0.5
+      if (at(sign * sample)) hi = sample
+      else lo = sample
+    }
+    const pose = at(sign * hi)
+    if (pose && (!best || hi < best.station)) best = { station: hi, pose }
+  }
+  return best?.pose ?? null
+}
+
+/** Largest part of the requested yaw that a pivot can take. */
+function recoverPivot(
+  prevX: number,
+  prevZ: number,
+  prevYaw: number,
+  endYaw: number,
+  ok: (x: number, z: number, yaw: number) => boolean,
+) {
+  if (Math.abs(endYaw - prevYaw) < 1e-5) return null
+  const full = pivotPose(prevX, prevZ, prevYaw, endYaw, ok)
+  if (full) return full
+  let lo = 0
+  let hi = 1
+  let best: { x: number; z: number; yaw: number } | null = null
+  for (let i = 0; i < 7; i++) {
+    const mid = (lo + hi) * 0.5
+    const yaw = prevYaw + (endYaw - prevYaw) * mid
+    const pose = pivotPose(prevX, prevZ, prevYaw, yaw, ok)
+    if (pose) {
+      lo = mid
+      best = pose
+    } else hi = mid
+  }
+  return best
+}
+
+/**
  * Put the hull back in clear water and set the rebound. False when no clear
  * pose could be found; the hull is left where the step started, with the way off.
  */
@@ -297,6 +391,18 @@ function settle(
     pose.x = prevX + (endX - prevX) * lo
     pose.z = prevZ + (endZ - prevZ) * lo
     pose.yaw = prevYaw + (endYaw - prevYaw) * lo
+    const keptYaw = pose.yaw - prevYaw
+    const wantYaw = endYaw - prevYaw
+    // The sweep scales yaw with the blocked translation, so a bow or stern
+    // against a dock throws away the turn that would swing the free end.
+    if (Math.abs(wantYaw) > 1e-5 && Math.abs(keptYaw) < Math.abs(wantYaw) * 0.5) {
+      const pivoted = recoverPivot(prevX, prevZ, prevYaw, endYaw, (x, z, yaw) => !hit(x, z, yaw, true))
+      if (pivoted && Math.abs(pivoted.yaw - prevYaw) > Math.abs(keptYaw) + 1e-6) {
+        pose.x = pivoted.x
+        pose.z = pivoted.z
+        pose.yaw = pivoted.yaw
+      }
+    }
     if (!hit(pose.x, pose.z, pose.yaw, true)) {
       const normal = contactNormal(pose.x, pose.z, pose.yaw, endX - pose.x, endZ - pose.z, hit)
       standOff(pose, normal.nx, normal.nz, hit)
@@ -319,6 +425,20 @@ function settle(
       pose.yaw = endYaw
       return true
     }
+    // Yawing about the centre walks the grounded end up the bank. Pivot
+    // about that end instead, so the end still afloat can swing.
+    const pivoted = recoverPivot(prevX, prevZ, prevYaw, endYaw, (x, z, yaw) => {
+      const next = embed(x, z, yaw)
+      return next.ground <= overlap.ground + 1e-6 && !next.prop
+    })
+    if (pivoted) {
+      pose.x = pivoted.x
+      pose.z = pivoted.z
+      pose.yaw = pivoted.yaw
+      pose.speed = 0
+      pose.sway = 0
+      return true
+    }
     pose.x = prevX
     pose.z = prevZ
     pose.yaw = prevYaw
@@ -329,6 +449,32 @@ function settle(
 
   const exit = nearestClear(prevX, prevZ, prevYaw, hit)
   if (!exit) {
+    // Still buried, and open water is farther than the search. Keep a move
+    // that does not drive the keel deeper or into a dock, so the free end
+    // can swing and the hull can motor back toward the lake.
+    const before = embed?.(prevX, prevZ, prevYaw)
+    const after = embed?.(endX, endZ, endYaw)
+    if (before && after && before.ground > 0 && !before.prop
+      && after.ground <= before.ground + 1e-4 && !after.prop) {
+      pose.x = endX
+      pose.z = endZ
+      pose.yaw = endYaw
+      return true
+    }
+    if (before && embed && before.ground > 0 && !before.prop) {
+      const pivoted = recoverPivot(prevX, prevZ, prevYaw, endYaw, (x, z, yaw) => {
+        const next = embed(x, z, yaw)
+        return next.ground <= before.ground + 1e-6 && !next.prop
+      })
+      if (pivoted) {
+        pose.x = pivoted.x
+        pose.z = pivoted.z
+        pose.yaw = pivoted.yaw
+        pose.speed = 0
+        pose.sway = 0
+        return true
+      }
+    }
     pose.x = prevX
     pose.z = prevZ
     pose.yaw = prevYaw
