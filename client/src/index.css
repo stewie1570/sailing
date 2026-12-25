@@ -1631,6 +1631,12 @@ html:-webkit-full-screen {
   background: rgba(255, 255, 255, 0.06);
   cursor: pointer;
 }
+.menu-vessel svg {
+  display: block;
+  width: 64px;
+  max-width: 100%;
+  margin: 2px auto;
+}
 .menu-vessel button.on {
   background: rgba(61, 220, 132, 0.22);
   border-color: rgba(61, 220, 132, 0.7);
