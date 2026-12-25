@@ -106,6 +106,14 @@ export interface HullEmbed {
   prop: boolean
 }
 
+/** Optional low-speed contact model for a hull coming alongside. */
+export interface DockContact {
+  radius: number
+  inertiaPerMass: number
+  obstacle: (x: number, z: number, yaw: number) =>
+    ((x: number, z: number, yaw: number) => boolean) | undefined
+}
+
 /**
  * Hull resistance and whatever drives this vessel. `advance` is one motion
  * step for the hull that owns the pose — screws and sails, or pods. This
@@ -127,6 +135,7 @@ export function integrate(
   hit: (x: number, z: number, yaw: number, probe?: boolean) => boolean,
   advance: (pose: Pose, dt: number) => void,
   embed?: (x: number, z: number, yaw: number) => HullEmbed,
+  dock?: DockContact,
 ) {
   let remaining = Math.min(Math.max(dt, 0), MOTION.maxFrame)
   let impacts = 0
@@ -144,7 +153,7 @@ export function integrate(
     const endYaw = pose.yaw
     // A second hit in the same frame is a corner. Separate, but don't add another rebound on top.
     const soft = impacts > 0
-    if (!settle(pose, prevX, prevZ, prevYaw, endX, endZ, endYaw, impact, hit, embed, soft)) return
+    if (!settle(pose, prevX, prevZ, prevYaw, endX, endZ, endYaw, impact, hit, embed, soft, dock)) return
     impacts++
     if (impacts >= 3) return
   }
@@ -221,10 +230,10 @@ function contactNormal(
   intoX: number,
   intoZ: number,
   hit: (x: number, z: number, yaw: number, probe?: boolean) => boolean,
+  probe = 0.24,
 ) {
   let sx = 0
   let sz = 0
-  const probe = 0.24
   for (let i = 0; i < 12; i++) {
     const a = (i / 12) * Math.PI * 2
     if (hit(x + Math.cos(a) * probe, z + Math.sin(a) * probe, yaw, true)) {
@@ -244,13 +253,46 @@ function standOff(
   nx: number,
   nz: number,
   hit: (x: number, z: number, yaw: number, probe?: boolean) => boolean,
+  distance = STANDOFF,
 ) {
-  const x = pose.x + nx * STANDOFF
-  const z = pose.z + nz * STANDOFF
+  const x = pose.x + nx * distance
+  const z = pose.z + nz * distance
   if (!hit(x, z, pose.yaw, true)) {
     pose.x = x
     pose.z = z
   }
+}
+
+/** Remove closing motion at the point touching the dock. An end touching
+ * first transfers some of the hull's sideways motion into a turn. */
+function slideAlongDock(
+  pose: Pose, dock: DockContact, obstacle: (x: number, z: number, yaw: number) => boolean,
+  intoX: number, intoZ: number,
+) {
+  const { x, z, yaw } = pose
+  const { nx, nz } = contactNormal(x, z, yaw, intoX, intoZ, obstacle, 0.01)
+  // A small rotation moves the contact into the dock by arm * angle.
+  // Measure that distance against the actual hull, even on a round pile.
+  const angle = 0.002
+  function armAt(turn: number) {
+    if (!obstacle(x, z, yaw + turn)) return 0
+    let lo = 0, hi = dock.radius
+    for (let i = 0; i < 7; i++) {
+      const arm = (lo + hi) / 2
+      if (obstacle(x + nx * angle * arm, z + nz * angle * arm, yaw + turn)) lo = arm
+      else hi = arm
+    }
+    return hi
+  }
+  const arm = armAt(-angle) - armAt(angle)
+  const normal = bodyVelocity(yaw, nx, nz)
+  const closing = -(normal.speed * pose.speed + normal.sway * pose.sway + arm * pose.yawRate)
+  if (closing > 1) return false // Keep the normal rebound for a hard strike.
+  const impulse = Math.max(0, closing) / (1 + arm * arm / dock.inertiaPerMass)
+  pose.speed += impulse * normal.speed
+  pose.sway += impulse * normal.sway
+  pose.yawRate += impulse * arm / dock.inertiaPerMass
+  return { nx, nz }
 }
 
 /** Reflect the closing speed off an outward normal. A light touch only sheds the inward part. */
@@ -376,6 +418,7 @@ function settle(
   hit: (x: number, z: number, yaw: number, probe?: boolean) => boolean,
   embed: ((x: number, z: number, yaw: number) => HullEmbed) | undefined,
   soft: boolean,
+  dock?: DockContact,
 ) {
   if (!hit(prevX, prevZ, prevYaw, true)) {
     let lo = 0
@@ -391,6 +434,15 @@ function settle(
     pose.x = prevX + (endX - prevX) * lo
     pose.z = prevZ + (endZ - prevZ) * lo
     pose.yaw = prevYaw + (endYaw - prevYaw) * lo
+    if (dock && Math.hypot(pose.speed, pose.sway) < 1.5) {
+      const dx = endX - prevX, dz = endZ - prevZ
+      const obstacle = dock.obstacle(prevX + dx * hi, prevZ + dz * hi, prevYaw + (endYaw - prevYaw) * hi)
+      const slide = obstacle && slideAlongDock(pose, dock, obstacle, dx, dz)
+      if (slide) {
+        standOff(pose, slide.nx, slide.nz, hit, 0.003)
+        return true
+      }
+    }
     const keptYaw = pose.yaw - prevYaw
     const wantYaw = endYaw - prevYaw
     // The sweep scales yaw with the blocked translation, so a bow or stern

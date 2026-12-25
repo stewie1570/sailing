@@ -113,7 +113,7 @@ export function Motorboat({ map, slot = 0 }: { map: MapData; slot?: number }) {
     const { starboard: throttle, rudder } = getHelm()
     const wreck = wreckRef.current
     const drive = motor.current
-    if (wreck.phase !== 'sail') drive.rpm = 0
+    if (wreck.phase !== 'sail') drive.rpm = drive.reverseFlow = 0
     const air = { time, wind: getWind() }
     const status = stepDocking(time, wreck.phase === 'sail' ? lines.docks : [], pose, throttle)
     const docking = stepHull(time, delta, follow.current, status, (body, step) => {

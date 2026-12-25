@@ -60,6 +60,28 @@ describe('single outboard', () => {
     expect(run(2, 0, 0, 90).speed).toBeLessThan(0.1)
   })
 
+  it('keeps the initial helm response but checks a fast stern swing at docking speed', () => {
+    for (const hz of [20, 60]) {
+      for (const steering of [-1, 1]) {
+        const boat = { ...still }
+        const motor = { ...createOutboard(), steering }
+        const degrees = () => -steering * boat.yaw * 180 / Math.PI
+        const burst = (throttle: number, seconds: number) => {
+          for (let i = 0; i < seconds * hz; i++) stepMotor(boat, motor, throttle, steering, 1 / hz)
+        }
+        burst(0.5, 1)
+        expect(degrees()).toBeGreaterThan(1.1)
+        burst(0.5, 2)
+        const turn = degrees()
+        expect(turn).toBeGreaterThan(19)
+        expect(turn).toBeLessThan(22)
+        burst(0, 3)
+        expect(degrees() - turn).toBeGreaterThan(20)
+        expect(degrees() - turn).toBeLessThan(27)
+      }
+    }
+  })
+
   it('carries a turn into neutral with the wheel centred, then settles', () => {
     for (const hz of [20, 60]) {
       for (const steering of [-1, 1]) {
@@ -170,6 +192,38 @@ describe('single outboard', () => {
           if (i === 3 * hz) expect(across(-MOTOR_LOA / 2)).toBeLessThan(-1.2)
         }
         expect(peakSwing).toBeLessThan(0.8)
+      }
+    }
+  })
+
+  it('carries the stern in through a helm reversal in neutral, then checks headway in reverse', () => {
+    const degree = Math.PI / 180
+    for (const hz of [20, 60]) {
+      for (const side of [-1, 1]) {
+        const boat = { ...still, yaw: side * 25 * degree, speed: 0.65 }
+        const motor = { ...createOutboard(), rpm: 0.3 }
+        const across = (z: number) => side * (boat.x + z * Math.sin(boat.yaw))
+        const leg = (seconds: number, throttle: number, helm: number) => {
+          for (let i = 0; i < seconds * hz; i++) stepMotor(boat, motor, throttle, side * helm, 1 / hz)
+          return { bow: across(MOTOR_LOA / 2), stern: across(-MOTOR_LOA / 2), ...boat }
+        }
+        const away = leg(2, 0.3, 0.65)
+        const coast = leg(1.25, 0, -0.55)
+        expect(motor.rpm).toBe(0)
+        expect(motor.steering).toBe(-0.55 * side)
+        expect(side * coast.yawRate).toBeLessThan(0)
+        expect(coast.stern - away.stern).toBeGreaterThan(0.6)
+        expect(coast.bow).toBeGreaterThan(away.bow)
+
+        const reverse = leg(2.5, -0.65, -0.55)
+        expect(reverse.speed).toBeGreaterThan(0)
+        expect(reverse.speed).toBeLessThan(coast.speed / 2)
+        expect(reverse.stern - coast.stern).toBeGreaterThan(1.1)
+        const settle = leg(3, 0, 0)
+        expect(motor.rpm).toBe(0)
+        expect(settle.stern - reverse.stern).toBeGreaterThan(1)
+        expect(Math.abs(settle.bow - reverse.bow)).toBeLessThan(0.1)
+        expect(Math.abs(settle.yaw)).toBeLessThan(2 * degree)
       }
     }
   })
