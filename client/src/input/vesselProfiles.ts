@@ -1,6 +1,6 @@
 import type { ExpeditionKind } from '../scene/boat/vessel'
 import { bindingValue, isBinding, padFor, sameBinding, type Binding, type PadSample } from './gamepad'
-import { choosePad, DEFAULT_PAD_ID } from './layouts'
+import { choosePad, DEFAULT_PAD_ID, defaultBindings, type LayoutBindings } from './layouts'
 
 const axis = (index: number, sign: 1 | -1): Binding => ({ padId: DEFAULT_PAD_ID, source: 'axis', index, sign })
 const button = (index: number): Binding => ({ padId: DEFAULT_PAD_ID, source: 'button', index, sign: 1 })
@@ -18,7 +18,23 @@ const camera = [
   action('lookDown', 'Camera', 'Look down', 'KeyK'),
 ]
 
-export const expeditionActions = {
+export type ProfileKind = ExpeditionKind | 'ferry'
+
+const cameraDefaults = defaultBindings().shared
+
+export const profileActions = {
+  ferry: [
+    action('bowAhead', 'Bow pod', 'Ahead', 'KeyW', axis(1, -1)),
+    action('bowAstern', 'Bow pod', 'Astern', 'KeyS', axis(1, 1)),
+    action('bowPort', 'Bow pod', 'To port', 'KeyA', axis(0, -1)),
+    action('bowStbd', 'Bow pod', 'To starboard', 'KeyD', axis(0, 1)),
+    action('sternAhead', 'Stern pod', 'Ahead', 'ArrowUp', axis(3, -1)),
+    action('sternAstern', 'Stern pod', 'Astern', 'ArrowDown', axis(3, 1)),
+    action('sternPort', 'Stern pod', 'To port', 'ArrowLeft', axis(2, -1)),
+    action('sternStbd', 'Stern pod', 'To starboard', 'ArrowRight', axis(2, 1)),
+    action('toggleActive', 'Pods', 'Toggle active throttles', 'KeyT', button(0)),
+    ...camera.map(row => ({ ...row, pad: cameraDefaults[row.id] })),
+  ],
   eclipse: [
     action('portAhead', 'Engines', 'Port throttle ahead', 'KeyQ', axis(1, -1)),
     action('portAstern', 'Engines', 'Port throttle astern', 'KeyA', axis(1, 1)),
@@ -57,30 +73,30 @@ export const expeditionActions = {
   ],
 }
 
-export type ExpeditionAction = (typeof expeditionActions)[ExpeditionKind][number]['id']
+export type ProfileAction = (typeof profileActions)[ProfileKind][number]['id']
 export type InputType = 'key' | 'pad'
 interface Profile {
-  key: Partial<Record<ExpeditionAction, string>>
-  pad: Partial<Record<ExpeditionAction, Binding>>
+  key: Partial<Record<ProfileAction, string>>
+  pad: Partial<Record<ProfileAction, Binding>>
 }
 
-function defaults(kind: ExpeditionKind) {
+function defaults(kind: ProfileKind) {
   const profile: Profile = { key: {}, pad: {} }
-  for (const { id, key, pad } of expeditionActions[kind]) {
+  for (const { id, key, pad } of profileActions[kind]) {
     profile.key[id] = key
     if (pad) profile.pad[id] = pad
   }
   return profile
 }
 
-const storageKey = (kind: ExpeditionKind) => 'sailing.controller.' + kind
+const storageKey = (kind: ProfileKind) => 'sailing.controller.' + kind
 
-export function loadProfile(kind: ExpeditionKind) {
+export function loadProfile(kind: ProfileKind) {
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey(kind)) ?? 'null')
     if (saved?.key && saved?.pad) {
       const profile: Profile = { key: {}, pad: {} }
-      for (const { id } of expeditionActions[kind]) {
+      for (const { id } of profileActions[kind]) {
         if (typeof saved.key[id] === 'string') profile.key[id] = saved.key[id]
         if (isBinding(saved.pad[id])) profile.pad[id] = saved.pad[id]
       }
@@ -90,13 +106,35 @@ export function loadProfile(kind: ExpeditionKind) {
   return defaults(kind)
 }
 
-const profiles = { eclipse: loadProfile('eclipse'), triton: loadProfile('triton') }
+const profiles = { ferry: loadProfile('ferry'), eclipse: loadProfile('eclipse'), triton: loadProfile('triton') }
 
-export function profileFor(kind: ExpeditionKind) {
+/** Until the ferry has its own save, carry over its former camera and mode bindings. */
+export function initializeFerryProfile(bindings: LayoutBindings) {
+  try {
+    if (localStorage.getItem(storageKey('ferry'))) return
+  } catch { /* Use the in-memory defaults. */ }
+  const pad = { ...profiles.ferry.pad }
+  const drivingPad = Object.values(bindings.shared).find(binding => binding)?.padId
+  if (drivingPad && !drivingPad.startsWith('preset:')) {
+    for (const { id, group } of profileActions.ferry) {
+      const binding = pad[id]
+      if (binding && (group === 'Bow pod' || group === 'Stern pod')) pad[id] = { ...binding, padId: drivingPad }
+    }
+  }
+  for (const { id } of camera) {
+    if (bindings.shared[id]) pad[id] = bindings.shared[id]
+    else delete pad[id]
+  }
+  if (bindings.engine.toggleActive) pad.toggleActive = bindings.engine.toggleActive
+  else delete pad.toggleActive
+  profiles.ferry = { ...profiles.ferry, pad }
+}
+
+export function profileFor(kind: ProfileKind) {
   return profiles[kind]
 }
 
-function save(kind: ExpeditionKind, profile: Profile) {
+function save(kind: ProfileKind, profile: Profile) {
   profiles[kind] = profile
   try {
     localStorage.setItem(storageKey(kind), JSON.stringify(profile))
@@ -104,16 +142,16 @@ function save(kind: ExpeditionKind, profile: Profile) {
   return profile
 }
 
-export function restoreInputs(kind: ExpeditionKind, type: InputType) {
+export function restoreInputs(kind: ProfileKind, type: InputType) {
   return save(kind, { ...profiles[kind], [type]: defaults(kind)[type] })
 }
 
 /** Moving a control frees its previous row on this helm only. A default
  * stick direction and the same direction on a named pad also conflict. */
-export function assignInput(kind: ExpeditionKind, id: ExpeditionAction, type: InputType, value?: string | Binding) {
+export function assignInput(kind: ProfileKind, id: ProfileAction, type: InputType, value?: string | Binding) {
   const old = profiles[kind]
   const next = { key: { ...old.key }, pad: { ...old.pad } }
-  for (const row of expeditionActions[kind]) {
+  for (const row of profileActions[kind]) {
     if (typeof value === 'string' && next.key[row.id] === value) delete next.key[row.id]
     const binding = next.pad[row.id]
     if (binding && value && typeof value !== 'string' &&
@@ -127,15 +165,20 @@ export function assignInput(kind: ExpeditionKind, id: ExpeditionAction, type: In
   return save(kind, next)
 }
 
-export function readExpeditionInputs(kind: ExpeditionKind, pads: readonly PadSample[], keys?: ReadonlySet<string>) {
+export function readProfileInputs(kind: ProfileKind, pads: readonly PadSample[], keys?: ReadonlySet<string>) {
   const profile = profiles[kind]
   const standard = choosePad(pads) ?? (pads.length === 1 ? pads[0] : null)
-  return (id: ExpeditionAction) => {
+  return (id: ProfileAction, rawAxis = false) => {
     const code = profile.key[id]
     if (code && keys?.has(code)) return 1
     const binding = profile.pad[id]
     if (!binding || !pads.length) return 0
-    const pad = binding.padId === DEFAULT_PAD_ID ? standard : padFor(binding, pads)
-    return pad ? bindingValue(binding, pad) : 0
+    const pad = binding.padId.startsWith('preset:') ? standard : padFor(binding, pads)
+    if (!pad) return 0
+    // The pod dome applies a radial dead zone after combining both axes.
+    if (rawAxis && binding.source === 'axis') {
+      return Math.max(0, (pad.axes[binding.index] ?? 0) * binding.sign)
+    }
+    return bindingValue(binding, pad)
   }
 }

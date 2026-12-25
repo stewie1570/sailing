@@ -189,8 +189,6 @@ export interface ChaseLook {
 /** Desktop and tablet. Midships, just above the deck. */
 export const DECK_LOOK: ChaseLook = { x: 0, y: 1.15, z: 0 }
 
-/** Same cutoff as the phone helm layout. Tablets stay on the deck aim. */
-export const PHONE_HELM = '(max-width: 500px), (max-height: 500px) and (max-width: 950px)'
 
 /**
  * Gap above the wheel rim. The phone picture stays centred in that air,

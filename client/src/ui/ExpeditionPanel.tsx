@@ -1,6 +1,7 @@
+import { useMediaQuery } from './useMediaQuery'
 import { useEffect, useReducer, useState, type PointerEvent } from 'react'
 import { ControllerButton } from './ControllerButton'
-import { ExpeditionSetup } from './ExpeditionSetup'
+import { ControllerSetup } from './ControllerSetup'
 import { useControllerLoop } from '../input/controller'
 import { actual, allStop, bridge, bridgeCamera, cradle, dive, setAzimuth, stick, sub, toggleCourse, toggleDepth } from '../scene/boat/expeditionControls'
 import { HOLD_SECONDS, PICKUP_RADIUS } from '../scene/boat/cradle'
@@ -214,8 +215,8 @@ export function ExpeditionPanel({ kind }: { kind: ExpeditionKind }) {
   const [, refresh] = useReducer(n => n + 1, 0)
   const [collapsed, collapse] = useState(false)
   const yacht = kind === 'eclipse'
-  const [shortScreen] = useState(() => window.matchMedia('(max-height: 500px), (max-width: 500px) and (max-height: 740px)'))
-  const compact = yacht && shortScreen.matches
+  const shortScreen = useMediaQuery('(max-height: 500px), (max-width: 500px) and (max-height: 740px)')
+  const compact = yacht && shortScreen
   const height = compact ? 240 : 384
   useEffect(() => {
     let previous = 0
@@ -242,7 +243,7 @@ export function ExpeditionPanel({ kind }: { kind: ExpeditionKind }) {
         {yacht ? 'Eclipse' : 'Triton'} {collapsed ? '+' : '−'}
       </button>
     </div>
-    {editing && <ExpeditionSetup kind={kind} onClose={() => setEditing(false)} />}
+    {editing && <ControllerSetup kind={kind} onClose={() => setEditing(false)} />}
     {yacht && <BridgeViews />}
     {!collapsed && <svg viewBox={`0 0 360 ${height}`} aria-label={yacht ? 'Eclipse bridge' : 'Triton controls'}>
       <rect x="2" y="2" width="356" height={height - 4} rx="14" fill="none" stroke="#66707c" />

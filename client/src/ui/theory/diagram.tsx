@@ -1,4 +1,5 @@
-import { useEffect, useId, useState, type ReactNode } from 'react'
+import { useMediaQuery } from '../useMediaQuery'
+import { useId, type ReactNode } from 'react'
 import { BEAM, clamp } from './math'
 
 const PI = Math.PI
@@ -17,17 +18,6 @@ export const BOAT_Y = 214
 const TIGHT_VIEW = '140 6 360 408'
 const TIGHT_QUERY = '(max-width: 720px) and (min-height: 540px)'
 
-function useTightDiagram() {
-  const [tight, setTight] = useState(() => window.matchMedia(TIGHT_QUERY).matches)
-  useEffect(() => {
-    const mq = window.matchMedia(TIGHT_QUERY)
-    const sync = () => setTight(mq.matches)
-    sync()
-    mq.addEventListener('change', sync)
-    return () => mq.removeEventListener('change', sync)
-  }, [])
-  return tight
-}
 const SAIL = 70
 const ARC = 98
 
@@ -714,7 +704,7 @@ export function Stage({
   windAbove?: boolean
 }) {
   const uid = useId().replace(/:/g, '')
-  const tight = useTightDiagram()
+  const tight = useMediaQuery(TIGHT_QUERY)
   return (
     <div className={`theory-stage${tight ? ' is-tight' : ''}${alert ? ' is-alert' : ''}`}>
       <svg viewBox={tight ? TIGHT_VIEW : `0 0 ${VW} ${VH}`} className="theory-svg" preserveAspectRatio="xMidYMid meet" aria-hidden="true">

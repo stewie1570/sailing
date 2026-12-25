@@ -144,13 +144,6 @@
   padding: 6px;
   width: 34px;
 }
-.expedition-settings {
-  margin: auto;
-  width: min(440px, calc(100vw - 32px));
-  pointer-events: auto;
-}
-.expedition-settings::backdrop { background: rgba(4, 10, 18, 0.55); }
-.expedition-settings .controller-modes { flex: none; }
 .bridge-views .short-view { display: none; }
 .expedition-bar .launch {
   flex: 1;

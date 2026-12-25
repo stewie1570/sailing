@@ -1,4 +1,4 @@
-import { readExpeditionInputs, type ExpeditionAction } from '../../input/expeditionBindings'
+import { readProfileInputs, type ProfileAction } from '../../input/vesselProfiles'
 import { rateStep, type PadSample } from '../../input/gamepad'
 import { driveCamera } from '../cameraDrive'
 import { createBridgeCamera } from './eclipseBridge'
@@ -37,7 +37,7 @@ export function toggleCourse() {
 
 type DiveAxis = 'ahead' | 'turn' | 'up' | 'ballast'
 const owned = new Set<DiveAxis>()
-const pressed = new Set<ExpeditionAction>()
+const pressed = new Set<ProfileAction>()
 
 export function allStop() {
   Object.assign(bridge, bridgeOrders(), { az: bridge.az })
@@ -60,8 +60,8 @@ export function driveExpedition(kind: ExpeditionKind, pads: readonly PadSample[]
     owned.clear()
     return
   }
-  const read = readExpeditionInputs(kind, pads, keys)
-  function rising(id: ExpeditionAction) {
+  const read = readProfileInputs(kind, pads, keys)
+  function rising(id: ProfileAction) {
     if (read(id) < 0.5) {
       pressed.delete(id)
       return false
@@ -73,7 +73,7 @@ export function driveExpedition(kind: ExpeditionKind, pads: readonly PadSample[]
   if (kind === 'eclipse') {
     // Stick/trigger deflection sets the speed of the lever. The bridge
     // keeps the last order through release, disconnect and input changes.
-    function move(current: number, positive: ExpeditionAction, negative: ExpeditionAction) {
+    function move(current: number, positive: ProfileAction, negative: ProfileAction) {
       return rateStep(current, read(positive) - read(negative), 0.9, dt, -1, 1)
     }
     bridge.port = move(bridge.port, 'portAhead', 'portAstern')

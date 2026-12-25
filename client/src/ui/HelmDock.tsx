@@ -1,13 +1,13 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { createPortal } from 'react-dom'
-import { setHelmMode, useController, useControllerLoop } from '../input/controller'
-import { toggleHeadingHold, useHelm, useHelmKeyboard } from '../scene/boat/helm'
+import { useController, useControllerLoop } from '../input/controller'
+import { toggleHeadingHold, useHelm } from '../scene/boat/helm'
 import { enginesRunning, formatHeading, telemetry } from '../scene/boat/telemetry'
 import { subscribeRenderFrame } from '../scene/framePacing'
 import { ExpeditionPanel } from './ExpeditionPanel'
 import { expedition, useVessel } from '../scene/boat/vessel'
 import { ControllerButton } from './ControllerButton'
 import { ControllerSetup } from './ControllerSetup'
+import { HelmTabs } from './HelmTabs'
 import { PodPanel } from './PodPanel'
 import { SailingControls } from './SailingControls'
 import { Throttles } from './Throttles'
@@ -16,14 +16,20 @@ export function HelmDock() {
   const vessel = useVessel()
   if (expedition(vessel)) return <ExpeditionPanel key={vessel} kind={vessel} />
   if (vessel === 'ferry') return <FerryHelm />
-  return <WheelHelm single={vessel === 'motor'} />
+  return <WheelHelm key={vessel} single={vessel === 'motor'} />
 }
 
 function FerryHelm() {
-  useControllerLoop()
+  const [editing, setEditing] = useState(false)
+  useControllerLoop('ferry', editing)
   return (
     <div className="hud throttles mode-pods">
+      <div className="helm-tabs">
+        <span className="throttle-title">Azimuth pods</span>
+        <ControllerButton open={editing} onOpen={() => setEditing(true)} />
+      </div>
       <PodPanel />
+      {editing && <ControllerSetup kind="ferry" onClose={() => setEditing(false)} />}
     </div>
   )
 }
@@ -52,8 +58,8 @@ function WheelHelm({ single }: { single: boolean }) {
   const helm = useHelm()
   const enginesOn = enginesRunning(helm.port, helm.starboard)
   const [controllers, setControllers] = useState(false)
-  useHelmKeyboard(helmMode, single)
-  useControllerLoop()
+  const kind = single ? 'motor' : 'sail'
+  useControllerLoop(kind, controllers)
 
   useEffect(() => {
     document.body.dataset.helm = helmMode
@@ -66,37 +72,13 @@ function WheelHelm({ single }: { single: boolean }) {
     <div className={`hud throttles mode-${helmMode}${single ? ' single' : ''}`}>
       <div className="helm-tabs">
         {single ? <span className="throttle-title">Outboard</span> : (
-          <div className="helm-tablist" role="tablist" aria-label="Boat controls">
-            <button
-              type="button"
-              role="tab"
-              id="tab-engine"
-              aria-selected={helmMode === 'engine'}
-              aria-controls="panel-engine"
-              className={[helmMode === 'engine' ? 'active' : '', enginesOn ? 'engines-on' : ''].filter(Boolean).join(' ')}
-              title={enginesOn ? 'Engines running' : undefined}
-              onClick={() => setHelmMode('engine')}
-            >
-              Engine
-            </button>
-            <button
-              type="button"
-              role="tab"
-              id="tab-sailing"
-              aria-selected={helmMode === 'sailing'}
-              aria-controls="panel-sailing"
-              className={helmMode === 'sailing' ? 'active' : ''}
-              onClick={() => setHelmMode('sailing')}
-            >
-              Sailing
-            </button>
-          </div>
+          <HelmTabs mode={helmMode} enginesOn={enginesOn} />
         )}
         {!single && <HeadingHold target={helm.heldYaw} />}
         <ControllerButton open={controllers} onOpen={() => setControllers(true)} />
       </div>
       {helmMode === 'engine' ? <Throttles single={single} /> : <SailingControls />}
-      {controllers && createPortal(<ControllerSetup onClose={() => setControllers(false)} />, document.body)}
+      {controllers && <ControllerSetup kind={kind} onClose={() => setControllers(false)} />}
     </div>
   )
 }
