@@ -1,0 +1,203 @@
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { inflateSync } from 'node:zlib'
+import { describe, expect, it } from 'vitest'
+import { MapData, type MapTextures } from '../../map/mapData'
+import { QUALITY_PRESETS } from '../quality'
+import { dockBoxes, fingerBerths } from '../harborLayout'
+import { blocked, colliderWorld, hullOverlap } from './collision'
+import { createOutboard, stepMotor } from './motorDynamics'
+import { bridgeOrders, stepEclipse } from './expeditionDynamics'
+import { integrate, type Pose } from './physics'
+import { hullShape } from './shapes'
+
+function decodeHeightmap(path: string) {
+  const data = readFileSync(path)
+  let pos = 8
+  let width = 0
+  let height = 0
+  const idat: Buffer[] = []
+  while (pos < data.length) {
+    const len = data.readUInt32BE(pos)
+    const type = data.toString('ascii', pos + 4, pos + 8)
+    const chunk = data.subarray(pos + 8, pos + 8 + len)
+    pos += 12 + len
+    if (type === 'IHDR') {
+      width = chunk.readUInt32BE(0)
+      height = chunk.readUInt32BE(4)
+    } else if (type === 'IDAT') idat.push(chunk)
+  }
+  const raw = inflateSync(Buffer.concat(idat))
+  const bpp = 3
+  const stride = width * bpp
+  const pixels = Buffer.alloc(height * stride)
+  let i = 0
+  const prev = Buffer.alloc(stride)
+  const row = Buffer.alloc(stride)
+  const paeth = (a: number, b: number, c: number) => {
+    const p = a + b - c
+    const pa = Math.abs(p - a)
+    const pb = Math.abs(p - b)
+    const pc = Math.abs(p - c)
+    return pa <= pb && pa <= pc ? a : pb <= pc ? b : c
+  }
+  for (let y = 0; y < height; y++) {
+    const filter = raw[i++]
+    raw.copy(row, 0, i, i + stride)
+    i += stride
+    for (let x = 0; x < stride; x++) {
+      const left = x >= bpp ? row[x - bpp] : 0
+      const up = prev[x]
+      const ul = x >= bpp ? prev[x - bpp] : 0
+      if (filter === 1) row[x] = (row[x] + left) & 255
+      else if (filter === 2) row[x] = (row[x] + up) & 255
+      else if (filter === 3) row[x] = (row[x] + ((left + up) >> 1)) & 255
+      else if (filter === 4) row[x] = (row[x] + paeth(left, up, ul)) & 255
+    }
+    row.copy(pixels, y * stride)
+    row.copy(prev)
+  }
+  const heights = new Float32Array(width * height)
+  const classes = new Uint8Array(width * height)
+  for (let n = 0; n < heights.length; n++) {
+    const v = (pixels[n * 3] << 8) | pixels[n * 3 + 1]
+    heights[n] = -64 + (v / 65535) * 464
+    classes[n] = pixels[n * 3 + 2]
+  }
+  return { heights, classes }
+}
+
+const image = decodeHeightmap(fileURLToPath(new URL('../../../public/map/heightmap.png', import.meta.url)))
+const map = new MapData(
+  JSON.parse(readFileSync(new URL('../../../public/map/mapdata.json', import.meta.url), 'utf8')),
+  image.heights, image.classes,
+  JSON.parse(readFileSync(new URL('../../../public/map/trees.json', import.meta.url), 'utf8')),
+  {} as MapTextures,
+)
+const preset = QUALITY_PRESETS.low
+
+function worldFor(kind: 'eclipse' | 'motor' | 'sail') {
+  return colliderWorld(map, preset.terrainSegments, preset.treeFraction, hullShape(kind))
+}
+
+function ends(pose: Pose, half: number) {
+  return {
+    bow: { x: pose.x + half * Math.sin(pose.yaw), z: pose.z + half * Math.cos(pose.yaw) },
+    stern: { x: pose.x - half * Math.sin(pose.yaw), z: pose.z - half * Math.cos(pose.yaw) },
+  }
+}
+
+function shift(a: { x: number; z: number }, b: { x: number; z: number }) {
+  return Math.hypot(a.x - b.x, a.z - b.z)
+}
+
+/** Last clear pose walking toward a dock. */
+function approach(
+  hit: (x: number, z: number, yaw: number) => boolean,
+  x: number, z: number, yaw: number, dx: number, dz: number,
+) {
+  if (hit(x, z, yaw)) return null
+  for (let i = 0; i < 8000; i++) {
+    const nx = x + dx * 0.02
+    const nz = z + dz * 0.02
+    if (hit(nx, nz, yaw)) return { x, z, yaw }
+    x = nx
+    z = nz
+  }
+  return null
+}
+
+describe('a hull already in the bottom', () => {
+  const hit = (x: number) => x < 0
+  const embed = (x: number) => ({ ground: Math.max(0, -x), prop: false })
+
+  it('pushes a bury back to open water when the clear pose is farther than 20 m', () => {
+    const pose: Pose = { x: -40, z: 0, yaw: 0, speed: 0, sway: 0, yawRate: 0 }
+    for (let i = 0; i < 16; i++) {
+      integrate(pose, 0.05, x => hit(x), () => {}, x => embed(x))
+    }
+    expect(pose.x).toBeGreaterThanOrEqual(0)
+    expect(hit(pose.x)).toBe(false)
+  })
+
+  it('lets a deeper bury motor toward shallower ground when open water is out of reach', () => {
+    const pose: Pose = { x: -200, z: 0, yaw: 0, speed: 0, sway: 0, yawRate: 0 }
+    for (let i = 0; i < 10; i++) {
+      integrate(pose, 0.05, x => hit(x), p => { p.x += 0.4 }, x => embed(x))
+    }
+    expect(pose.x).toBeGreaterThan(-198)
+  })
+
+  it('still refuses a move that drives a deep bury farther in', () => {
+    const pose: Pose = { x: -200, z: 0, yaw: 0, speed: 1, sway: 0, yawRate: 0.2 }
+    integrate(pose, 0.05, x => hit(x), p => { p.x -= 0.4 }, x => embed(x))
+    expect(pose.x).toBe(-200)
+    expect(pose.speed).toBe(0)
+    expect(pose.yawRate).toBe(0)
+  })
+})
+
+describe('contact on the shipped chart', () => {
+  it('frees an Eclipse whose bow or stern is on the bottom beside the west yacht pier', () => {
+    const world = worldFor('eclipse')
+    const yaw = 18 * Math.PI / 180
+    const pose: Pose = { x: -2836.3, z: -1276.1, yaw, speed: 0, sway: 0, yawRate: 0 }
+    expect(blocked(world, pose.x, pose.z, pose.yaw, 0)).toBe(true)
+    expect(hullOverlap(world, pose.x, pose.z, pose.yaw, 0).ground).toBeGreaterThan(0.22)
+    const hit = (x: number, z: number, y: number) => blocked(world, x, z, y, 0)
+    for (let i = 0; i < 24; i++) {
+      integrate(pose, 0.05, hit, () => {}, (x, z, y) => hullOverlap(world, x, z, y, 0))
+    }
+    expect(blocked(world, pose.x, pose.z, pose.yaw, 0)).toBe(false)
+  })
+
+  it('frees a motorboat buried on the same shore', () => {
+    const world = worldFor('motor')
+    const pose: Pose = { x: -2950, z: -1358, yaw: 0, speed: 0, sway: 0, yawRate: 0 }
+    expect(blocked(world, pose.x, pose.z, pose.yaw, 0)).toBe(true)
+    const motor = createOutboard()
+    const hit = (x: number, z: number, y: number) => blocked(world, x, z, y, 0)
+    for (let i = 0; i < 40; i++) {
+      integrate(pose, 0.05, hit, (p, dt) => stepMotor(p, motor, -0.8, 0, dt), (x, z, y) => hullOverlap(world, x, z, y, 0))
+    }
+    expect(Math.hypot(pose.x + 2950, pose.z + 1358)).toBeGreaterThan(1)
+    expect(blocked(world, pose.x, pose.z, pose.yaw, 0)).toBe(false)
+  })
+
+  it('lets the Eclipse stern swing when the bow is against the yacht pier', () => {
+    const world = worldFor('eclipse')
+    const pier = dockBoxes(map).find(d => d.yachtPier === 'berth' && d.x < 0)!
+    const yaw = -Math.PI / 2
+    const hit = (x: number, z: number, y: number) => blocked(world, x, z, y, 0)
+    const contact = approach(hit, pier.x + pier.thickness / 2 + 110, pier.z, yaw, -1, 0)
+    expect(contact).not.toBeNull()
+    const pose: Pose = { ...contact!, speed: 0, sway: 0, yawRate: 0 }
+    const start = ends(pose, 81.25)
+    const drive = bridgeOrders()
+    const order = { ...bridgeOrders(), bow: 1 }
+    for (let i = 0; i < 15 / 0.05; i++) {
+      integrate(pose, 0.05, hit, (p, dt) => stepEclipse(p, drive, order, dt), (x, z, y) => hullOverlap(world, x, z, y, 0))
+    }
+    const now = ends(pose, 81.25)
+    expect(Math.abs(pose.yaw - yaw)).toBeGreaterThan(0.015)
+    expect(shift(now.stern, start.stern)).toBeGreaterThan(0.6)
+  })
+
+  it('lets the motorboat stern swing when the bow is against a finger', () => {
+    const world = worldFor('motor')
+    const finger = fingerBerths(map)[0]
+    const yaw = -Math.PI / 2
+    const hit = (x: number, z: number, y: number) => blocked(world, x, z, y, 0)
+    const contact = approach(hit, finger.x + 16, finger.z, yaw, -1, 0)
+    expect(contact).not.toBeNull()
+    const pose: Pose = { ...contact!, speed: 0, sway: 0, yawRate: 0 }
+    const start = ends(pose, 3.8)
+    const motor = createOutboard()
+    for (let i = 0; i < 6 / 0.05; i++) {
+      integrate(pose, 0.05, hit, (p, dt) => stepMotor(p, motor, 0.4, 1, dt), (x, z, y) => hullOverlap(world, x, z, y, 0))
+    }
+    const now = ends(pose, 3.8)
+    expect(Math.abs(pose.yaw - yaw)).toBeGreaterThan(0.4)
+    expect(shift(now.stern, start.stern)).toBeGreaterThan(1)
+  })
+})

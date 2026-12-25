@@ -89,8 +89,13 @@ const STANDOFF = 0.07
 const BURY_GROUND = 0.22
 /** How far one resolution may carry a buried hull back to open water. */
 const MAX_EXTRACT = 8
-/** How far to look for that open water. A mole is wider than one extract step. */
-const SEARCH = 20
+/**
+ * How far to look for open water. A short search leaves a long hull frozen
+ * when only the bow or stern is on the bottom: the centre can sit tens of
+ * metres from water deep enough to float the keel. The same shoal can trap
+ * a smaller boat past the old 20 m limit.
+ */
+const SEARCH = 120
 
 export interface HullEmbed {
   /** Metres of skin below the terrain mesh. */
@@ -106,6 +111,8 @@ export interface HullEmbed {
  * and the closing speed rebounds. A glancing blow keeps sliding. A hull
  * that is already inside the ground or a dock — a hard hit that skipped the
  * skin — is pushed back out instead of being left there with no way on.
+ * The search for that open water reaches past a grounded bow or stern, so
+ * the end still afloat can move.
  *
  * `probe` on `hit` marks a clearance sample. The hull's own step does not set it,
  * so a ram is only counted for a pose the boat actually tried to reach.
@@ -329,6 +336,18 @@ function settle(
 
   const exit = nearestClear(prevX, prevZ, prevYaw, hit)
   if (!exit) {
+    // Still buried, and open water is farther than the search. Keep a move
+    // that does not drive the keel deeper or into a dock, so the free end
+    // can swing and the hull can motor back toward the lake.
+    const before = embed?.(prevX, prevZ, prevYaw)
+    const after = embed?.(endX, endZ, endYaw)
+    if (before && after && before.ground > 0 && !before.prop
+      && after.ground <= before.ground + 1e-4 && !after.prop) {
+      pose.x = endX
+      pose.z = endZ
+      pose.yaw = endYaw
+      return true
+    }
     pose.x = prevX
     pose.z = prevZ
     pose.yaw = prevYaw
