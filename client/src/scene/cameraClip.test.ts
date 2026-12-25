@@ -12,6 +12,7 @@ import {
   CAMERA_NEAR_MAX,
   CAMERA_NEAR_MIN,
   cameraBlockedByAnchored,
+  cameraInsideVessel,
   cameraNear,
   cargoBoxes,
   hullSkinGap,
@@ -197,6 +198,25 @@ describe('motorboat helm zoom', () => {
       { ...close, z: -3 }, { ...close, x: back, z: 0 },
       { ...close, z: back }, { ...close, y: 2.4 },
     ]) expect(motorHelmView(point, MOTOR_WHEEL.y)).toBeNull()
+  })
+
+  it('closes the near plane before the seat and the T-top', () => {
+    const helm = motorHelmView(close, MOTOR_WHEEL.y)!
+    const camera = { x: helm.x, y: helm.eye, z: close.z }
+    const target = { x: helm.x, y: helm.look, z: 0 }
+    const motor = { ...hull, shape: motorShape() }
+    expect(cameraInsideVessel(false)).toBe(false)
+    const guarded = resolveChaseCamera({
+      camera, target, hull: motor, allowInsideHull: true,
+      insideVessel: cameraInsideVessel(false),
+    })
+    // Seat back tops out at 1.39 m. The T-top underside is 2.38 m.
+    expect(cameraNear(guarded.clearance)).toBeLessThan(guarded.y - 1.39)
+    expect(cameraNear(guarded.clearance)).toBeLessThan(2.38 - guarded.y)
+    const skipped = resolveChaseCamera({
+      camera, target, hull: motor, allowInsideHull: true, insideVessel: true,
+    })
+    expect(cameraNear(skipped.clearance)).toBeGreaterThan(2.38 - skipped.y)
   })
 })
 
