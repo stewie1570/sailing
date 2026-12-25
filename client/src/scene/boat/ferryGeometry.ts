@@ -59,15 +59,26 @@ function smoothstep(e0: number, e1: number, x: number) {
   return t * t * (3 - 2 * t)
 }
 
-/** u = 0 at the stern, 1 at the bow. v = 0 at the keel, 1 at the deck edge. */
-function hullPoint(u: number, v: number) {
+// Half-width and rise as fractions of each section. A broad flat floor
+// turns through two chines into the flared sides under the vehicle deck.
+const SECTION = [
+  [0, 0], [0.52, 0], [0.76, 0.12], [0.91, 0.33],
+  [0.97, 0.57], [0.99, 0.8], [1, 1],
+]
+const DECK_EDGE = SECTION.length - 1
+const POD_FLAT = -0.35
+
+/** u = 0 at the stern, 1 at the bow. */
+function hullPoint(u: number, level: number) {
   const z = -HALF + u * 2 * HALF
   const zAbs = Math.abs(z)
   const taper = 1 - 0.34 * smoothstep(13.5, HALF, zAbs)
-  const bottom = -1.48 + 1.05 * smoothstep(14, HALF, zAbs)
+  // Bring the floor up before each mounting plate so the inboard
+  // blade tip clears it even when the pod points back towards midships.
+  const bottom = -1.48 + (POD_FLAT + 1.48) * smoothstep(POD_Z / 2, POD_Z, zAbs)
   const sheer = DECK + 0.28 * smoothstep(16, HALF, zAbs)
-  const y = bottom + (sheer - bottom) * Math.pow(v, 0.72)
-  const shape = Math.pow(Math.sin(v * Math.PI * 0.5), 0.48)
+  const [shape, rise] = SECTION[level]
+  const y = bottom + (sheer - bottom) * rise
   return { x: BEAM * taper * shape, y, z }
 }
 
@@ -79,13 +90,13 @@ function hullColor(y: number): RGB {
 
 function addHull(g: Geo) {
   const U = 16
-  const V = 6
+  const V = DECK_EDGE
   const grid: number[][] = []
   for (let i = 0; i <= U; i++) {
     const row: number[] = []
     const u = i / U
     for (let j = 0; j <= V; j++) {
-      const p = hullPoint(u, j / V)
+      const p = hullPoint(u, j)
       row.push(vert(g, p.x, p.y, p.z, hullColor(p.y)))
     }
     grid.push(row)
@@ -95,7 +106,7 @@ function addHull(g: Geo) {
     const row: number[] = []
     const u = i / U
     for (let j = 0; j <= V; j++) {
-      const p = hullPoint(u, j / V)
+      const p = hullPoint(u, j)
       row.push(vert(g, -p.x, p.y, p.z, hullColor(p.y)))
     }
     port.push(row)
@@ -107,8 +118,8 @@ function addHull(g: Geo) {
       quad(g, port[i][j], port[i + 1][j], port[i + 1][j + 1], port[i][j + 1])
     }
   }
-  // Stern face (−z) and bow face (+z).
-  for (let j = 0; j < V; j++) {
+  // Stern face (−z) and bow face (+z). The first section segment is flat.
+  for (let j = 1; j < V; j++) {
     quad(g, port[0][j], port[0][j + 1], grid[0][j + 1], grid[0][j])
     quad(g, grid[U][j], grid[U][j + 1], port[U][j + 1], port[U][j])
   }
@@ -127,7 +138,7 @@ function addDeck(g: Geo) {
   const starboard: number[] = []
   const port: number[] = []
   for (let i = 0; i <= U; i++) {
-    const p = hullPoint(i / U, 1)
+    const p = hullPoint(i / U, DECK_EDGE)
     edge.push(p)
     center.push(vert(g, 0, deckY, p.z, DECK_GREY))
     starboard.push(vert(g, p.x, deckY, p.z, DECK_GREY))
@@ -241,7 +252,7 @@ function addDressing(g: Geo) {
 const RAIL_POSTS = [-15, -11, -7, -3, 1, 5, 9, 13]
 
 function railPost(z: number) {
-  const p = hullPoint((z + HALF) / (2 * HALF), 1)
+  const p = hullPoint((z + HALF) / (2 * HALF), DECK_EDGE)
   return { x: p.x - 0.12, y: p.y + 0.02, z }
 }
 
@@ -288,9 +299,9 @@ function addFender(g: Geo) {
   addCylinderBetween(g, -4.6, 0.7, -HALF + 1.3, -4.6, 1.7, -HALF + 0.7, 0.42, YELLOW)
 }
 
-function addStruts(g: Geo) {
+function addPodMounts(g: Geo) {
   for (const z of [POD_Z, -POD_Z]) {
-    addCylinderBetween(g, 0, -0.55, z, 0, -1.15, z, 0.16, METAL_DARK)
+    addCylinderBetween(g, 0, POD_FLAT + 0.05, z, 0, POD_FLAT - 0.16, z, 0.39, METAL_DARK, { sides: 10, capped: true })
   }
 }
 
@@ -302,7 +313,7 @@ export function buildFerry(): THREE.Mesh {
   addDressing(g)
   addRails(g)
   addFender(g)
-  addStruts(g)
+  addPodMounts(g)
   return toMesh(g, 'ferry')
 }
 
@@ -313,28 +324,59 @@ export function buildWheelhouse(): THREE.Mesh {
   return toMesh(g, 'wheelhouse')
 }
 
+/** Shaft height keeps the swept blades inside the existing 1.7 m draft. */
+export const POD_Y = -1.16
+
 /** Nacelle along +z, so a yaw of azimuth + π aims the screw opposite the push. */
 export function buildPod(): THREE.Mesh {
   const g: Geo = { pos: [], col: [], idx: [] }
-  addCylinderBetween(g, 0, 0, -1.15, 0, 0, 0.85, 0.42, METAL)
-  addCylinderBetween(g, 0, 0, 0.72, 0, 0, 1.15, 0.5, METAL_DARK)
-  addBox(g, 0, 0.28, -0.1, 0.16, 0.35, 1.1, BLUE_DARK)
+  // Taper from the nose to the shaft, leaving the screw plane at +1.05 clear.
+  const sides = 8
+  const nose = vert(g, 0, 0, -1, METAL)
+  let ring: number[] = []
+  for (const [z, radius] of [[-0.84, 0.2], [-0.48, 0.31], [0.4, 0.31], [0.8, 0.15], [0.96, 0.08]]) {
+    const next = Array.from({ length: sides }, (_, i) => {
+      const a = i * 2 * Math.PI / sides
+      return vert(g, radius * Math.cos(a), radius * Math.sin(a), z, METAL)
+    })
+    for (let i = 0; i < sides; i++) {
+      const j = (i + 1) % sides
+      if (ring.length) quad(g, ring[i], ring[j], next[j], next[i])
+      else g.idx.push(nose, next[j], next[i])
+    }
+    ring = next
+  }
+  for (let i = 1; i < sides - 1; i++) g.idx.push(ring[0], ring[i], ring[i + 1])
+
+  // Steering column turns with the nacelle inside the fixed mounting plate.
+  addCylinderBetween(g, 0, 0.18, 0, 0, POD_FLAT - POD_Y - 0.08, 0, 0.2, BLUE_DARK, { sides, capped: true })
   return toMesh(g, 'pod')
 }
 
-/** Four-blade screw in the XY plane, at the origin. Positive spin is ahead thrust. */
+/** Four solid, pitched blades around a bronze hub. Positive spin is ahead thrust. */
 export function buildPodScrew(): THREE.Mesh {
   const g: Geo = { pos: [], col: [], idx: [] }
-  addCylinderBetween(g, 0, 0, -0.08, 0, 0, 0.1, 0.08, METAL_DARK)
+  const bronze: RGB = [0.72, 0.47, 0.19]
+  addCylinderBetween(g, 0, 0, -0.13, 0, 0, 0.15, 0.115, bronze, { sides: 8, capped: true })
   for (let i = 0; i < 4; i++) {
-    const a = (i / 4) * Math.PI * 2
-    addCylinderBetween(g, 0, 0, 0.02, Math.cos(a) * 0.62, Math.sin(a) * 0.62, 0.08, 0.045, METAL)
+    const a = i * Math.PI / 2
+    const c = Math.cos(a), s = Math.sin(a)
+    // Sweep the tip back and pitch the blade across its width.
+    const face = (z: number) => [
+      [0.07, -0.05], [0.44, -0.09], [0.52, 0.06], [0.42, 0.17], [0.07, 0.05],
+    ].map(([x, y]) => vert(g, x * c - y * s, x * s + y * c, z + y * 0.5, bronze))
+    const front = face(0.02)
+    const back = face(-0.02)
+    for (let j = 0; j < front.length; j++) {
+      const k = (j + 1) % front.length
+      quad(g, back[j], back[k], front[k], front[j])
+    }
+    for (let j = 1; j < front.length - 1; j++) {
+      g.idx.push(front[0], front[j], front[j + 1], back[0], back[j + 1], back[j])
+    }
   }
   return toMesh(g, 'pod-screw')
 }
-
-/** Where the pod group sits, in ferry-local metres. The screw is at the group's origin. */
-export const POD_Y = -1.32
 
 function rect(halfX: number, halfZ: number): Float32Array {
   return new Float32Array([
