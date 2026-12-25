@@ -1299,19 +1299,26 @@ html:-webkit-full-screen {
   font-size: 12px;
   color: #ffb4b4;
 }
-.controller-backdrop {
+.controller-overlay {
   position: fixed;
   inset: 0;
   z-index: 40;
-  display: grid;
-  place-items: center;
-  padding: 24px 16px;
   background: rgba(4, 10, 18, 0.55);
-  pointer-events: auto;
 }
+.controller-modal::backdrop { background: rgba(4, 10, 18, 0.55); }
 .controller-modal {
-  width: min(440px, 100%);
-  max-height: min(720px, calc(100dvh - 48px));
+  pointer-events: auto;
+  margin: auto;
+  --top: max(8px, env(safe-area-inset-top));
+  --bottom: max(8px, env(safe-area-inset-bottom));
+  --left: max(8px, env(safe-area-inset-left));
+  --right: max(8px, env(safe-area-inset-right));
+  position: fixed;
+  inset: var(--top) var(--right) var(--bottom) var(--left);
+  width: min(480px, calc(100% - var(--left) - var(--right)));
+  max-height: min(720px, calc(100% - var(--top) - var(--bottom)));
+  max-height: min(720px, calc(100dvh - var(--top) - var(--bottom)));
+  overflow-wrap: anywhere;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -1440,8 +1447,12 @@ html:-webkit-full-screen {
   font-size: 13px;
   font-weight: 600;
 }
-.controller-list {
-  padding: 0 0 4px;
+.controller-presets summary { font-size: 13px; cursor: pointer; }
+.controller-presets[open] > * + * { margin-top: 8px; }
+.controller-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 .controller-group {
   margin: 10px 2px 4px;
@@ -1450,13 +1461,26 @@ html:-webkit-full-screen {
   text-transform: uppercase;
   color: rgba(232, 238, 244, 0.5);
 }
-.controller-row {
-  display: flex;
+.assignment-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;
-  align-items: stretch;
-  margin-bottom: 4px;
+  margin: 0 0 8px;
+  padding: 0;
+  min-width: 0;
+  border: 0;
 }
-.controller-row.selected .controller-pick {
+.assignment-row legend { padding: 2px 0; font-size: 14px; }
+.assignment-cell {
+  display: flex;
+  align-items: stretch;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.assignment-cell .controller-clear { align-self: stretch; padding: 4px; border: 0; font-size: 10px; }
+.assignment-cell button:focus-visible { outline-offset: -2px; }
+.controller-pick[aria-pressed="true"] {
   background: rgba(61, 220, 132, 0.16);
   border-color: rgba(61, 220, 132, 0.7);
 }
@@ -1483,8 +1507,8 @@ html:-webkit-full-screen {
   font-size: 12px;
   color: rgba(232, 238, 244, 0.62);
 }
-.controller-row.selected .controller-bind { color: #d7ffe8; }
-.controller-clear { align-self: center; }
+.controller-pick[aria-pressed="true"] .controller-bind { color: #d7ffe8; }
+
 .hud-room {
   top: max(12px, env(safe-area-inset-top));
   right: max(12px, env(safe-area-inset-right));
@@ -1765,7 +1789,7 @@ html:-webkit-full-screen {
 }
 
 /*
- * Phones only — the same cutoff as PHONE_HELM in WheelSlider.tsx.
+ * Phones only — the same cutoff as PHONE_HELM in useMediaQuery.ts.
  * A tablet (short side 744+) and a desktop do not match, so their panel
  * and rudder stay put. On a phone the engine levers move to the side
  * edges. The chart fills the gap between them, from under the top readouts

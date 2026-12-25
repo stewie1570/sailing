@@ -1,9 +1,11 @@
+import { disposeMesh } from './meshParts'
+import { PHONE_HELM } from '../../ui/useMediaQuery'
 import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { useRunningLights } from '../navigationLights'
 import type { MapData } from '../../map/mapData'
-import { applyCameraNudge, chaseAim, DECK_LOOK, helmLookLocal, PHONE_HELM, stepChaseCamera, type ChaseLook } from '../cameraDrive'
+import { applyCameraNudge, chaseAim, DECK_LOOK, helmLookLocal, stepChaseCamera, type ChaseLook } from '../cameraDrive'
 import { clearChaseBody, publishChaseBody } from '../cameraClip'
 import { inHarbor } from '../harborLayout'
 import {
@@ -52,13 +54,6 @@ type OrbitLike = { target: THREE.Vector3; update: () => void }
 
 function chaseLookFor(phone: boolean, wheel: { x: number; y: number; z: number }): ChaseLook {
   return phone ? helmLookLocal(wheel, WHEEL_RADIUS) : DECK_LOOK
-}
-
-function disposeMesh(mesh: THREE.Mesh) {
-  mesh.geometry.dispose()
-  const material = mesh.material
-  if (Array.isArray(material)) material.forEach((m) => m.dispose())
-  else material.dispose()
 }
 
 /**

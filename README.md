@@ -53,12 +53,16 @@ use the original three boats and their berths.
 
 ### Keyboard and controller settings
 
-Open the **gear** beside the vessel name, even with the panel collapsed. Choose
-**Keyboard** or **Controller**, select a function, then press a key or controller
-button, pull a trigger or move a stick in the desired direction. Press **Esc** to
-cancel a selection. Reusing a control moves it to the new function. **Clear** removes
-one assignment. **Restore defaults** resets just the selected input type for this helm.
-Eclipse and Triton save separately in this browser, leaving the other boats' settings intact.
+Open the **gear** on any helm. Each function has a **Keyboard** and a **Controller**
+binding. Select one, then press a key, press a controller button, or move a stick.
+Setup advances to the next function for that device. **Esc** cancels capture and
+**Clear** removes one binding. The sailboat's **Engine** and **Sailing** tabs match the helm.
+The motorboat, ferry, Eclipse and Triton each have one list.
+
+Keyboard defaults can be restored for each vessel. The sailboat and motorboat share
+controller presets for their common controls. The ferry, Eclipse and Triton save
+their own controller assignments. On the ferry, **W/A/S/D** positions the bow pod
+and the **arrow keys** position the stern pod.
 
 By default, hold **Q/A** for the port main and **E/D** for starboard on Eclipse.
 Use **←/→** for the rudders, **Z/X** for bow thrust, **W/S** for pod power and

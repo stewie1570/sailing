@@ -1,3 +1,4 @@
+import { PHONE_HELM, useMediaQuery } from '../ui/useMediaQuery'
 import { OrbitControls } from '@react-three/drei'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Suspense, use, useEffect, useMemo, useRef, useState } from 'react'
@@ -15,7 +16,7 @@ import { helmHardware, WHEEL_RADIUS } from './boat/geometry'
 import { chaseOffset, MOTION, spawnPose } from './boat/physics'
 import { stepWind } from './boat/wind'
 import { useVessel, vesselView } from './boat/vessel'
-import { cameraControlGain, helmLookLocal, helmMinDistance, PHONE_HELM } from './cameraDrive'
+import { cameraControlGain, helmLookLocal, helmMinDistance } from './cameraDrive'
 import { Buoys } from './Buoys'
 import { gameMinutes } from './dayClock'
 import { environment, updateEnvironment } from './environment'
@@ -167,17 +168,6 @@ function WindClock() {
   return null
 }
 
-function usePhoneHelm() {
-  const [phone, setPhone] = useState(() => window.matchMedia(PHONE_HELM).matches)
-  useEffect(() => {
-    const media = window.matchMedia(PHONE_HELM)
-    const sync = () => setPhone(media.matches)
-    media.addEventListener('change', sync)
-    return () => media.removeEventListener('change', sync)
-  }, [])
-  return phone
-}
-
 function World({ mapPromise }: { mapPromise: Promise<MapData> }) {
   const map = use(mapPromise)
   const docks = useMemo(() => dockBoxes(map), [map])
@@ -191,7 +181,7 @@ function World({ mapPromise }: { mapPromise: Promise<MapData> }) {
   const PlayerBoat = vessel === 'eclipse' ? Eclipse :
     vessel === 'motor' ? Motorboat : vessel === 'ferry' ? Ferry : Boat
   const view = vesselView(vessel)
-  const phone = usePhoneHelm()
+  const phone = useMediaQuery(PHONE_HELM)
   // The phone aim is the wheel, so the deck's 4.5 m floor would stop the lens
   // off the stern. The same floor, measured from the wheel, lands just behind it.
   const minDistance = phone && vessel === 'sail'

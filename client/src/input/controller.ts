@@ -1,21 +1,21 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { driveCamera } from '../scene/cameraDrive'
-import { controlDrag, getHelm, isTypingTarget, toggleHeadingHold, updateHelm, type Helm, type HelmMode } from '../scene/boat/helm'
+import { controlDrag, getHelm, isTypingTarget, NEUTRAL_RELEASE, nudge, RUDDER_RELEASE, toggleHeadingHold, updateHelm, type Helm, type HelmMode } from '../scene/boat/helm'
 import { ferryStickPatch, podDrag, updatePods, type StickMemory } from '../scene/boat/pods'
-import { profileFor } from './expeditionBindings'
+import { initializeFerryProfile, profileFor, readProfileInputs } from './vesselProfiles'
+import { wheelKeyActions, type WheelKind } from './wheelKeys'
 import { driveExpedition } from '../scene/boat/expeditionControls'
-import { expedition, getVessel, type ExpeditionKind } from '../scene/boat/vessel'
+import { expedition, getVessel, type VesselKind } from '../scene/boat/vessel'
 import {
-  actionsFor,
   axisLever,
   bindingValue,
-  captureInput,
   heldInputFilter,
   isActionId,
   isBinding,
   padFor,
   rateStep,
   sameBinding,
+  samePads,
   scopeOf,
   steerResponse,
   type ActionId,
@@ -34,6 +34,7 @@ import {
   presetPadId,
   retargetLayout,
   sameBindingSets,
+  type LayoutBindings,
   type LayoutChoice,
   type LayoutId,
 } from './layouts'
@@ -42,16 +43,10 @@ const STORAGE_KEY = 'sailing.controller'
 
 type BindingMap = Partial<Record<ActionId, Binding>>
 
-interface BindingSets {
-  shared: BindingMap
-  engine: BindingMap
-  sailing: BindingMap
-}
-
 interface SavedController {
   activeThrottles: boolean
   helmMode: HelmMode
-  bindings: BindingSets
+  bindings: LayoutBindings
   layout: LayoutChoice
 }
 
@@ -61,11 +56,10 @@ interface StoredController extends SavedController {
 }
 
 export interface ControllerState extends SavedController {
-  listening: ActionId | null
   pads: PadSample[]
 }
 
-function emptyBindings(): BindingSets {
+function emptyBindings(): LayoutBindings {
   return { shared: {}, engine: {}, sailing: {} }
 }
 
@@ -79,9 +73,9 @@ function pickBindings(stored: unknown): BindingMap {
 }
 
 /** Older saves kept one flat map. Shared controls stay shared; the rest land in their mode. */
-function bindingsFrom(stored: unknown): BindingSets {
+function bindingsFrom(stored: unknown): LayoutBindings {
   if (stored && typeof stored === 'object' && 'shared' in stored && 'engine' in stored && 'sailing' in stored) {
-    const sets = stored as Partial<BindingSets>
+    const sets = stored as Partial<LayoutBindings>
     return {
       shared: pickBindings(sets.shared),
       engine: pickBindings(sets.engine),
@@ -96,7 +90,7 @@ function bindingsFrom(stored: unknown): BindingSets {
   return sets
 }
 
-function hasAny(bindings: BindingSets) {
+function hasAny(bindings: LayoutBindings) {
   return Object.keys(bindings.shared).length > 0
     || Object.keys(bindings.engine).length > 0
     || Object.keys(bindings.sailing).length > 0
@@ -155,7 +149,8 @@ function loadSaved(): SavedController {
   }
 }
 
-let state: ControllerState = { ...loadSaved(), listening: null, pads: [] }
+let state: ControllerState = { ...loadSaved(), pads: [] }
+initializeFerryProfile(state.bindings)
 const listeners = new Set<() => void>()
 
 function commit(next: ControllerState, persist: boolean) {
@@ -168,7 +163,7 @@ function commit(next: ControllerState, persist: boolean) {
       layout: next.layout,
     }
     if (throttlesChosen) saved.throttlesSet = true
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(saved))
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(saved)) } catch { /* Keep session edits. */ }
   }
   listeners.forEach((listener) => listener())
 }
@@ -191,11 +186,6 @@ export function useController(): ControllerState {
   )
 }
 
-export function setListening(id: ActionId | null) {
-  if (state.listening === id) return
-  replace({ listening: id }, false)
-}
-
 export function setActiveThrottles(on: boolean) {
   if (state.activeThrottles === on && throttlesChosen) return
   throttlesChosen = true
@@ -204,14 +194,7 @@ export function setActiveThrottles(on: boolean) {
 
 export function setHelmMode(mode: HelmMode) {
   if (state.helmMode === mode) return
-  let listening = state.listening
-  if (listening && scopeOf(listening) !== 'shared' && scopeOf(listening) !== mode) {
-    const list = actionsFor(mode)
-    listening = list.find((action) => scopeOf(action.id) === mode && !state.bindings[mode][action.id])?.id
-      ?? list.find((action) => scopeOf(action.id) === mode)?.id
-      ?? list[0].id
-  }
-  replace({ helmMode: mode, listening }, true)
+  replace({ helmMode: mode }, true)
 }
 
 export function clearBinding(id: ActionId) {
@@ -238,17 +221,13 @@ function withoutControl(bucket: BindingMap, binding: Binding) {
  */
 export function bindAction(id: ActionId, binding: Binding) {
   const scope = scopeOf(id)
-  const bindings: BindingSets = {
+  const bindings: LayoutBindings = {
     shared: withoutControl(state.bindings.shared, binding),
     engine: scope === 'sailing' ? state.bindings.engine : withoutControl(state.bindings.engine, binding),
     sailing: scope === 'engine' ? state.bindings.sailing : withoutControl(state.bindings.sailing, binding),
   }
   bindings[scope] = { ...bindings[scope], [id]: binding }
-  const single = getVessel() === 'motor'
-  const list = actionsFor(single ? 'engine' : state.helmMode, single)
-  const index = list.findIndex((action) => action.id === id)
-  const next = list[index + 1]?.id ?? id
-  replace({ bindings, layout: 'custom', listening: state.listening === id ? next : state.listening }, true)
+  replace({ bindings, layout: 'custom' }, true)
 }
 
 /**
@@ -298,7 +277,7 @@ export function followConnectedController() {
  */
 export function setConnectedPads(pads: PadSample[]) {
   const patch: Partial<ControllerState> = {}
-  if (padsChanged(pads)) patch.pads = pads
+  if (!samePads(pads, state.pads)) patch.pads = pads
 
   if (state.layout === 'auto' || state.layout === 'default') {
     const applied = autoBindings(pads)
@@ -363,11 +342,6 @@ export function readPads(): PadSample[] {
   return pads
 }
 
-function padsChanged(next: PadSample[]) {
-  if (next.length !== state.pads.length) return true
-  return next.some((pad, index) => pad.id !== state.pads[index]?.id || pad.index !== state.pads[index]?.index)
-}
-
 /**
  * A preset map is not a real device. It drives a standard pad only, so a
  * generic joystick is not given Xbox indexes by being the only one plugged in.
@@ -406,18 +380,6 @@ function activeLever(ahead: ActionId, astern: ActionId, pads: readonly PadSample
   return null
 }
 
-const dragName = {
-  port: () => controlDrag('port'),
-  starboard: () => controlDrag('starboard'),
-  rudder: () => controlDrag('rudder'),
-  sheet: () => controlDrag('sheet'),
-  halyard: () => controlDrag('halyard'),
-  jib: () => controlDrag('jib'),
-  spin: () => controlDrag('spin'),
-  jibPort: () => controlDrag('jibPort'),
-  jibStarboard: () => controlDrag('jibStarboard'),
-}
-
 const RATE = {
   throttle: 0.9,
   rudder: 0.88,
@@ -426,8 +388,7 @@ const RATE = {
 }
 
 /** True on the frame a bound control crosses into a press. Holding it does not repeat. */
-function rising(id: ActionId, pads: readonly PadSample[], prev: Map<ActionId, number>) {
-  const value = readAction(id, pads)
+function rising(value: number, id: ActionId, prev: Map<ActionId, number>) {
   const was = prev.get(id) ?? 0
   prev.set(id, value)
   return was < 0.5 && value >= 0.5
@@ -435,37 +396,15 @@ function rising(id: ActionId, pads: readonly PadSample[], prev: Map<ActionId, nu
 
 const stickMemory: StickMemory = { bow: false, stern: false }
 
-/** The pad the sailor's map is on, or the only standard pad that is plugged in. */
-function drivingPad(pads: readonly PadSample[]) {
-  const bound = Object.values(state.bindings.shared).find((binding) => binding)
-  if (bound) {
-    const pad = padForBinding(bound, pads)
-    if (pad) return pad
-  }
-  return pads.find((pad) => pad.mapping === 'standard') ?? (pads.length === 1 ? pads[0] : undefined)
-}
-
-/**
- * Left stick drives the bow lever, right stick the stern. Active throttles
- * make a stick position the lever. Off, the stick walks the lever and leaves
- * it. Camera buttons still look around. The sailboat's wheel, levers, and
- * sheets are left alone.
- */
-function applyFerryPods(pads: readonly PadSample[], dt: number) {
-  const pad = drivingPad(pads)
-  if (!pad) {
-    if (stickMemory.bow || stickMemory.stern) {
-      updatePods({
-        ...(stickMemory.bow ? { bowThrust: 0 } : null),
-        ...(stickMemory.stern ? { sternThrust: 0 } : null),
-      })
-    }
-    stickMemory.bow = false
-    stickMemory.stern = false
-    return
-  }
+function driveFerry(pads: readonly PadSample[], dt: number, held: Map<ActionId, number>, keys?: ReadonlySet<string>) {
+  const read = readProfileInputs('ferry', pads, keys)
+  if (rising(read('toggleActive'), 'toggleActive', held)) setActiveThrottles(!state.activeThrottles)
+  const axes = [
+    read('bowStbd', true) - read('bowPort', true), read('bowAstern', true) - read('bowAhead', true),
+    read('sternStbd', true) - read('sternPort', true), read('sternAstern', true) - read('sternAhead', true),
+  ]
   const patch = ferryStickPatch(
-    pad.axes,
+    axes,
     stickMemory,
     { bow: podDrag('bow'), stern: podDrag('stern') },
     state.activeThrottles,
@@ -474,189 +413,146 @@ function applyFerryPods(pads: readonly PadSample[], dt: number) {
   if (patch.bowAz != null || patch.sternAz != null || patch.bowThrust != null || patch.sternThrust != null) {
     updatePods(patch)
   }
+  driveCamera(read, dt)
 }
 
-function applyLook(pads: readonly PadSample[], dt: number) {
-  driveCamera(id => readAction(id, pads), dt)
-}
-
-function apply(pads: readonly PadSample[], dt: number) {
-  if (getVessel() === 'ferry') {
-    applyFerryPods(pads, dt)
-    applyLook(pads, dt)
-    return
+function applyWheel(kind: WheelKind, pads: readonly PadSample[], dt: number, held: Map<ActionId, number>,
+  keys: ReadonlySet<string> | undefined, keyboard: WheelKeyboard) {
+  const pressed = new Set<ActionId>()
+  if (keys?.size) {
+    const byCode = wheelKeyActions(kind, state.helmMode)
+    for (const code of keys) {
+      const id = byCode.get(code)
+      if (id) pressed.add(id)
+    }
+  }
+  const read = (id: ActionId) => pressed.has(id) ? 1 : readAction(id, pads)
+  const activeEdge = rising(read('toggleActive'), 'toggleActive', held)
+  if (kind === 'sail') {
+    if (rising(read('toggleHeadingHold'), 'toggleHeadingHold', held)) toggleHeadingHold()
+    if (rising(read('toggleHelm'), 'toggleHelm', held)) setHelmMode(state.helmMode === 'engine' ? 'sailing' : 'engine')
   }
   const helm = getHelm()
   const patch: Partial<Helm> = {}
-  const single = getVessel() === 'motor'
+  const single = kind === 'motor'
   const mode = single ? 'engine' : state.helmMode
+  if (mode === 'engine' && activeEdge) setActiveThrottles(!state.activeThrottles)
   const active = state.activeThrottles && mode === 'engine'
 
-  const lever = (
-    current: number,
-    ahead: ActionId,
-    astern: ActionId,
-    rate: number,
-    drag: keyof typeof dragName,
-    min: number,
-    max: number,
-    position: number | null,
-    shape?: (input: number) => number,
-  ) => {
-    if (dragName[drag]()) return current
-    if (position != null) return position
-    const input = readAction(ahead, pads) - readAction(astern, pads)
-    return rateStep(current, shape ? shape(input) : input, rate, dt, min, max)
+  const lever = (control: keyof Helm, ahead: ActionId, astern: ActionId, rate: number) => {
+    if (controlDrag(control)) return helm[control]
+    return rateStep(helm[control], read(ahead) - read(astern), rate, dt, 0, 1)
   }
 
-  // The rudder is shared, so the wheel still steers after the mode button.
-  // A partial stick is eased (STEER_CURVE), and the wheel rate sits under the
-  // other levers, so a nudge is a small helm change. A full push, and a
-  // button held down, still turn the wheel at RATE.rudder.
-  patch.rudder = lever(helm.rudder, 'rudderStbd', 'rudderPort', RATE.rudder, 'rudder', -1, 1, null, steerResponse)
-  if (mode === 'engine') {
-    const portPosition = active ? activeLever('portAhead', 'portAstern', pads) : null
-    const stbdPosition = active ? activeLever('stbdAhead', 'stbdAstern', pads) : null
-    if (!single) patch.port = lever(helm.port, 'portAhead', 'portAstern', RATE.throttle, 'port', -1, 1, portPosition)
-    patch.starboard = lever(helm.starboard, 'stbdAhead', 'stbdAstern', RATE.throttle, 'starboard', -1, 1, stbdPosition)
-  } else {
-    patch.sheet = lever(helm.sheet, 'sheetOut', 'sheetIn', RATE.sheet, 'sheet', 0, 1, null)
-    patch.halyard = lever(helm.halyard, 'halyardUp', 'halyardDown', RATE.furler, 'halyard', 0, 1, null)
-    patch.jib = lever(helm.jib, 'jibOut', 'jibIn', RATE.furler, 'jib', 0, 1, null)
-    patch.spin = lever(helm.spin, 'spinOut', 'spinIn', RATE.furler, 'spin', 0, 1, null)
-    patch.jibPort = lever(helm.jibPort, 'jibPortHaul', 'jibPortEase', RATE.sheet, 'jibPort', 0, 1, null)
-    patch.jibStarboard = lever(helm.jibStarboard, 'jibStbdHaul', 'jibStbdEase', RATE.sheet, 'jibStarboard', 0, 1, null)
+  // Keys walk the wheel and throttles through a short neutral detent. Both
+  // sticks and keys honor a lever currently held by touch.
+  function axis(control: WheelAxis, ahead: ActionId, astern: ActionId) {
+    let current = helm[control]
+    if (controlDrag(control)) return current
+    const engine = control !== 'rudder'
+    const together = !single && engine && mode === 'engine'
+    const combinedKeys = together ? Number(pressed.has('bothAhead')) - Number(pressed.has('bothAstern')) : 0
+    const keyDelta = Number(pressed.has(ahead)) - Number(pressed.has(astern)) + combinedKeys
+    if (keyDelta) {
+      const step = nudge(current, keyDelta * (engine ? 0.85 : 1.05) * dt, keyboard.pause[control], performance.now())
+      keyboard.pause[control] = step.heldUntil
+      keyboard.moving.add(control)
+      return step.value
+    }
+    if (keyboard.moving.delete(control) && Math.abs(current) <= (engine ? NEUTRAL_RELEASE : RUDDER_RELEASE)) current = 0
+    if (engine && mode !== 'engine') return current
+    const input = readAction(ahead, pads) - readAction(astern, pads)
+    if (!engine) return rateStep(current, steerResponse(input), RATE.rudder, dt, -1, 1)
+    const both = together ? readAction('bothAhead', pads) - readAction('bothAstern', pads) : 0
+    const buttonPressed = input !== 0 && (state.bindings.engine[input > 0 ? ahead : astern]?.source === 'button')
+    if (active && !both && !buttonPressed) {
+      const position = activeLever(ahead, astern, pads)
+      if (position != null) return position
+    }
+    return rateStep(current, input + both, RATE.throttle, dt, -1, 1)
+  }
+  patch.rudder = axis('rudder', 'rudderStbd', 'rudderPort')
+  if (!single) patch.port = axis('port', 'portAhead', 'portAstern')
+  patch.starboard = axis('starboard', 'stbdAhead', 'stbdAstern')
+  if (mode === 'sailing') {
+    patch.sheet = lever('sheet', 'sheetOut', 'sheetIn', pressed.has('sheetIn') || pressed.has('sheetOut') ? 0.5 : RATE.sheet)
+    patch.halyard = lever('halyard', 'halyardUp', 'halyardDown', RATE.furler)
+    patch.jib = lever('jib', 'jibOut', 'jibIn', RATE.furler)
+    patch.spin = lever('spin', 'spinOut', 'spinIn', RATE.furler)
+    patch.jibPort = lever('jibPort', 'jibPortHaul', 'jibPortEase', RATE.sheet)
+    patch.jibStarboard = lever('jibStarboard', 'jibStbdHaul', 'jibStbdEase', RATE.sheet)
   }
   updateHelm(patch)
-  applyLook(pads, dt)
+  driveCamera(read, dt)
 }
 
-/** Run one sample. `held` remembers the last button values so a hold does not repeat. */
-export function driveController(pads: readonly PadSample[], dt: number, held: Map<ActionId, number>, keys?: ReadonlySet<string>) {
-  const kind = getVessel()
-  if (expedition(kind)) {
-    driveExpedition(kind, pads, dt, keys)
-    return
-  }
-  const activeEdge = rising('toggleActive', pads, held)
-  const helmEdge = rising('toggleHelm', pads, held)
-  const holdEdge = rising('toggleHeadingHold', pads, held)
-  if (getVessel() !== 'sail') {
-    if (activeEdge) setActiveThrottles(!state.activeThrottles)
-  } else {
-    if (holdEdge) toggleHeadingHold()
-    if (helmEdge) setHelmMode(state.helmMode === 'engine' ? 'sailing' : 'engine')
-    if (state.helmMode === 'engine' && activeEdge) setActiveThrottles(!state.activeThrottles)
-  }
-  apply(pads, dt)
+type WheelAxis = 'port' | 'starboard' | 'rudder'
+function newWheelKeyboard() {
+  return { pause: { port: 0, starboard: 0, rudder: 0 }, moving: new Set<WheelAxis>() }
+}
+type WheelKeyboard = ReturnType<typeof newWheelKeyboard>
+
+export function driveController(pads: readonly PadSample[], dt: number, held: Map<ActionId, number>,
+  keys?: ReadonlySet<string>, keyboard = newWheelKeyboard(), kind = getVessel()) {
+  if (expedition(kind)) driveExpedition(kind, pads, dt, keys)
+  else if (kind === 'ferry') driveFerry(pads, dt, held, keys)
+  else applyWheel(kind, pads, dt, held, keys, keyboard)
 }
 
-/** Poll pads. While a function is selected, the next press binds it and moves on. */
-export function useControllerLoop(helm?: ExpeditionKind, paused = false) {
+export function useControllerLoop(kind: VesselKind, paused: boolean) {
   useEffect(() => {
     if (paused) return
     const keys = new Set<string>()
-    const mapped = new Set(helm ? Object.values(profileFor(helm).key) : [])
-    const filterHeld = helm ? heldInputFilter(readPads()) : null
-    const seen = new Map<number, PadSample>()
     const held = new Map<ActionId, number>()
+    const keyboard = newWheelKeyboard()
+    const wheel = kind === 'motor' || kind === 'sail'
+    const mapped = wheel ? null : new Set(Object.values(profileFor(kind).key))
+    const filterHeld = heldInputFilter(readPads())
     let last = performance.now()
     let raf = 0
 
-    const samplePads = () => {
-      try {
-        const pads = readPads()
-        filterHeld?.(pads)
-        return pads
-      } catch {
-        return []
-      }
+    const sample = () => {
+      const pads = readPads()
+      filterHeld(pads)
+      if (!expedition(kind) && !samePads(pads, state.pads)) setConnectedPads(pads)
+      return pads
     }
-
-    const stop = () => {
-      if (!raf) return
-      cancelAnimationFrame(raf)
-      raf = 0
-    }
-
+    const drive = (pads: PadSample[], dt: number) => driveController(pads, dt, held, keys, keyboard, kind)
     const tick = (now: number) => {
-      const dt = Math.min(0.05, Math.max(0, (now - last) / 1000))
+      const pads = sample()
+      drive(pads, Math.min(0.05, Math.max(0, (now - last) / 1000)))
       last = now
-      const pads = samplePads()
-      if (!helm && padsChanged(pads)) setConnectedPads(pads)
-
-      const listening = helm ? null : state.listening
-      if (pads.length === 0 && !listening && keys.size === 0) {
-        if (helm) driveExpedition(helm, [], dt)
-        seen.clear()
-        raf = 0
-        return
-      }
-      raf = requestAnimationFrame(tick)
-
-      if (listening) {
-        for (const pad of pads) {
-          const hit = captureInput(seen.get(pad.index) ?? null, pad)
-          seen.set(pad.index, pad)
-          if (hit && state.listening === listening) {
-            bindAction(listening, hit)
-            break
-          }
-        }
-        // Sample the new bindings so the press that assigned a toggle is swallowed.
-        rising('toggleActive', pads, held)
-        rising('toggleHelm', pads, held)
-        rising('toggleHeadingHold', pads, held)
-        for (const index of seen.keys()) {
-          if (!pads.some((pad) => pad.index === index)) seen.delete(index)
-        }
-        return
-      }
-      seen.clear()
-      driveController(pads, dt, held, keys)
+      raf = pads.length || keys.size ? requestAnimationFrame(tick) : 0
     }
-
     const wake = () => {
       if (raf) return
       last = performance.now()
       raf = requestAnimationFrame(tick)
     }
-
     const keyDown = (event: KeyboardEvent) => {
-      if (!helm || event.defaultPrevented || event.metaKey || event.altKey || event.ctrlKey ||
-        !mapped.has(event.code) || isTypingTarget(event)) return
+      if (event.defaultPrevented || event.metaKey || event.altKey || event.ctrlKey || isTypingTarget(event)) return
+      const bindings = wheel ? wheelKeyActions(kind, state.helmMode) : mapped
+      if (!bindings?.has(event.code)) return
       event.preventDefault()
       if (event.repeat) return
       keys.add(event.code)
-      // A quick tap can begin and end between render frames.
-      driveExpedition(helm, samplePads(), 0, keys)
+      // A quick toggle can begin and end between render frames.
+      drive(sample(), 0)
       wake()
     }
     const keyUp = (event: KeyboardEvent) => {
-      if (helm && keys.delete(event.code)) driveExpedition(helm, samplePads(), 0, keys)
+      if (keys.delete(event.code)) drive(sample(), 0)
     }
     const release = () => {
       keys.clear()
-      if (helm) driveExpedition(helm, [], 0)
+      drive([], 0)
     }
-    if (helm) {
-      window.addEventListener('keydown', keyDown)
-      window.addEventListener('keyup', keyUp)
-      window.addEventListener('blur', release)
-    }
-
     const probe = () => {
-      const pads = samplePads()
-      if (!helm && padsChanged(pads)) setConnectedPads(pads)
-      if (pads.length > 0 || state.listening) wake()
+      if (sample().length) wake()
     }
-
-    const onStateChange = () => {
-      if (state.listening) wake()
-    }
-    listeners.add(onStateChange)
-    // A listener keeps the browser sampling a pad that was already in the USB port;
-    // a slow idle probe catches pads that appear only after their first press without spinning 60 Hz rAF.
+    window.addEventListener('keydown', keyDown)
+    window.addEventListener('keyup', keyUp)
+    window.addEventListener('blur', release)
     window.addEventListener('gamepadconnected', probe)
     window.addEventListener('gamepaddisconnected', probe)
     probe()
@@ -664,15 +560,14 @@ export function useControllerLoop(helm?: ExpeditionKind, paused = false) {
       if (!raf) probe()
     }, 500)
     return () => {
-      stop()
+      cancelAnimationFrame(raf)
       release()
       window.removeEventListener('keydown', keyDown)
       window.removeEventListener('keyup', keyUp)
       window.removeEventListener('blur', release)
       clearInterval(idleProbe)
-      listeners.delete(onStateChange)
       window.removeEventListener('gamepadconnected', probe)
       window.removeEventListener('gamepaddisconnected', probe)
     }
-  }, [helm, paused])
+  }, [kind, paused])
 }

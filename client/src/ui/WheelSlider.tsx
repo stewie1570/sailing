@@ -1,3 +1,4 @@
+import { PHONE_HELM } from './useMediaQuery'
 import { useEffect, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent } from 'react'
 import { useVessel } from '../scene/boat/vessel'
 import { RUDDER_LOCK } from '../scene/boat/dynamics'
@@ -12,19 +13,11 @@ import {
 } from '../scene/boat/helm'
 import { telemetry, wheelScreen } from '../scene/boat/telemetry'
 import { subscribeRenderFrame } from '../scene/framePacing'
-import { useCancelSliderTouch } from './sliderTouch'
+import { sliderFraction, useCancelSliderTouch } from './sliderTouch'
 
-/** Same cutoff as the phone-only helm layout in index.css. Tablets stay on the compact rules. */
-const PHONE_HELM = '(max-width: 500px), (max-height: 500px) and (max-width: 950px)'
-
-function clamp01(v: number) {
-  return Math.min(1, Math.max(0, v))
-}
 
 function rudderFromX(el: HTMLElement, clientX: number) {
-  const r = el.getBoundingClientRect()
-  const t = (clientX - r.left) / Math.max(1, r.width)
-  return 2 * clamp01(t) - 1
+  return 2 * sliderFraction(el, 'x', clientX, 0) - 1
 }
 
 function rudderText(value: number, lock: number) {

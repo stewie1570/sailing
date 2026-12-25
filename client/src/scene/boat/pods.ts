@@ -182,10 +182,14 @@ export interface StickMemory {
   stern: boolean
 }
 
+export function thrustAzimuth(azimuth: number, thrust: number) {
+  return thrust < 0 ? wrapAzimuth(azimuth + Math.PI) : azimuth
+}
+
 /** Where the lever sits on the dome. x is right, y is down, and the rim is full thrust. */
 export function leverPoint(az: number, thrust: number) {
   const mag = Math.min(1, Math.abs(thrust))
-  const aim = thrust < 0 ? wrapAzimuth(az + Math.PI) : az
+  const aim = thrustAzimuth(az, thrust)
   return { x: -Math.sin(aim) * mag, y: -Math.cos(aim) * mag }
 }
 

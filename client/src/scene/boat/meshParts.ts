@@ -91,3 +91,10 @@ export function toMesh(g: Geo, name: string) {
   mesh.name = name
   return mesh
 }
+
+export function disposeMesh(mesh: THREE.Mesh) {
+  mesh.geometry.dispose()
+  const material = mesh.material
+  if (Array.isArray(material)) material.forEach((item) => item.dispose())
+  else material.dispose()
+}

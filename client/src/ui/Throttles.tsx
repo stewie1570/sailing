@@ -1,5 +1,5 @@
 import { useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
-import { useCancelSliderTouch } from './sliderTouch'
+import { sliderFraction, sliderPosition, useCancelSliderTouch } from './sliderTouch'
 import { useController } from '../input/controller'
 import {
   NEUTRAL_GRAB,
@@ -22,21 +22,13 @@ const MARKS: { value: number; label: string; kind: 'ahead' | 'stop' | 'astern' }
   { value: -1, label: 'FULL', kind: 'astern' },
 ]
 
-function clamp01(v: number) {
-  return Math.min(1, Math.max(0, v))
-}
-
 /** Knob and tick position. Inset so the handle stays inside the groove at full travel. */
 function travelTop(value: number) {
-  const t = (1 - value) / 2
-  return `calc(14px + ${t} * (100% - 28px))`
+  return sliderPosition((1 - value) / 2)
 }
 
 function valueFromY(el: HTMLElement, clientY: number) {
-  const r = el.getBoundingClientRect()
-  const pad = 14
-  const t = (clientY - r.top - pad) / Math.max(1, r.height - pad * 2)
-  return 1 - 2 * clamp01(t)
+  return 1 - 2 * sliderFraction(el, 'y', clientY)
 }
 
 function engineOrder(value: number, single = false) {
