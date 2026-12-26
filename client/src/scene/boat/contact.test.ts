@@ -168,6 +168,54 @@ describe('contact on the shipped chart', () => {
     expect(blocked(world, pose.x, pose.z, pose.yaw, 0)).toBe(false)
   })
 
+  it.each([
+    { end: 'bow', yaw: -Math.PI / 2, speed: 0.6, sway: 0 },
+    { end: 'stern', yaw: Math.PI / 2, speed: -2, sway: 0 },
+    { end: 'beam', yaw: 0, speed: 0, sway: -0.45 },
+  ])('matches ten seconds of free coasting after Eclipse hits the pier with its $end', ({ yaw, speed, sway }) => {
+    const world = worldFor('eclipse')
+    const pier = dockBoxes(map).find(d => d.yachtPier === 'berth' && d.x < 0)!
+    const hit = (x: number, z: number, angle: number) => blocked(world, x, z, angle, 0)
+    const face = pier.x + pier.thickness / 2
+    const start = approach(hit, face + (sway ? 14 : 84), pier.z, yaw, -1, 0)!
+    expect(start).not.toBeNull()
+    const boat = { ...start, speed, sway, yawRate: 0 }
+    const free = { ...boat }
+    const dock = dockContact('eclipse', world, () => 0)
+    const idle = bridgeOrders()
+    const coast = (p: Pose, dt: number) => stepEclipse(p, idle, idle, dt)
+    const dt = 0.05
+    // The first step crosses the remaining gap of at most 2 cm.
+    integrate(boat, dt, hit, coast, undefined, dock)
+    coast(free, dt)
+    const impactX = boat.x, freeX = free.x
+    for (let i = 0; i < 10 / dt; i++) {
+      const before = boat.x
+      integrate(boat, dt, hit, coast, undefined, dock)
+      coast(free, dt)
+      expect(boat.x).toBeGreaterThan(before)
+    }
+    expect(boat.x - impactX).toBeCloseTo(freeX - free.x, 2)
+    expect(boat.yaw).toBeCloseTo(yaw, 5)
+  })
+
+  it('lets Eclipse settle against the pier at a centimetre per second', () => {
+    const world = worldFor('eclipse')
+    const slip = berthsFor('eclipse')[0]
+    const { x, z } = chartToWorld(map, slip.px, slip.py)
+    const hit = (x: number, z: number, yaw: number) => blocked(world, x, z, yaw, 0)
+    const start = approach(hit, x, z, slip.yaw, -1, 0)!
+    const boat = { ...start, speed: 0.1, sway: -0.01, yawRate: 0 }
+    const dock = dockContact('eclipse', world, () => 0)
+    const idle = bridgeOrders()
+    for (let i = 0; i < 3 / 0.05; i++) {
+      integrate(boat, 0.05, hit, (p, dt) => stepEclipse(p, idle, idle, dt), undefined, dock)
+    }
+    expect(boat.sway).toBeCloseTo(0, 5)
+    expect(boat.speed).toBeGreaterThan(0.09)
+    expect(hit(boat.x, boat.z, boat.yaw)).toBe(false)
+  })
+
   it('lets the Eclipse stern swing when the bow is against the yacht pier', () => {
     const world = worldFor('eclipse')
     const pier = dockBoxes(map).find(d => d.yachtPier === 'berth' && d.x < 0)!

@@ -23,6 +23,7 @@ export function dockContact(
   return {
     radius: world.shape.radius,
     inertiaPerMass: inertiaPerMass[kind],
+    elastic: kind === 'eclipse',
     obstacle(x, z, yaw) {
       const heave = height(x, z)
       const dock = dockObstacle(world, x, z, yaw, heave)

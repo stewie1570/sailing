@@ -304,7 +304,9 @@ On the sloop, each propeller builds speed independently when you engage a gear. 
 
 The ferry carries its sideways slide as you ease off the pods. Its extra sideways inertia starts at 20% and fades by about three knots of forward or reverse speed. The extra braking at idle eases out over the first 10% of pod travel. These values are handling estimates.
 
-When a vessel comes alongside a wooden dock at less than 1.5 m/s and the touching point closes at up to 1 m/s, the dock arrests the inward motion at that point. The hull can slide along the face or pivot as one end touches. Triton can also brush the anchored Eclipse where their hulls meet at the current depth. Recovery still requires settling in the pickup circle. Harder strikes use the regular collision response.
+When Eclipse strikes a wooden dock, the point that hits rebounds at its incoming speed perpendicular to the face. In calm water with propulsion idle, a square hit sends the yacht coasting away as far as it would have coasted ahead over the same time. A glancing hit can turn the yacht while it slides along the pier. Below 2 cm/s of closing speed the hull settles against the dock.
+
+For the other vessels, when the hull comes alongside a wooden dock at less than 1.5 m/s and the touching point closes at up to 1 m/s, the dock arrests the inward motion at that point. The hull can slide along the face or pivot as one end touches. Triton can also brush the anchored Eclipse where their hulls meet at the current depth. Recovery still requires settling in the pickup circle. Harder strikes use the regular collision response.
 
 The model doubles the hull's estimated yaw inertia to account for water moved in a turn. This allowance, windage, engine response, effective submerged area (0.055 m²), normal coefficient (1.25 times the sine of incidence), ±80° lock, reverse thrust fraction and hull damping are estimates. The drag curve approximates the transition onto plane. The model omits trim, propeller ventilation and detailed flow separation.
 
