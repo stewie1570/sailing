@@ -87,7 +87,6 @@ export function toMesh(g: Geo, name: string) {
     geo,
     new THREE.MeshLambertMaterial({ vertexColors: true }),
   )
-  mesh.frustumCulled = false
   mesh.name = name
   return mesh
 }

@@ -1,6 +1,6 @@
 import { Color, Matrix4, Vector3, type InstancedMesh } from 'three'
 import { expect, it } from 'vitest'
-import { buildJib, buildSpin, jibFrame, poseJib, poseSpin, rigFrame, spinFrame, CARGO_DECK, ROPE, SHEETS, TRAVELER } from './geometry'
+import { buildJib, buildMainsail, buildSpin, jibFrame, poseJib, poseMainsail, poseSpin, rigFrame, spinFrame, CARGO_DECK, ROPE, SHEETS, TRAVELER } from './geometry'
 import { SHEET_MAX, spinTrim } from './sail'
 import { jibAllowances, jibSheetLength, jibSheetRoom } from './jibSheets'
 import { getHelm, resetHelm, updateHelm } from './helm'
@@ -240,5 +240,35 @@ it('keeps a rigid pole on the weather guy, dips it on a gybe and stows it with t
   trim.spinHoist = 0
   sheets.update(0, jib, spin, trim)
   expect(mesh.count).toBe(23)
+  sheets.dispose()
+})
+
+it('keeps moving cloth and sheet ends inside their culling bounds on either tack', () => {
+  const { jib, spin, sheets, trim, mesh } = setup()
+  const main = buildMainsail()
+  const v = new Vector3()
+  for (const side of [-1, 1]) {
+    for (const hoist of [0.1, 1]) {
+      const angle = side * SHEET_MAX
+      poseMainsail(main, angle, hoist, 1, side, 14, 0.1)
+      poseJib(jib, jibFrame(), angle, hoist, 0.4, 2, side)
+      poseSpin(spin, spinFrame(), angle, 1.2, hoist, 0.2, 2)
+      for (const sail of [main, jib, spin]) {
+        expect(sail.frustumCulled).toBe(true)
+        const { position } = sail.geometry.attributes
+        const sphere = sail.geometry.boundingSphere!
+        let farthest = 0
+        for (let i = 0; i < position.count; i++) {
+          farthest = Math.max(farthest, v.fromBufferAttribute(position, i).distanceTo(sphere.center))
+        }
+        expect(farthest).toBeLessThanOrEqual(sphere.radius)
+      }
+      sheets.update(angle, jib, spin, { ...trim, spinHoist: hoist }, side)
+      expect(mesh.frustumCulled).toBe(true)
+      for (let i = 0; i < mesh.count; i++) {
+        for (const y of [-0.5, 0.5]) expect(mesh.boundingSphere!.containsPoint(point(mesh, i, y))).toBe(true)
+      }
+    }
+  }
   sheets.dispose()
 })

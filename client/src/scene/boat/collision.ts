@@ -614,7 +614,8 @@ export function hullPenetration(
  * Metres of open water between two hull outlines. Zero when the outlines overlap.
  * Infinity when one hull has dropped out of the other's horizontal bands, or the
  * boats are too far apart to meet. A rammer stops just short of the skin, so the
- * helm that was hit treats a small gap as the crash.
+ * helm that was hit treats a small gap as the crash. With a limit, gaps
+ * beyond it return Infinity as soon as a separating edge rules out a hit.
  */
 export function hullClearance(
   shape: BoatShape,
@@ -627,6 +628,7 @@ export function hullClearance(
   oyaw: number,
   oheave: number,
   other: BoatShape = shape,
+  limit = Infinity,
 ): number {
   const dx = ox - x
   const dz = oz - z
@@ -637,7 +639,6 @@ export function hullClearance(
   const oc = Math.cos(oyaw)
   const os = Math.sin(oyaw)
   let closest = Infinity
-  let compared = false
   const slices = shape.slices
   const theirs = other.slices
   for (let i = 0; i < slices.length; i++) {
@@ -647,14 +648,13 @@ export function hullClearance(
     for (let j = 0; j < theirs.length; j++) {
       const b = theirs[j]
       if (b.y1 + oheave < a0 || b.y0 + oheave > a1) continue
-      compared = true
-      const signed = convexSigned(a.xz, x, z, c, s, b.xz, ox, oz, oc, os)
+      const signed = convexSigned(a.xz, x, z, c, s, b.xz, ox, oz, oc, os, Math.min(limit, closest))
       if (signed > 0) return 0
       const gap = -signed
       if (gap < closest) closest = gap
     }
   }
-  return compared ? closest : Infinity
+  return closest
 }
 
 const spanA = new Float32Array(2)
@@ -709,10 +709,12 @@ function convexSigned(
   bz: number,
   bc: number,
   bs: number,
+  limit: number,
 ): number {
   if (a.length < 6 || b.length < 6) return 0
-  const fromA = overlapFromEdges(a, ax, az, ac, as, b, bx, bz, bc, bs, true)
-  const fromB = overlapFromEdges(b, bx, bz, bc, bs, a, ax, az, ac, as, true)
+  const fromA = overlapFromEdges(a, ax, az, ac, as, b, bx, bz, bc, bs, true, limit)
+  if (fromA === -Infinity) return -Infinity
+  const fromB = overlapFromEdges(b, bx, bz, bc, bs, a, ax, az, ac, as, true, limit)
   if (fromA < 0 || fromB < 0) {
     const gapA = fromA < 0 ? -fromA : 0
     const gapB = fromB < 0 ? -fromB : 0
@@ -733,6 +735,7 @@ function overlapFromEdges(
   oc: number,
   os: number,
   wantGap: boolean,
+  limit = Infinity,
 ): number {
   let min = Infinity
   let maxGap = 0
@@ -755,6 +758,7 @@ function overlapFromEdges(
     const overlap = Math.min(spanA[1], spanB[1]) - Math.max(spanA[0], spanB[0])
     if (overlap <= 0) {
       if (!wantGap) return 0
+      if (-overlap > limit) return -Infinity
       separated = true
       if (-overlap > maxGap) maxGap = -overlap
       continue

@@ -46,6 +46,43 @@ const WIND_MS = 250
 const ROSTER_MS = 100
 const STALE_SHIP_MS = 3000
 
+// Compare the rounded wire fields, including the yacht's nested tender.
+// Each sample of a given kind has the same keys, even for stowed gear.
+function sameSample<T extends object>(sample: T, previous: T): boolean {
+  for (const key in sample) {
+    const a = sample[key], b = previous[key]
+    if (a === b) continue
+    if (a && b && typeof a === 'object' && typeof b === 'object' && sameSample(a, b)) continue
+    return false
+  }
+  return true
+}
+
+// These relays have no return value. SignalR send avoids requesting a
+// completion frame for every sample. Keep periodic full snapshots so a
+// lost update can recover and stationary hulls never time out.
+function snapshotSender<T extends object>(method: 'Ship' | 'Wind', heartbeatMs: number) {
+  let last: T | undefined
+  let refreshAt = 0
+  return {
+    reset() { last = undefined },
+    async send(conn: signalR.HubConnection, sample: T) {
+      const now = performance.now()
+      if (last && now < refreshAt && sameSample(sample, last)) return
+      last = sample
+      refreshAt = now + heartbeatMs
+      try {
+        await conn.send(method, sample)
+      } catch {
+        if (last === sample) last = undefined
+      }
+    },
+  }
+}
+
+const shipSender = snapshotSender<ShipMessage>('Ship', STALE_SHIP_MS / 3)
+const windSender = snapshotSender<WindSample>('Wind', 5000)
+
 interface RemoteShip extends ShipMessage {
   at: number
   deployed?: ShipMessage
@@ -342,6 +379,8 @@ function armRoomClose() {
 }
 
 function stopOutbound() {
+  shipSender.reset()
+  windSender.reset()
   if (shipTimer) clearInterval(shipTimer)
   if (windTimer) clearInterval(windTimer)
   shipTimer = null
@@ -449,17 +488,18 @@ function acceptHost() {
   hostSeats = [{ playerId: state.playerId, name: state.name, host: true, slot: 0 }]
   publishRoster()
   update({ phase: 'sailing', link: 'up', error: null, notice: null })
-  startOutbound()
+  // No ship or wind timers until the first guest arrives.
+  stopOutbound()
   scheduleRosterBroadcast()
 }
 
 function startOutbound() {
   stopOutbound()
-  shipTimer = setInterval(() => void sendShip(), SHIP_MS)
-  if (state.role === 'host') windTimer = setInterval(() => void sendWind(), WIND_MS)
+  shipTimer = setInterval(sendShip, SHIP_MS)
+  if (state.role === 'host') windTimer = setInterval(sendWind, WIND_MS)
 }
 
-async function sendShip() {
+function sendShip() {
   const conn = connection
   if (!localShip.fresh || !conn || state.phase !== 'sailing') return
   if (state.role !== 'host' && state.role !== 'guest') return
@@ -511,11 +551,7 @@ async function sendShip() {
     bowThrust: round(localShip.bowThrust ?? 0, 3),
     sternThrust: round(localShip.sternThrust ?? 0, 3),
   }
-  try {
-    await conn.invoke('Ship', message)
-  } catch {
-    /* next tick */
-  }
+  void shipSender.send(conn, message)
 }
 
 function windSample(): WindSample {
@@ -528,14 +564,10 @@ function windSample(): WindSample {
   }
 }
 
-async function sendWind() {
+function sendWind() {
   const conn = connection
   if (!conn || state.role !== 'host' || conn.state !== signalR.HubConnectionState.Connected) return
-  try {
-    await conn.invoke('Wind', windSample())
-  } catch {
-    /* next tick */
-  }
+  void windSender.send(conn, windSample())
 }
 
 function round(value: number, places: number) {
@@ -544,7 +576,10 @@ function round(value: number, places: number) {
 }
 
 function onPeerArrived(playerId: string, name: string, hostClaim: boolean) {
-  if (state.role !== 'host' || playerId === state.playerId) return
+  if (playerId === state.playerId) return
+  // The hub doesn't retain poses. New peers need our next tick even at rest.
+  shipSender.reset()
+  if (state.role !== 'host') return
   if (hostClaim) {
     void dismiss(playerId, 'taken')
     return
@@ -561,6 +596,7 @@ function onPeerArrived(playerId: string, name: string, hostClaim: boolean) {
     return
   }
   hostSeats.push({ playerId, name, host: false, slot: freeSlot(hostSeats) })
+  if (hostSeats.length === 2) startOutbound()
   publishRoster()
   scheduleRosterBroadcast()
 }
@@ -571,6 +607,7 @@ function onPeerLeft(playerId: string) {
     const next = hostSeats.filter((seat) => seat.playerId !== playerId)
     if (next.length === hostSeats.length) return
     hostSeats = next
+    if (hostSeats.length === 1) stopOutbound()
     publishRoster()
     scheduleRosterBroadcast()
     return
@@ -722,6 +759,7 @@ async function reenter(conn: signalR.HubConnection) {
     } else if (state.role === 'guest' && state.code) {
       await conn.invoke('Join', state.code, state.playerId, state.name)
       if (connection !== conn) return
+      shipSender.reset()
       update({ link: 'up' })
       if (state.phase !== 'sailing') armJoinTimeout()
     }
