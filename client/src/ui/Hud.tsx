@@ -74,7 +74,7 @@ function SimMenu() {
           >
             Exit
           </button>
-          {!expedition(vessel) && <button
+          {vessel !== 'triton' && <button
             type="button"
             role="menuitem"
             onClick={() => {

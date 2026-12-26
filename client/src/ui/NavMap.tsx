@@ -5,6 +5,7 @@ import type { ShipMessage } from '../net/protocol'
 import { eachFreshShip, useSession } from '../net/session'
 import { openAis, setAisChartWide, useAisMail } from '../net/aisMail'
 import { formatHeading, formatKnots, propulsionLabel, telemetry } from '../scene/boat/telemetry'
+import { LANDING_RADIUS, LAUNCH_RADIUS } from '../scene/yachtChallenge'
 import { berthEnds, getChallenge, packageWorld } from '../scene/challenge'
 import { HARBOR_LIMITS, harborPieces, type HarborPiece } from '../scene/harborLayout'
 import { cradle } from '../scene/boat/expeditionControls'
@@ -834,21 +835,34 @@ function drawChallenge(
 ) {
   const challenge = getChallenge()
   const berth = challenge.target
-  if (!berth || challenge.phase === 'idle') return
-  const ends = berthEnds(berth)
-  const a = toScreen(ends.x0, ends.z0)
-  const b = toScreen(ends.x1, ends.z1)
+  const site = challenge.yacht?.site
+  const spot = site ?? (berth && (challenge.yacht ? berth : packageWorld(berth)))
+  if (!spot) return
   ctx.save()
   ctx.strokeStyle = '#f5c242'
   ctx.lineWidth = 3
   ctx.lineCap = 'round'
-  ctx.beginPath()
-  ctx.moveTo(a.x, a.y)
-  ctx.lineTo(b.x, b.y)
-  ctx.stroke()
+  if (berth) {
+    const ends = berthEnds(berth)
+    const a = toScreen(ends.x0, ends.z0)
+    const b = toScreen(ends.x1, ends.z1)
+    ctx.beginPath()
+    ctx.moveTo(a.x, a.y)
+    ctx.lineTo(b.x, b.y)
+    ctx.stroke()
+  }
 
-  const spot = packageWorld(berth)
   const p = toScreen(spot.x, spot.z)
+  if (site) {
+    const radius = challenge.phase === 'dive' ? LANDING_RADIUS : LAUNCH_RADIUS
+    const pixels = toScreen(site.x + radius, site.z).x - p.x
+    if (pixels > 8) {
+      ctx.beginPath()
+      ctx.arc(p.x, p.y, pixels, 0, Math.PI * 2)
+      ctx.lineWidth = 1.5
+      ctx.stroke()
+    }
+  }
   const margin = 14
   const inside = p.x >= margin && p.y >= margin && p.x <= cssW - margin && p.y <= cssH - margin
   if (inside) {

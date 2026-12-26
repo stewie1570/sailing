@@ -16,10 +16,13 @@ import {
   resetChallenge,
   startChallenge,
   stepChallenge,
+  stepYachtChallenge,
   type BoatSample,
 } from './challenge'
+import type { MapData } from '../map/mapData'
+import { diveSites, LANDING_RADIUS, LAUNCH_RADIUS, type YachtSample } from './yachtChallenge'
 import { FERRY_LOA } from './boat/vessel'
-import { fingerBerths, linkspanBerths, type Berth } from './harborLayout'
+import { dockBoxes, fingerBerths, linkspanBerths, type Berth } from './harborLayout'
 
 const CHART = {
   metersPerPixel: 7.766666666666667,
@@ -356,5 +359,97 @@ describe('aft deck', () => {
     expect(CARGO_DECK.y).toBeGreaterThan(0.8)
     expect(CARGO_DECK.y).toBeLessThan(2)
     expect(CARGO_DECK.x).toBe(0)
+  })
+})
+
+describe('Eclipse challenges', () => {
+  const lake = { ...CHART, heightAt: () => -35 }
+  const docks = dockBoxes(CHART as MapData)
+  const piers = docks.filter(d => d.yachtPier === 'berth')
+
+  function sample(): YachtSample {
+    return { ship: WEST, dock: null, cradle: 'aboard', tender: { x: 0, z: 0 }, landed: false }
+  }
+
+  beforeEach(() => {
+    resetChallenge()
+    bindChallengeChart(lake)
+  })
+
+  it('excludes deep water cut off by land or shoals', () => {
+    for (const height of [10, -4]) {
+      const sites = diveSites({ ...lake, heightAt: x => Math.abs(x) < 100 ? height : -35 })
+      expect(sites.length).toBeGreaterThan(0)
+      expect(sites.every(p => p.x < -100)).toBe(true)
+    }
+  })
+
+  it('does not start a dive on a chart without deep water', () => {
+    bindChallengeChart({ ...lake, heightAt: () => -7 })
+    expect(startChallenge(0, () => 0, WEST, 'eclipse')).toBe(false)
+    expect(getChallenge().phase).toBe('idle')
+  })
+
+  it.each([[0, 'treasure'], [0.3, 'cable'], [0.6, 'survey']] as const)(
+    'roll %s requires an on-site launch and lakebed landing for %s', (roll, mission) => {
+      expect(startChallenge(100, () => roll, WEST, 'eclipse')).toBe(true)
+      expect(getChallenge()).toMatchObject({
+        phase: 'approach', yacht: { mission }, target: null, cargo: 'none', dockCargo: null,
+      })
+      const site = getChallenge().yacht!.site!
+      const frame = sample()
+      frame.tender = { ...site }
+      frame.landed = true
+      // Landing after a remote launch cannot skip the yacht leg.
+      stepYachtChallenge({ ...frame, cradle: 'away' })
+      expect(getChallenge().phase).toBe('recall')
+      stepYachtChallenge(frame)
+      expect(getChallenge().phase).toBe('approach')
+      frame.ship = { ...site, x: site.x + LAUNCH_RADIUS - 1 }
+      stepYachtChallenge(frame)
+      expect(getChallenge().phase).toBe('launch')
+      stepYachtChallenge({ ...frame, cradle: 'launching' })
+      expect(getChallenge().finishedAt).toBeNull()
+
+      frame.cradle = 'away'
+      stepYachtChallenge({ ...frame, landed: false })
+      expect(getChallenge().phase).toBe('dive')
+      frame.tender.x += LANDING_RADIUS + 1
+      stepYachtChallenge(frame)
+      expect(getChallenge().phase).toBe('dive')
+      frame.tender.x -= 2
+      stepYachtChallenge(frame, 5000)
+      stepYachtChallenge(frame, 7000)
+      expect(getChallenge()).toMatchObject({ phase: 'done', startedAt: 100, finishedAt: 5000, cargo: 'none' })
+      dismissChallenge()
+      expect(getChallenge().yacht).toBeNull()
+    },
+  )
+
+  it.each([0, 1])('requires the near yacht pier first from side %i, then the other', first => {
+    const frame = sample()
+    const near = piers[first], other = piers[1 - first]
+    startChallenge(0, () => 0.9, near, 'eclipse')
+    expect(getChallenge()).toMatchObject({ phase: 'departure', target: { x: near.x }, cargo: 'none' })
+    for (const dock of [null, other, docks.find(d => d.yachtPier === 'access')!]) {
+      stepYachtChallenge({ ...frame, dock })
+    }
+    stepYachtChallenge({ ...frame, dock: near, cradle: 'away' })
+    expect(getChallenge().phase).toBe('departure')
+    stepYachtChallenge({ ...frame, dock: near })
+    stepYachtChallenge({ ...frame, dock: near })
+    expect(getChallenge()).toMatchObject({ phase: 'arrival', target: { x: other.x }, cargo: 'none' })
+    stepYachtChallenge({ ...frame, dock: other }, 9000)
+    expect(getChallenge()).toMatchObject({ phase: 'done', finishedAt: 9000, dockCargo: null })
+  })
+
+  it('keeps a run through helm changes and refuses a new one from Triton', () => {
+    startChallenge(0, () => 0, WEST, 'eclipse')
+    const original = getChallenge()
+    expect(startChallenge(5, () => 0.9, EAST, 'triton')).toBe(false)
+    expect(getChallenge()).toBe(original)
+    resetChallenge()
+    bindChallengeChart(null)
+    expect(startChallenge(5, () => 0, EAST, 'eclipse')).toBe(false)
   })
 })

@@ -48,8 +48,24 @@ cd tools/mapgen && npm install && npm run build   # writes client/public/map/*
 
 Choose **M/Y Eclipse + Triton 3300/6** before starting a solo outing or joining a room.
 You start at the yacht's helm with Triton secured in the stern cradle.
-Tap the vessel name on the panel to collapse the controls. The existing cargo challenges
-use the original three boats and their berths.
+Tap the vessel name on the panel to collapse the controls.
+
+### Yacht challenges
+
+At the Eclipse helm, open **Menu → Challenge** for a random timed outing.
+The gold mark on the chart and the bearing and range in the banner guide you to the target.
+Dive sites are drawn evenly across the lake from reachable open water at least 400 m
+from Eclipse. A dive may take you all the way across the lake.
+
+- **Treasure recovery, underwater cable repair or lakebed survey** — Sail within 120 m
+  of the mark, stop and launch Triton. The sub launches 94 m astern, so passing the
+  mark before stopping can save a long swim. Land on the lakebed inside the gold
+  ring (12 m radius) to finish. The timer stops on landing. You can recover Triton
+  at the turquoise stern circle afterwards.
+- **Short cruise** — Tie up at the nearer yacht pier, then at the other harbor's yacht
+  pier. The next pier lights up when your lines go on.
+
+The sailboat, motorboat and ferry keep their cargo challenges.
 
 ### Keyboard and controller settings
 

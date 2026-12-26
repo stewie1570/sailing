@@ -239,7 +239,7 @@ function World({ mapPromise }: { mapPromise: Promise<MapData> }) {
         </Water>
       </NightLights>
       <FogWisps detail={map.textures.detail} />
-      <ChallengeMarkers />
+      <ChallengeMarkers map={map} />
       <ChallengeDirector />
       <OrbitControls
         makeDefault

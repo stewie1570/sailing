@@ -486,7 +486,7 @@ export interface Berth {
   thickness: number
 }
 
-interface ChartSize {
+export interface ChartSize {
   metersPerPixel: number
   width: number
   height: number
@@ -512,6 +512,17 @@ function pieceBerth(seg: HarborPiece, map: ChartSize, lengthBonus: number): Bert
     height: 0.7,
     thickness: seg.thickness,
   }
+}
+
+/** Only the long T-heads count for a cruise, never their access walks. */
+export function yachtBerths(map: ChartSize): Berth[] {
+  const out: Berth[] = []
+  for (const seg of harborPieces(map.metersPerPixel)) {
+    if (seg.yachtPier !== 'berth') continue
+    const berth = pieceBerth(seg, map, 0)
+    if (berth) out.push(berth)
+  }
+  return out
 }
 
 /** Finger pontoons a sloop can lie alongside. Same world box as the finger meshes. */
@@ -714,7 +725,7 @@ export function dockPiles(boxes: readonly DockBox[]): DockPile[] {
   return piles
 }
 
-export function chartToWorld(map: MapData, px: number, py: number, y = 0) {
+export function chartToWorld(map: ChartSize, px: number, py: number, y = 0) {
   const m = map.metersPerPixel
   return new THREE.Vector3((px - map.width / 2) * m, y, (py - map.height / 2) * m)
 }
