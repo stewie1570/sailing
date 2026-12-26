@@ -7,7 +7,7 @@ import { dockingTimer } from './boat/docking'
 import { aft, launchClear } from './boat/cradle'
 import { blocked, colliderWorld, solidsNear } from './boat/collision'
 import { hullShape } from './boat/shapes'
-import { diveSites, LAUNCH_RADIUS } from './yachtChallenge'
+import { chooseYachtRun, diveSites, LAUNCH_RADIUS } from './yachtChallenge'
 import { dockPoint } from './challenge'
 import { QUALITY_PRESETS } from './quality'
 import { buildTerrain, terrainMeshHeight } from './terrainGrid'
@@ -282,23 +282,44 @@ describe('marinas on the shipped chart', () => {
     }
   })
 
-  it('keeps every challenge site deep and clear for Eclipse and Triton', () => {
-    for (const preset of Object.values(QUALITY_PRESETS)) {
+  it('draws sites across the whole lake from either yacht pier', () => {
+    const sites = diveSites(map)
+    expect(sites.length).toBeGreaterThan(1000)
+    for (const pier of dockBoxes(map).filter(d => d.yachtPier === 'berth')) {
+      const pool = sites.filter(p => Math.hypot(p.x - pier.x, p.z - pier.z) >= 400)
+      const draws = Array.from({ length: 64 }, (_, i) => {
+        const roll = (i + 0.5) / 64
+        const rolls = [0, roll] // Treasure recovery, then the site.
+        const run = chooseYachtRun(map, pier, () => rolls.shift()!)
+        expect(run?.site).toEqual(pool[Math.floor(roll * pool.length)])
+        return run!.site!
+      })
+      expect(draws.some(p => p.x < -2000)).toBe(true)
+      expect(draws.some(p => p.x > 2000)).toBe(true)
+      expect(draws.some(p => p.z < -1500)).toBe(true)
+      expect(draws.some(p => p.z > 1500)).toBe(true)
+    }
+  })
+
+  it.each(Object.keys(QUALITY_PRESETS) as (keyof typeof QUALITY_PRESETS)[])(
+    'keeps every dive site deep and clear for Eclipse and Triton at %s quality', quality => {
+      const preset = QUALITY_PRESETS[quality]
       const world = colliderWorld(map, preset.terrainSegments, preset.treeFraction, hullShape('triton'))
-      for (const site of diveSites(map)) {
+      const unsafe = diveSites(map).find(site => {
         const bed = terrainMeshHeight(world.terrain, site.x, site.z)
-        expect(bed).toBeLessThan(-15)
-        expect(blocked(world, site.x, site.z, 0, bed + 2)).toBe(false)
+        if (bed >= -15 || blocked(world, site.x, site.z, 0, bed + 2)) return true
         for (const yaw of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
           for (const distance of [-LAUNCH_RADIUS, 0, LAUNCH_RADIUS]) {
             const pose = aft({ ...site, yaw }, distance)
-            expect(blocked(world, pose.x, pose.z, yaw, 0, hullShape('eclipse'))).toBe(false)
-            expect(launchClear(world, aft(pose), [], 0)).toBe(true)
+            if (blocked(world, pose.x, pose.z, yaw, 0, hullShape('eclipse'))) return true
+            if (!launchClear(world, aft(pose), [], 0)) return true
           }
         }
-      }
-    }
-  })
+        return false
+      })
+      expect(unsafe).toBeUndefined()
+    }, 20_000,
+  )
 
   it('has a connected deep-water yacht pier outside each basin with room to moor and launch', () => {
     const docks = dockBoxes(map)

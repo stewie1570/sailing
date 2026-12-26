@@ -54,6 +54,8 @@ Tap the vessel name on the panel to collapse the controls.
 
 At the Eclipse helm, open **Menu → Challenge** for a random timed outing.
 The gold mark on the chart and the bearing and range in the banner guide you to the target.
+Dive sites are drawn evenly across the lake from reachable open water at least 400 m
+from Eclipse. A dive may take you all the way across the lake.
 
 - **Treasure recovery, underwater cable repair or lakebed survey** — Sail within 120 m
   of the mark, stop and launch Triton. The sub launches 94 m astern, so passing the

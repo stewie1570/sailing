@@ -20,7 +20,7 @@ import {
   type BoatSample,
 } from './challenge'
 import type { MapData } from '../map/mapData'
-import { LANDING_RADIUS, LAUNCH_RADIUS, type YachtSample } from './yachtChallenge'
+import { diveSites, LANDING_RADIUS, LAUNCH_RADIUS, type YachtSample } from './yachtChallenge'
 import { FERRY_LOA } from './boat/vessel'
 import { dockBoxes, fingerBerths, linkspanBerths, type Berth } from './harborLayout'
 
@@ -363,6 +363,7 @@ describe('aft deck', () => {
 })
 
 describe('Eclipse challenges', () => {
+  const lake = { ...CHART, heightAt: () => -35 }
   const docks = dockBoxes(CHART as MapData)
   const piers = docks.filter(d => d.yachtPier === 'berth')
 
@@ -372,7 +373,21 @@ describe('Eclipse challenges', () => {
 
   beforeEach(() => {
     resetChallenge()
-    bindChallengeChart(CHART)
+    bindChallengeChart(lake)
+  })
+
+  it('excludes deep water cut off by land or shoals', () => {
+    for (const height of [10, -4]) {
+      const sites = diveSites({ ...lake, heightAt: x => Math.abs(x) < 100 ? height : -35 })
+      expect(sites.length).toBeGreaterThan(0)
+      expect(sites.every(p => p.x < -100)).toBe(true)
+    }
+  })
+
+  it('does not start a dive on a chart without deep water', () => {
+    bindChallengeChart({ ...lake, heightAt: () => -7 })
+    expect(startChallenge(0, () => 0, WEST, 'eclipse')).toBe(false)
+    expect(getChallenge().phase).toBe('idle')
   })
 
   it.each([[0, 'treasure'], [0.3, 'cable'], [0.6, 'survey']] as const)(

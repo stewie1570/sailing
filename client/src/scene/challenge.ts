@@ -1,9 +1,10 @@
 import { useSyncExternalStore } from 'react'
 import { telemetry } from './boat/telemetry'
 import { dockGap, stoppedForDocking, type BoatSample } from './boat/docking'
+import type { YachtChart } from './diveSites'
 import { advanceYachtRun, chooseYachtRun, type YachtRun, type YachtSample } from './yachtChallenge'
 import { getVessel, type VesselKind } from './boat/vessel'
-import { fingerBerths, linkspanBerths, type Berth, type ChartSize } from './harborLayout'
+import { fingerBerths, linkspanBerths, type Berth } from './harborLayout'
 
 /**
  * A delivery run between the two harbours. Pickup is a random dock in the
@@ -40,10 +41,9 @@ export interface ChallengeView {
   kind: VesselKind
 }
 
-interface ChallengeChart extends ChartSize {
+interface ChallengeChart extends YachtChart {
   harbors?: readonly { name: string; x?: number; z?: number }[]
   isLand?: (x: number, z: number) => boolean
-  heightAt?: (x: number, z: number) => number
 }
 
 interface Ground {
@@ -87,7 +87,7 @@ const IDLE: ChallengeView = {
   kind: 'sail',
 }
 
-let chart: ChartSize | null = null
+let chart: YachtChart | null = null
 let sailBerths: readonly Berth[] | null = null
 let ferryBerths: readonly Berth[] | null = null
 let harborMarks: readonly { x?: number; z?: number }[] = []
@@ -285,7 +285,9 @@ export function startChallenge(
 ) {
   if (!chart || kind === 'triton') return false
   if (kind === 'eclipse') {
-    run = { yacht: chooseYachtRun(chart, at, rng), startedAt: now, finishedAt: null }
+    const yacht = chooseYachtRun(chart, at, rng)
+    if (!yacht) return false
+    run = { yacht, startedAt: now, finishedAt: null }
     publish()
     return true
   }

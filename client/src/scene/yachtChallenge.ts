@@ -1,26 +1,14 @@
 import type { Phase } from './boat/cradle'
 import type { Pose } from './boat/physics'
-import { chartToWorld, yachtBerths, type Berth, type ChartSize, type DockBox } from './harborLayout'
+import { diveSites, LAUNCH_RADIUS, type YachtChart } from './diveSites'
+import { yachtBerths, type Berth, type DockBox } from './harborLayout'
+
+export { diveSites, LAUNCH_RADIUS }
 
 type Point = Pick<Pose, 'x' | 'z'>
-export const LAUNCH_RADIUS = 120
 export const LANDING_RADIUS = 12
 
-// Open water with room to turn Eclipse and lower Triton 94 m astern.
-// Coordinates are pixels on the same chart as the yacht piers.
-const SITES = [
-  [205, 184], [275, 230], [182, 321], [380, 224], [524, 157],
-  [215, 470], [320, 560], [435, 540], [640, 565],
-  [690, 255], [760, 345], [676, 420], [732, 520],
-]
 const MISSIONS = ['treasure', 'cable', 'survey', 'cruise'] as const
-
-export function diveSites(map: ChartSize) {
-  return SITES.map(([px, py]) => {
-    const { x, z } = chartToWorld(map, px, py)
-    return { x, z }
-  })
-}
 
 export type YachtRun = {
   mission: 'cruise'
@@ -35,17 +23,17 @@ export type YachtRun = {
   site: Point
 }
 
-export function chooseYachtRun(map: ChartSize, at: Point, rng: () => number): YachtRun {
+export function chooseYachtRun(map: YachtChart, at: Point, rng: () => number): YachtRun | null {
   const distance = (p: Point) => Math.hypot(p.x - at.x, p.z - at.z)
-  const closest = (a: Point, b: Point) => distance(a) - distance(b)
   const mission = MISSIONS[Math.floor(rng() * MISSIONS.length)]
   if (mission === 'cruise') {
-    const [target, destination] = yachtBerths(map).sort(closest)
+    const [target, destination] = yachtBerths(map).sort((a, b) => distance(a) - distance(b))
     return { mission, phase: 'departure', target, destination, site: null }
   }
-  // Vary the destination without usually sending the yacht across the lake.
-  const nearby = diveSites(map).filter(p => distance(p) >= 400).sort(closest).slice(0, 3)
-  const site = nearby[Math.floor(rng() * nearby.length)]
+  // Keep a sailing leg, then give every remaining site the same chance.
+  const pool = diveSites(map).filter(p => distance(p) >= 400)
+  if (!pool.length) return null
+  const site = pool[Math.floor(rng() * pool.length)]
   return { mission, phase: 'approach', target: null, site }
 }
 
