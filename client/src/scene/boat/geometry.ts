@@ -686,7 +686,6 @@ function toMesh(g: Geo, name = 'sailboat', doubleSide = false) {
     geo,
     new THREE.MeshLambertMaterial({ vertexColors: true, side: doubleSide ? THREE.DoubleSide : THREE.FrontSide }),
   )
-  mesh.frustumCulled = false
   mesh.name = name
   return mesh
 }
@@ -845,6 +844,11 @@ export function buildMainsail(): THREE.Mesh {
     }
   }
   const mesh = toMesh(g, 'mainsail', true)
+  // The cloth changes every frame when luffing. Bound the whole swing
+  // in boom space so culling never depends on the first fold.
+  mesh.geometry.boundingSphere = new THREE.Sphere(
+    new THREE.Vector3(0, luff / 2, 0), Math.hypot(luff / 2, BOOM_LEN),
+  )
   mesh.material.emissive = environment.sailFill
   mesh.visible = false
   return mesh
@@ -959,6 +963,13 @@ export function spinFrame() {
   return { mast, head, liftExit, foredeck, reach: hullPoint(0.985, 1).z - mast.z - 0.12 }
 }
 
+// In hull space, cover the masthead, both tacks and the full pole
+// swing. The headsails start with empty positions and the sheet
+// instances move, so a first-frame bound would go stale.
+export function rigBounds() {
+  return new THREE.Sphere(new THREE.Vector3(0, 9, MAST_Z), 14)
+}
+
 interface ClothVert {
   u: number
   v: number
@@ -1005,6 +1016,7 @@ function buildHeadsail(name: string, clothColor: RGB, band: RGB, fill: THREE.Col
   }
   const mesh = toMesh(g, name, false)
   mesh.material.emissive = fill
+  mesh.geometry.boundingSphere = rigBounds()
   mesh.userData.cloth = cloth
   return mesh
 }

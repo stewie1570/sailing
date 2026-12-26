@@ -67,14 +67,8 @@ export function ramWinner(self: RamHull, other: RamHull): RamWinner {
   return 'none'
 }
 
-export interface RamContact {
+export interface RamContact extends RamHull {
   id: string
-  x: number
-  z: number
-  yaw: number
-  speed: number
-  /** Metres between the outlines. Zero when they overlap. */
-  gap: number
   /** Our own step was refused because it entered this hull. */
   pushed: boolean
   /** Who they say they are ramming. Empty when they claim nobody. */
@@ -93,13 +87,15 @@ export interface RamDecision {
  * What our helm should do about the boats it is touching.
  * `immune` is the short spell after we come back, so the same hit cannot sink us twice.
  */
-export function decideRam(selfId: string, self: RamHull, contacts: readonly RamContact[], immune: boolean): RamDecision {
-  let sink = false
+export function decideRam<T extends RamContact>(
+  selfId: string, self: RamHull, contacts: readonly T[], immune: boolean,
+  clearance: (contact: T, limit: number) => number,
+): RamDecision {
   let claim: string | null = null
   let claimScore = 0
   for (const c of contacts) {
     if (c.sinking) continue
-    const winner = ramWinner(self, { x: c.x, z: c.z, yaw: c.yaw, speed: c.speed })
+    const winner = ramWinner(self, c)
     if (c.pushed && winner === 'self') {
       const score = bowInto(self, c)
       if (score > claimScore) {
@@ -107,13 +103,14 @@ export function decideRam(selfId: string, self: RamHull, contacts: readonly RamC
         claim = c.id
       }
     }
-    if (immune) continue
-    if (c.pushed && (winner === 'other' || winner === 'both')) sink = true
-    // Their claim is how a stopped hull learns it was hit. Ignore it when our own bow is the one driving in.
-    if (winner !== 'self' && c.ram === selfId && c.gap <= RAM_TOUCH) sink = true
-    if ((winner === 'other' || winner === 'both') && c.gap <= RAM_CLOSE) sink = true
+    // Only measure the gap if it can decide a hit. A stopped rammer
+    // still counts on a claim, unless our own bow is driving into them.
+    if (immune || winner === 'self') continue
+    const claimed = c.ram === selfId
+    if (!claimed && winner === 'none') continue
+    const limit = claimed ? RAM_TOUCH : RAM_CLOSE
+    if (c.pushed || clearance(c, limit) <= limit) return { sink: true, claim: null }
   }
-  if (sink) return { sink: true, claim: null }
   return { sink: false, claim }
 }
 

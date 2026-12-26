@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from 'react'
 import * as THREE from 'three'
-import { BLOCK, BOOM_END_INSET, readClews, ROPE, SHEET_RADIUS, SHEETS, TRAVELER, TRAVELER_LINE_RADIUS, spinFrame, type RigFrame } from './geometry'
+import { BLOCK, BOOM_END_INSET, readClews, rigBounds, ROPE, SHEET_RADIUS, SHEETS, TRAVELER, TRAVELER_LINE_RADIUS, spinFrame, type RigFrame } from './geometry'
 import { SHEET_MAX, type SailCommand } from './sail'
 import { jibSheetLength } from './jibSheets'
 
@@ -35,7 +35,7 @@ export function createSheets(rig: RigFrame) {
     FOREGUY + 1,
   )
   mesh.name = 'sheets'
-  mesh.frustumCulled = false
+  mesh.boundingSphere = rigBounds()
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
   const part = new THREE.Object3D()
   const axis = new THREE.Vector3()

@@ -9,7 +9,7 @@ import type { DockingStatus } from './docking'
 import { clearDiveCeiling, diveHeight, integrate, spawnPose, type Pose } from './physics'
 import {
   beginSink, clearWreck, decideRam, freshWreck, holdStill, noteClaim,
-  RAM_TOUCH, RESPAWN_SAFE_MS, resumeBerth, stepWreck, type RamContact,
+  RESPAWN_SAFE_MS, resumeBerth, stepWreck, type RamContact,
 } from './ram'
 import { hullShape } from './shapes'
 import { publishTelemetry } from './telemetry'
@@ -26,19 +26,7 @@ export function useLocalHull(map: MapData, slot: number, kind: VesselKind, share
   const origin = useMemo(() => spawnPose(map, slot, kind), [map, slot, kind])
   const pose = useMemo<Pose>(() => ({ ...origin }), [origin])
   const wreckRef = useRef(freshWreck())
-  const fleetRef = useRef<{
-    id: string
-    x: number
-    z: number
-    yaw: number
-    speed: number
-    heave: number
-    sink: number
-    ram: string
-    kind: string
-    sunk: number
-    pushed: boolean
-  }[] | null>(null)
+  const fleetRef = useRef<(RamContact & { heave: number; kind: string; sunk: number })[]>([])
 
   function stepHull(
     time: number, delta: number, follow: { yaw: number }, docking: DockingStatus,
@@ -60,24 +48,25 @@ export function useLocalHull(map: MapData, slot: number, kind: VesselKind, share
       // the pose they published, the way it stops against a dock. If a late packet
       // left us inside them, a move that climbs back out is still allowed. A bow
       // that drives into them names them; the named hull sinks and respawns.
-      const fleet = fleetRef.current ??= Array.from({ length: MAX_SAILORS * 2 }, () => ({
-        id: '', x: 0, z: 0, yaw: 0, speed: 0, heave: 0, sink: 0, ram: '', kind: 'sail', sunk: 0, pushed: false,
-      }))
+      const fleet = fleetRef.current
       let fleetCount = 0
       eachFreshShip((ship) => {
-        if (ship.carrier || fleetCount >= fleet.length) return
-        const other = fleet[fleetCount++]
+        if (ship.carrier || fleetCount >= MAX_SAILORS * 2) return
+        const other = fleet[fleetCount++] ??= {
+          id: '', x: 0, z: 0, yaw: 0, speed: 0, heave: 0, sinking: false, ram: '', kind: 'sail', sunk: 0, pushed: false,
+        }
         other.id = ship.playerId
         other.x = ship.x
         other.z = ship.z
         other.yaw = ship.yaw
         other.speed = ship.speed || 0
-        other.sink = ship.sink || 0
+        other.sinking = ship.sink > 0.35
         other.ram = ship.ram || ''
         other.kind = ship.kind ?? 'sail'
-        other.heave = diveHeight(ship.x, ship.z, time, ship.depth) - other.sink
+        other.heave = diveHeight(ship.x, ship.z, time, ship.depth) - (ship.sink || 0)
         other.pushed = false
       })
+      fleet.length = fleetCount
       const started = diveHeight(pose.x, pose.z, time, dive?.depth)
       for (let i = 0; i < fleetCount; i++) {
         const other = fleet[i]
@@ -139,40 +128,16 @@ export function useLocalHull(map: MapData, slot: number, kind: VesselKind, share
       )
       if (fleetCount > 0) {
         const here = diveHeight(pose.x, pose.z, time, dive?.depth)
-        const contacts: RamContact[] = []
-        for (let i = 0; i < fleetCount; i++) {
-          const other = fleet[i]
-          const theirs = hullShape(other.kind)
-          const reach = world.shape.radius + theirs.radius + RAM_TOUCH + 1.5
-          let gap = Infinity
-          if (!other.pushed) {
-            const dx = other.x - pose.x
-            const dz = other.z - pose.z
-            if (dx * dx + dz * dz <= reach * reach) {
-              gap = hullClearance(
-                world.shape, pose.x, pose.z, pose.yaw, here,
-                other.x, other.z, other.yaw, other.heave,
-                theirs,
-              )
-            }
-          }
-          contacts.push({
-            id: other.id,
-            x: other.x,
-            z: other.z,
-            yaw: other.yaw,
-            speed: other.speed,
-            gap: other.pushed ? 0 : gap,
-            pushed: other.pushed,
-            ram: other.ram,
-            sinking: other.sink > 0.35,
-          })
-        }
         const decision = decideRam(
           myPlayerId(),
           { x: pose.x, z: pose.z, yaw: pose.yaw, speed: boatHit ? ramSpeed : pose.speed },
-          contacts,
+          fleet,
           performance.now() < wreck.safeUntil,
+          (other, limit) => hullClearance(
+            world.shape, pose.x, pose.z, pose.yaw, here,
+            other.x, other.z, other.yaw, other.heave,
+            hullShape(other.kind), limit,
+          ),
         )
         if (decision.sink) {
           beginSink(wreck, map.heightAt(pose.x, pose.z) + (dive?.depth ?? 0))
