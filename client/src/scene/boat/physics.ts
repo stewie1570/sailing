@@ -106,10 +106,12 @@ export interface HullEmbed {
   prop: boolean
 }
 
-/** Optional low-speed contact model for a hull coming alongside. */
+/** Contact model for a hull coming alongside. */
 export interface DockContact {
   radius: number
   inertiaPerMass: number
+  /** Return the full closing speed at the point of impact, even on hard strikes. */
+  elastic: boolean
   obstacle: (x: number, z: number, yaw: number) =>
     ((x: number, z: number, yaw: number) => boolean) | undefined
 }
@@ -263,11 +265,11 @@ function standOff(
   }
 }
 
-/** Remove closing motion at the point touching the dock. An end touching
+/** Resolve closing motion at the point touching the dock. An end touching
  * first transfers some of the hull's sideways motion into a turn. */
-function slideAlongDock(
+function resolveDockContact(
   pose: Pose, dock: DockContact, obstacle: (x: number, z: number, yaw: number) => boolean,
-  intoX: number, intoZ: number,
+  intoX: number, intoZ: number, soft: boolean,
 ) {
   const { x, z, yaw } = pose
   const { nx, nz } = contactNormal(x, z, yaw, intoX, intoZ, obstacle, 0.01)
@@ -285,11 +287,17 @@ function slideAlongDock(
     }
     return hi
   }
-  const arm = armAt(-angle) - armAt(angle)
+  const negative = armAt(-angle), positive = armAt(angle)
+  // A flat strike spans both sides of the centre. Balance the rebound
+  // across that face so a parallel approach doesn't start a turn.
+  const arm = dock.elastic && negative > 0 && positive > 0 ? 0 : negative - positive
   const normal = bodyVelocity(yaw, nx, nz)
   const closing = -(normal.speed * pose.speed + normal.sway * pose.sway + arm * pose.yawRate)
-  if (closing > 1) return false // Keep the normal rebound for a hard strike.
-  const impulse = Math.max(0, closing) / (1 + arm * arm / dock.inertiaPerMass)
+  if (!dock.elastic && closing > 1) return false // Use the regular hard strike response.
+  // Below 2 cm/s let the hull settle under the swell. Reversing the
+  // closing velocity takes twice the impulse needed to stop it.
+  const bounce = dock.elastic && !soft && closing >= 0.02
+  const impulse = (bounce ? 2 : 1) * Math.max(0, closing) / (1 + arm * arm / dock.inertiaPerMass)
   pose.speed += impulse * normal.speed
   pose.sway += impulse * normal.sway
   pose.yawRate += impulse * arm / dock.inertiaPerMass
@@ -435,12 +443,12 @@ function settle(
     pose.x = prevX + (endX - prevX) * lo
     pose.z = prevZ + (endZ - prevZ) * lo
     pose.yaw = prevYaw + (endYaw - prevYaw) * lo
-    if (dock && Math.hypot(pose.speed, pose.sway) < 1.5) {
+    if (dock && (dock.elastic || Math.hypot(pose.speed, pose.sway) < 1.5)) {
       const dx = endX - prevX, dz = endZ - prevZ
       const obstacle = dock.obstacle(prevX + dx * hi, prevZ + dz * hi, prevYaw + (endYaw - prevYaw) * hi)
-      const slide = obstacle && slideAlongDock(pose, dock, obstacle, dx, dz)
-      if (slide) {
-        standOff(pose, slide.nx, slide.nz, hit, 0.003)
+      const normal = obstacle && resolveDockContact(pose, dock, obstacle, dx, dz, soft)
+      if (normal) {
+        standOff(pose, normal.nx, normal.nz, hit, 0.003)
         return true
       }
     }
