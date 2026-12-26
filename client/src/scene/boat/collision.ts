@@ -220,7 +220,7 @@ function terrainMax(t: Terrain, x0: number, z0: number, x1: number, z1: number):
   return m
 }
 
-function hitsTerrain(t: Terrain, shape: BoatShape, x: number, z: number, yaw: number, heave: number): boolean {
+export function hitsTerrain(t: Terrain, shape: BoatShape, x: number, z: number, yaw: number, heave: number): boolean {
   const r = shape.radius
   // A triangle's max is at a vertex. If every vertex under the boat is below the
   // lowest skin sample, keel included, the shore mesh cannot be touching.

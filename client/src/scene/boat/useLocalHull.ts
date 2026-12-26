@@ -3,7 +3,7 @@ import type { MapData } from '../../map/mapData'
 import { MAX_SAILORS } from '../../net/protocol'
 import { eachFreshShip, myPlayerId } from '../../net/session'
 import { QUALITY_PRESETS, useQuality } from '../quality'
-import { type ColliderWorld, blocked, colliderWorld, hullClearance, hullOverlap, hullPenetration } from './collision'
+import { type ColliderWorld, blocked, colliderWorld, hitsTerrain, hullClearance, hullOverlap, hullPenetration } from './collision'
 import { dockContact } from './dockContact'
 import type { DockingStatus } from './docking'
 import { clearDiveCeiling, diveHeight, integrate, spawnPose, type Pose } from './physics'
@@ -31,9 +31,10 @@ export function useLocalHull(map: MapData, slot: number, kind: VesselKind, share
   function stepHull(
     time: number, delta: number, follow: { yaw: number }, docking: DockingStatus,
     advance: (pose: Pose, dt: number) => void,
-    dive?: { depth: number; down: number },
+    dive?: { depth: number; down: number; landed: boolean },
     anchored?: Pose,
   ) {
+    if (dive) dive.landed = false
     const wreck = wreckRef.current
     if (wreck.phase !== 'sail') {
       if (stepWreck(wreck, delta)) {
@@ -118,6 +119,11 @@ export function useLocalHull(map: MapData, slot: number, kind: VesselKind, share
         const before = dive.depth
         advance(body, dt)
         if (dive.depth !== before && hit(x, z, yaw, true)) {
+          // Record contact before rolling back the blocked step. Hovering,
+          // hitting a hull or surfacing under a dock is not a landing.
+          if (dive.depth > before && hitsTerrain(world.terrain, world.shape, x, z, yaw, height(x, z))) {
+            dive.landed = true
+          }
           dive.depth = before
           dive.down = 0
         }

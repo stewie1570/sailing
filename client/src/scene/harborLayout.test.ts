@@ -7,6 +7,7 @@ import { dockingTimer } from './boat/docking'
 import { aft, launchClear } from './boat/cradle'
 import { blocked, colliderWorld, solidsNear } from './boat/collision'
 import { hullShape } from './boat/shapes'
+import { diveSites, LAUNCH_RADIUS } from './yachtChallenge'
 import { dockPoint } from './challenge'
 import { QUALITY_PRESETS } from './quality'
 import { buildTerrain, terrainMeshHeight } from './terrainGrid'
@@ -278,6 +279,24 @@ describe('marinas on the shipped chart', () => {
     for (const finger of wood.filter(d => d.kind === 'finger')) {
       const deck = wood.find(d => d.kind === 'deck' && overlapMetres(d, finger) > 0)
       expect(deck && walks.some(walk => overlapMetres(walk, deck) > 0)).toBe(true)
+    }
+  })
+
+  it('keeps every challenge site deep and clear for Eclipse and Triton', () => {
+    for (const preset of Object.values(QUALITY_PRESETS)) {
+      const world = colliderWorld(map, preset.terrainSegments, preset.treeFraction, hullShape('triton'))
+      for (const site of diveSites(map)) {
+        const bed = terrainMeshHeight(world.terrain, site.x, site.z)
+        expect(bed).toBeLessThan(-15)
+        expect(blocked(world, site.x, site.z, 0, bed + 2)).toBe(false)
+        for (const yaw of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
+          for (const distance of [-LAUNCH_RADIUS, 0, LAUNCH_RADIUS]) {
+            const pose = aft({ ...site, yaw }, distance)
+            expect(blocked(world, pose.x, pose.z, yaw, 0, hullShape('eclipse'))).toBe(false)
+            expect(launchClear(world, aft(pose), [], 0)).toBe(true)
+          }
+        }
+      }
     }
   })
 

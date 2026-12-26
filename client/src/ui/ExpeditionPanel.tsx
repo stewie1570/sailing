@@ -8,6 +8,8 @@ import { HOLD_SECONDS, PICKUP_RADIUS } from '../scene/boat/cradle'
 import { triton } from '../scene/boat/expeditionDynamics'
 import { formatHeading, telemetry } from '../scene/boat/telemetry'
 import type { ExpeditionKind } from '../scene/boat/vessel'
+import { getChallenge } from '../scene/challenge'
+import { LANDING_RADIUS } from '../scene/yachtChallenge'
 import { subscribeRenderFrame } from '../scene/framePacing'
 import './expedition.css'
 
@@ -194,8 +196,13 @@ function BridgeViews() {
   </div>
 }
 
-function pickupHint() {
+function tenderHint() {
   if (cradle.hold > 0) return 'Pickup in ' + Math.ceil(HOLD_SECONDS - cradle.hold) + ' s'
+  const run = getChallenge().yacht
+  if (run?.phase === 'dive') {
+    const distance = Math.hypot(run.site.x - telemetry.x, run.site.z - telemetry.z)
+    return distance <= LANDING_RADIUS ? 'Inside ring · Descend to land' : `Gold ring · ${Math.ceil(distance)} m`
+  }
   if (!cradle.armed) return 'Exit circle or dive past 1\u00a0m'
   if (cradle.distance > PICKUP_RADIUS) {
     const bearing = Math.atan2(cradle.home.x - telemetry.x, cradle.home.z - telemetry.z)
@@ -235,7 +242,7 @@ export function ExpeditionPanel({ kind }: { kind: ExpeditionKind }) {
         onClick={() => { cradle.requested = true }}>{cradle.reason || 'Launch Triton'}</button>}
       {!yacht && <span className="pickup-info">
         <span className="anchor-status">Eclipse anchored</span>
-        {pickupHint()}
+        {tenderHint()}
       </span>}
       {yacht && <button onClick={allStop}>All stop</button>}
       <ControllerButton open={editing} onOpen={() => setEditing(true)} />

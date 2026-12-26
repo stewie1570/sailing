@@ -1,6 +1,10 @@
 import { useFrame, useLoader } from '@react-three/fiber'
 import { Suspense, useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
+import type { MapData } from '../map/mapData'
+import { buildTerrain, terrainMeshHeight } from './terrainGrid'
+import { QUALITY_PRESETS, useQuality } from './quality'
+import { LANDING_RADIUS, LAUNCH_RADIUS } from './yachtChallenge'
 import { alongsidePose, packageAlong, getChallenge, startChallenge, stepChallenge, dismissChallenge, useChallenge } from './challenge'
 import { sailsSet } from './boat/docking'
 import { getHelm } from './boat/helm'
@@ -91,9 +95,48 @@ function DockMarker({ showPackage }: { showPackage: boolean }) {
   )
 }
 
-/** Gold outline, flag pole, and the cargo while it is sitting on the dock. */
-export function ChallengeMarkers() {
+function DiveMarker({ map, x, z, diving }: { map: MapData; x: number; z: number; diving: boolean }) {
+  const quality = useQuality()
+  const ring = useMemo(() => {
+    const terrain = buildTerrain(map, ...QUALITY_PRESETS[quality].terrainSegments)
+    const geometry = new THREE.RingGeometry(LANDING_RADIUS - 0.6, LANDING_RADIUS, 64)
+    geometry.rotateX(-Math.PI / 2)
+    // Follow the rendered bed so neither side disappears into a slope.
+    const points = geometry.attributes.position
+    for (let i = 0; i < points.count; i++) {
+      points.setY(i, terrainMeshHeight(terrain, x + points.getX(i), z + points.getZ(i)) + 0.12)
+    }
+    return geometry
+  }, [map, quality, x, z])
+  useEffect(() => () => ring.dispose(), [ring])
+  return (
+    <group position={[x, 0, z]}>
+      {diving ? (
+        <mesh geometry={ring}>
+          <meshBasicMaterial color="#ffda65" side={THREE.DoubleSide} />
+        </mesh>
+      ) : (
+        <>
+          <mesh position={[0, 0.8, 0]} rotation-x={-Math.PI / 2}>
+            <ringGeometry args={[LAUNCH_RADIUS - 2, LAUNCH_RADIUS, 96]} />
+            <meshBasicMaterial color="#f5c242" transparent opacity={0.75} depthWrite={false} />
+          </mesh>
+          <mesh position={[0, 10, 0]}>
+            <octahedronGeometry args={[5]} />
+            <meshBasicMaterial color="#ffda65" />
+          </mesh>
+        </>
+      )}
+    </group>
+  )
+}
+
+export function ChallengeMarkers({ map }: { map: MapData }) {
   const challenge = useChallenge()
+  const site = challenge.yacht?.site
+  if (site && challenge.phase !== 'done') {
+    return <DiveMarker map={map} x={site.x} z={site.z} diving={challenge.phase === 'dive'} />
+  }
   if (!challenge.target) return null
   return <DockMarker showPackage={challenge.cargo === 'dock'} />
 }
@@ -106,6 +149,7 @@ export function ChallengeDirector() {
     if (import.meta.env.DEV) {
       if (!devApi.current) {
         devApi.current = {
+          get yacht() { return getChallenge().yacht },
           get phase() { return getChallenge().phase },
           get harbor() { return getChallenge().harborName },
           get target() { return getChallenge().target },

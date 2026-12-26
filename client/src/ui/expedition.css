@@ -185,3 +185,36 @@
   .bridge-views .short-view { display: inline; }
   .expedition-bar button { font-size: 11px; padding-inline: 3px; }
 }
+
+/* The mission, helm instruction and range each get a line on small displays. */
+@media (max-width: 500px), (max-height: 500px) and (max-width: 950px) {
+  .hud-stack > .challenge-banner.yacht-challenge {
+    display: block;
+    font-size: 12px;
+    line-height: 1.25;
+    white-space: normal;
+  }
+  .hud-stack > .challenge-banner.yacht-challenge strong {
+    display: block;
+    white-space: normal;
+  }
+}
+@media (max-width: 500px) and (orientation: portrait) {
+  .hud-stack > .challenge-banner.yacht-challenge {
+    left: 8px;
+    right: 8px;
+  }
+  .app:has(.yacht-challenge):has(.expedition) .hud.navmap:not(.off) {
+    top: calc(max(8px, env(safe-area-inset-top)) + 104px);
+  }
+  .app:has(.yacht-challenge):has(.hud-room) .hud.navmap:not(.off) {
+    top: calc(max(8px, env(safe-area-inset-top)) + 136px);
+  }
+}
+
+@media (max-height: 500px) and (max-width: 950px) and (orientation: landscape) {
+  .app:has(.yacht-challenge) .hud-speed { left: 50%; }
+  .app:has(.yacht-challenge):has(.expedition) .hud.navmap:not(.off) {
+    top: calc(max(8px, env(safe-area-inset-top)) + 64px);
+  }
+}

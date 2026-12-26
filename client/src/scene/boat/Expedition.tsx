@@ -8,6 +8,7 @@ import type { ShipMessage } from '../../net/protocol'
 import { eachFreshShip, noteLocalShip, remoteShip, shipIsFresh } from '../../net/session'
 import { clearChaseBody, publishChaseBody } from '../cameraClip'
 import { applyCameraNudge, stepChaseCamera } from '../cameraDrive'
+import { stepYachtChallenge } from '../challenge'
 import { useRunningLights } from '../navigationLights'
 import { aft, anchorYacht, launchClear, launchReady, recoveryReady, stepCradle } from './cradle'
 import { PickupMarker } from './PickupMarker'
@@ -142,6 +143,9 @@ export function Eclipse({ map, slot }: Props) {
 
     const wreck = yacht.wreckRef.current
     const subWreck = tender.wreckRef.current
+    if (wreck.phase === 'sail' && subWreck.phase === 'sail') {
+      stepYachtChallenge({ ship, dock, cradle: phase, tender: boat, landed: sub.landed })
+    }
     const payload = phase === 'aboard' ? undefined : {
       x: boat.x, z: boat.z, yaw: boat.yaw, speed: boat.speed, sway: boat.sway, travel: cradle.travel,
       depth: sub.depth, pitch: sub.pitch, roll: sub.roll, port: sub.port, starboard: sub.starboard, sink: subWreck.depth,
