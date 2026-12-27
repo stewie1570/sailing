@@ -13,9 +13,8 @@ type Props = {
   onDrag?: (active: boolean) => void
 }
 
-// Leave just enough room for the grip inside the 80-unit rim.
+// Keep the full travel as the grip overlaps the rim at each end.
 const travel = 69
-const gripHalfHeight = 9
 const stops = [-1, -0.75, -0.5, -0.25, 0.25, 0.5, 0.75, 1].map(fraction =>
   <path key={fraction} transform={`translate(0 ${-fraction * travel})`}
     d="M-14 0h4 M10 0h4" stroke="#c8d3db" strokeWidth="2" pointerEvents="none" />)
@@ -42,8 +41,8 @@ export function AzimuthDial({ name, azimuth, heading, thrust, setAzimuth, setThr
       if (rotate) {
         if (Math.hypot(x, y) > 7) setAzimuth(azimuthFromPointer(x, y))
       } else {
-        // Grab the handle anywhere without jumping. Pressing the exposed rail sets it directly.
-        if (start && Math.abs(y + thrust * travel) <= gripHalfHeight) {
+        // Preserve the point where the grip was grabbed until release.
+        if (start) {
           gesture.offset = y + thrust * travel
           return
         }
@@ -101,31 +100,33 @@ export function AzimuthDial({ name, azimuth, heading, thrust, setAzimuth, setThr
       <g visibility={Math.abs(Math.cos(azimuth)) < 0.45 ? 'hidden' : 'visible'}>
         <text x="-56" y="5" fill="#ff9b9b">P</text><text x="56" y="5" fill="#86d5ae">S</text>
       </g>
+      <circle r="39" fill="#304252" stroke="#8096a6" strokeWidth="2" />
     </g>
-    <circle r="39" fill="#304252" stroke="#8096a6" strokeWidth="2" />
-    <g transform={`rotate(${degrees(azimuth)})`} role="slider" tabIndex={0}
-      aria-label={name + ' thrust'} aria-orientation="vertical" aria-valuenow={power}
-      aria-valuemin={-100} aria-valuemax={100}
-      onKeyDown={e => {
-        const up = e.key === 'ArrowUp' || e.key === 'ArrowRight'
-        if (e.key === 'Home') setThrust(0)
-        else if (up || e.key === 'ArrowDown' || e.key === 'ArrowLeft')
-          setThrust(detent(thrust + (up ? 0.1 : -0.1), false, NEUTRAL_GRAB, NEUTRAL_RELEASE).value)
-        else return
-        e.preventDefault()
-      }} {...slider(false)}>
-      <rect x="-20" y="-35" width="40" height="70" rx="8" fill="transparent" />
+    <g transform={`rotate(${degrees(azimuth)})`}>
+      {/* The slot blocks clicks. Only the grip starts a throttle drag. */}
       <rect x="-8" y={-travel - 8} width="16" height={2 * (travel + 8)} rx="8" fill="#09111b" stroke="#657988" />
       {stops}
-      <path d="M-28 -28l5 -10 5 10Z M18 -28l5 -10 5 10Z" fill="#ffc14a" pointerEvents="none" />
+      <path d="M-32 -26l5 -10 5 10Z M22 -26l5 -10 5 10Z" fill="#ffc14a" pointerEvents="none" />
       <path d="M-29 0h58" pointerEvents="none" stroke="#fff" strokeWidth="2" />
-      <path d="M-25 -17h8m-4 -4v8 M-25 17h8" stroke="#e2edf4" strokeWidth="2" />
-      <line y2={-travel * thrust} stroke="#ffc14a" strokeWidth="5" />
-      <g transform={`translate(0 ${-travel * thrust})`}>
-        <rect x="-17" y={-gripHalfHeight} width="34" height={2 * gripHalfHeight} rx="5" fill={`url(#${metal})`} stroke="#07111b" />
-        <rect x="-12" y="-7" width="24" height="14" rx="3" fill="#1a2834" />
-        <path d="M-8 -4H8 M-8 4H8" stroke="#485b69" />
-        <path d="M-10 0H10" stroke="#ffc14a" strokeWidth="3" />
+      <path d="M-26 -18h8m-4 -4v8 M-26 18h8" pointerEvents="none" stroke="#e2edf4" strokeWidth="2" />
+      <line y2={-travel * thrust} stroke="#ffc14a" strokeWidth="5" pointerEvents="none" />
+      <g role="slider" tabIndex={0}
+        aria-label={name + ' thrust'} aria-orientation="vertical" aria-valuenow={power}
+        aria-valuemin={-100} aria-valuemax={100}
+        onKeyDown={e => {
+          const up = e.key === 'ArrowUp' || e.key === 'ArrowRight'
+          if (e.key === 'Home') setThrust(0)
+          else if (up || e.key === 'ArrowDown' || e.key === 'ArrowLeft')
+            setThrust(detent(thrust + (up ? 0.1 : -0.1), false, NEUTRAL_GRAB, NEUTRAL_RELEASE).value)
+          else return
+          e.preventDefault()
+        }} {...slider(false)}>
+        <g transform={`translate(0 ${-travel * thrust})`}>
+          <rect x="-23" y="-13" width="46" height="26" rx="10" fill={`url(#${metal})`} stroke="#07111b" />
+          <rect x="-17" y="-10" width="34" height="20" rx="6" fill="#1a2834" />
+          <path d="M-12 -6H12 M-12 6H12" stroke="#536878" strokeWidth="2" />
+          <path d="M-14 0H14" stroke="#ffc14a" strokeWidth="4" />
+        </g>
       </g>
     </g>
     {/* Both ends follow the physical pod, even while coasting or reversing. */}
