@@ -1,5 +1,6 @@
 import { useMediaQuery } from './useMediaQuery'
 import { useEffect, useReducer, useState, type PointerEvent } from 'react'
+import { AzimuthDial } from './AzimuthDial'
 import { ControllerButton } from './ControllerButton'
 import { ControllerSetup } from './ControllerSetup'
 import { useControllerLoop } from '../input/controller'
@@ -80,25 +81,24 @@ function Bridge({ compact }: { compact: boolean }) {
   const dialAngle = degrees(bridge.az)
   return <>
     <g fill="none" stroke="#536473">
-      {compact ? <path d="M8 166H352 M208 8V160 M180 172V232" /> : <>
+      {compact ? <path d="M8 166H352 M140 8V160 M180 172V232" /> : <>
         <rect x="11" y="11" width="164" height="185" rx="8" />
         <rect x="184" y="11" width="165" height="185" rx="8" />
         <rect x="11" y="204" width="338" height="169" rx="8" />
       </>}
     </g>
-    {(['port', 'starboard', 'pod'] as const).map((key, i) => {
-      const pod = key === 'pod'
-      const x = compact ? 39 + i * 66 : pod ? 65 : 52 + i * 81
-      const y = compact ? 82 : pod ? 295 : 105
-      const name = pod ? 'Azipod thrust' : i ? 'Starboard main' : 'Port main'
-      const title = pod ? 'AZIPOD' : i ? 'STBD MAIN' : 'PORT MAIN'
+    {(['port', 'starboard'] as const).map((key, i) => {
+      const x = compact ? 39 + i * 66 : 52 + i * 81
+      const y = compact ? 82 : 105
+      const name = i ? 'Starboard main' : 'Port main'
+      const title = i ? 'STBD MAIN' : 'PORT MAIN'
       return <g key={key} transform={`translate(${x} ${y})`}>
-        <text y={compact ? -62 : -74} fill={pod ? undefined : i ? stbd : port} fontWeight="bold">{title}</text>
+        <text y={compact ? -62 : -74} fill={i ? stbd : port} fontWeight="bold">{title}</text>
         <text y={compact ? -47 : -57}>AHEAD</text>
         <Lever x={0} y={0} span={compact ? 36 : 46} name={name} value={bridge[key]}
           set={v => { bridge[key] = v }} response={actual[key]} />
         <text y={compact ? 57 : 63}>ASTERN</text>
-        <text x={pod && !compact ? 52 : 0} y={compact ? 74 : pod ? 4 : 80} fill={readout}>{percent(actual[key])}</text>
+        <text y={compact ? 74 : 80} fill={readout}>{percent(actual[key])}</text>
       </g>
     })}
     {(['bow', 'rudder'] as const).map((key, i) => {
@@ -113,25 +113,21 @@ function Bridge({ compact }: { compact: boolean }) {
         <text y={compact ? 25 : 33} fill={readout}>{i ? Math.round(35 * actual.rudder) + '°' : percent(actual.bow)}</text>
       </g>
     })}
-    <g transform={compact ? 'translate(282 74)' : 'translate(244 280)'} role="slider" tabIndex={0} aria-label="Azipod azimuth"
-      aria-valuemin={0} aria-valuemax={360} aria-valuenow={dialAngle}
-      onKeyDown={e => {
-        if (e.key === 'Home') setAzimuth(0)
-        else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
-          setAzimuth(bridge.az + (e.key === 'ArrowLeft' ? 1 : -1) * Math.PI / 36)
-        }
-      }}
-      {...drag((x, y) => { if (Math.hypot(x, y) > 7) setAzimuth(Math.atan2(-x, -y)) })}>
-      <circle r="62" fill="#111820" stroke="#738391" strokeWidth="2" />
-      {Array.from({ length: 24 }, (_, i) => <path key={i} transform={`rotate(${15 * i})`}
-        stroke="#98aab9" d={i % 6 ? 'M0 -61v5' : 'M0 -61v10'} />)}
-      <text y="-37">0°</text><text y="45">180°</text>
-      <text x="-43" y="4" fill={port}>P</text><text x="43" y="4" fill={stbd}>S</text>
-      <path transform={`rotate(${dialAngle})`} d="M-6 -62L0 -50 6 -62Z" fill="white" />
-      <path transform={`rotate(${-actual.az * 180 / Math.PI})`} d="M-5 7L0 -34 5 7Z" fill={readout} />
-      <circle r="5" fill="#8497a9" stroke="white" />
+    <g transform={compact ? 'translate(218 84) scale(.9)' : 'translate(100 288)'}>
+      <AzimuthDial name="Azipod" azimuth={bridge.az} thrust={bridge.pod} heading={actual.az}
+        setAzimuth={setAzimuth} setThrust={value => { bridge.pod = value }} />
     </g>
-    <text x={compact ? 282 : 244} y={compact ? 156 : 360}>SET {dialAngle}°<tspan fill={readout}> · ACTUAL {degrees(actual.az)}°</tspan></text>
+    <g transform={compact ? 'translate(320 84)' : 'translate(260 288) scale(1.2)'}>
+      <text y="-53" fontWeight="bold">AZIPOD</text>
+      <text y="-29" fill="#ffc14a">SET</text>
+      <text y="-13">{dialAngle}°</text>
+      <text y="2">{percent(bridge.pod)}</text>
+      <g fill={readout}>
+        <text y="25">ACTUAL</text>
+        <text y="41">{degrees(actual.az)}°</text>
+        <text y="56">{percent(actual.pod)}</text>
+      </g>
+    </g>
   </>
 }
 

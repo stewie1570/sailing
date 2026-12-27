@@ -39,7 +39,7 @@
     bottom: calc(max(6px, env(safe-area-inset-bottom)) + 46px);
   }
 }
-/* The three thrust levers share a row above the two horizontal controls.
+/* The main levers and pod dial share a row above the two horizontal controls.
    Fit the 360 × 240 face after both 34px button rows and the 8px gaps. */
 .expedition.compact-bridge {
   width: min(360px, calc(100vw - 16px), calc((var(--space) - 76px) * 1.5));

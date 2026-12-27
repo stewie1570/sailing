@@ -7,11 +7,11 @@ import { useEffect, type RefObject } from 'react'
  * These listeners sit on the slider itself and are not passive, so the drag
  * never becomes a scroll.
  */
-export function useCancelSliderTouch(ref: RefObject<HTMLElement | null>) {
+export function useCancelSliderTouch(ref: RefObject<HTMLElement | SVGGElement | null>) {
   useEffect(() => {
     const el = ref.current
     if (!el) return
-    const block = (e: TouchEvent) => {
+    const block = (e: Event) => {
       if (e.cancelable) e.preventDefault()
     }
     el.addEventListener('touchstart', block, { capture: true, passive: false })
