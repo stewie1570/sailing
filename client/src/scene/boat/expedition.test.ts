@@ -56,6 +56,16 @@ describe('Eclipse', () => {
     expect(p.yaw).toBeCloseTo(0)
   })
 
+  it('turns the CO1400 pod through 180° in 15 seconds', () => {
+    const p = { ...idle }, drive = bridgeOrders()
+    const order = { ...drive, az: Math.PI }
+    for (let i = 0; i < 150; i++) stepEclipse(p, drive, order, dt)
+    expect(drive.az).toBeCloseTo(Math.PI / 2)
+    expect(order.az).toBe(Math.PI)
+    for (let i = 0; i < 150; i++) stepEclipse(p, drive, order, dt)
+    expect(Math.abs(drive.az)).toBeCloseTo(Math.PI)
+  })
+
   it('slews across ±π, ramps through neutral and coasts', () => {
     const p = { ...idle, speed: 6 }
     const drive = { ...bridgeOrders(), az: Math.PI - 0.03 }

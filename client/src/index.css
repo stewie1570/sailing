@@ -2282,7 +2282,7 @@ html:-webkit-full-screen {
   }
 }
 
-/* Azimuth-pod panel. One lever per pod, sitting on a dome. */
+/* Azimuth-pod panel. One dial per pod. */
 .pod-panel { width: min(360px, calc(100vw - 36px)); }
 .pod-units { display: flex; gap: 18px; justify-content: center; }
 .pod-unit { flex: none; }
@@ -2294,91 +2294,13 @@ html:-webkit-full-screen {
   margin-bottom: 6px;
   color: rgba(232, 238, 244, 0.82);
 }
-.pod-dome {
-  position: relative;
+.pod-dial {
+  display: block;
+  overflow: visible; /* Pod end markers straddle the rim. */
   width: 148px;
   height: 148px;
   margin: 0 auto;
-  border-radius: 50%;
-  border: 2px solid rgba(186, 198, 210, 0.55);
-  background:
-    radial-gradient(circle at 50% 38%, rgba(232, 240, 246, 0.72) 0%, rgba(126, 146, 164, 0.28) 22%, rgba(18, 32, 46, 0.2) 48%, rgba(4, 8, 14, 0.78) 78%);
-  box-shadow:
-    inset 0 10px 18px rgba(255, 255, 255, 0.08),
-    inset 0 -16px 22px rgba(0, 0, 0, 0.45),
-    inset 0 0 0 8px rgba(8, 14, 22, 0.28),
-    0 1px 0 rgba(255, 255, 255, 0.16);
   touch-action: none;
-  cursor: grab;
-}
-.pod-dome.dragging { cursor: grabbing; }
-.pod-card {
-  position: absolute;
-  font-size: 9px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: rgba(232, 238, 244, 0.72);
-  pointer-events: none;
-}
-.pod-card.ahead { top: 8px; left: 50%; transform: translateX(-50%); }
-.pod-card.astern { bottom: 8px; left: 50%; transform: translateX(-50%); }
-.pod-card.port { left: 8px; top: 50%; transform: translateY(-50%); }
-.pod-card.stbd { right: 8px; top: 50%; transform: translateY(-50%); }
-.pod-cup {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 16px;
-  height: 16px;
-  margin: -8px 0 0 -8px;
-  border-radius: 50%;
-  border: 1px solid rgba(245, 194, 66, 0.7);
-  background: rgba(0, 0, 0, 0.28);
-  pointer-events: none;
-}
-.pod-head {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-.pod-head-mark {
-  position: absolute;
-  left: 50%;
-  top: 3px;
-  width: 3px;
-  height: 16px;
-  margin-left: -1.5px;
-  border-radius: 2px;
-  background: #7ee0ff;
-  box-shadow: 0 0 6px rgba(126, 224, 255, 0.85);
-}
-.pod-head.catching .pod-head-mark {
-  background: #b8f3ff;
-  box-shadow: 0 0 8px rgba(184, 243, 255, 1);
-}
-.pod-stem {
-  position: absolute;
-  left: 50%;
-  bottom: 50%;
-  width: 5px;
-  margin-left: -2.5px;
-  transform-origin: center bottom;
-  border-radius: 3px 3px 0 0;
-  background: linear-gradient(to top, #8a96a2, #f7f9fb);
-  pointer-events: none;
-}
-.pod-ball {
-  position: absolute;
-  width: 18px;
-  height: 18px;
-  margin: -9px 0 0 -9px;
-  border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, #ffffff, #d5dde4 42%, #6d7882 78%);
-  box-shadow: 0 3px 6px rgba(0, 0, 0, 0.45), inset 0 0 0 2px #f0b429;
-  pointer-events: none;
-}
-.pod-dome.in-stop .pod-ball {
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.4), inset 0 0 0 2px #f5c242;
 }
 .pod-read {
   display: flex;
@@ -2409,21 +2331,15 @@ html:-webkit-full-screen {
   }
   .pod-panel { width: auto; }
   .pod-units { flex-direction: column; gap: 8px; }
-  .pod-dome { width: 112px; height: 112px; }
+  .pod-dial { width: 112px; height: 112px; }
   .pod-read, .pod-lag { width: 112px; }
-  .pod-card { font-size: 8px; }
 }
 @media (max-width: 500px), (max-height: 500px) and (max-width: 950px) {
   .throttles.mode-pods {
     width: min(140px, calc(100vw - 24px));
     background: rgba(8, 18, 30, 0.72);
   }
-  .pod-dome { width: 104px; height: 104px; }
-  .pod-card.ahead,
-  .pod-card.astern { display: none; }
-  /* Pinned to the bottom: "Dead slow" beside a long azimuth wraps, the extra
-     line lifts the dome under the finger, and the reading chases the touch.
-     Keep a single line that fits under the dome, so a held touch cannot move it. */
+  .pod-dial { width: 104px; height: 104px; }
   .pod-read,
   .pod-lag {
     width: 104px;

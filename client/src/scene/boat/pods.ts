@@ -4,11 +4,8 @@ import { useSyncExternalStore } from 'react'
  * Two azimuth pods. Azimuth is the direction a positive thrust pushes the
  * hull: 0 is ahead, positive rotates that push toward port.
  *
- * The bridge lever sits on a hemisphere. Where it is placed is the whole
- * command: the direction from the centre is the azimuth, and the distance
- * from the centre is the thrust, from stop to full. Astern is the lever
- * (or the stick) pulled back, which is azimuth π and a positive thrust.
- * The dynamics still accept a negative thrust along a held azimuth.
+ * The dial sets angle and signed thrust independently. Gamepad sticks
+ * use a vector: pulling back commands azimuth π and positive thrust.
  */
 export interface Pods {
   bowAz: number
@@ -26,12 +23,8 @@ export interface Pods {
 
 const ZERO: Pods = { bowAz: 0, sternAz: 0, bowThrust: 0, sternThrust: 0, bowAim: 0, sternAim: 0 }
 
-/**
- * How fast a pod can yaw, in radians per second.
- * A half turn takes a little over two seconds, so the mark on the dome
- * is visibly chasing the lever.
- */
-export const POD_SLEW = Math.PI / 2.2
+/** Ferry steering rate in radians per second. A 180° turn takes 10 seconds. */
+export const POD_SLEW = 18 * Math.PI / 180
 
 let pods: Pods = ZERO
 const listeners = new Set<() => void>()
@@ -166,7 +159,7 @@ export function podFromStick(x: number, y: number, dead = POD_DEAD) {
   return { az: azimuthFromPointer(x, y), thrust }
 }
 
-/** True while a finger is on that dome, so a stick does not fight the drag. */
+/** True while a finger is on that dial, so a stick does not fight the drag. */
 const dragged: Record<PodEnd, boolean> = { bow: false, stern: false }
 
 export function setPodDrag(end: PodEnd, down: boolean) {

@@ -132,25 +132,29 @@ describe('azimuth pods', () => {
     expect(pods.bowAim).toBe(0)
   })
 
-  it('slews the pod toward the lever the short way', () => {
+  it('turns both pods at 18° per second while the orders stay put', () => {
     resetPods()
-    updatePods({ bowAz: Math.PI / 2, sternAz: -Math.PI / 2 })
-    stepPods(0.1)
-    stepPods(0.1)
-    const moved = getPods()
-    expect(moved.bowAim ?? 0).toBeGreaterThan(0.2)
-    expect(moved.bowAim ?? 0).toBeLessThan(Math.PI / 2)
-    expect(moved.sternAim ?? 0).toBeLessThan(-0.2)
-    expect(moved.sternAim ?? 0).toBeGreaterThan(-Math.PI / 2)
+    updatePods({ bowAz: Math.PI, sternAz: Math.PI / 2 })
+    for (let i = 0; i < 50; i++) stepPods(0.1)
+    const halfway = getPods()
+    expect(halfway.bowAim).toBeCloseTo(-Math.PI / 2)
+    expect(halfway.sternAim).toBeCloseTo(Math.PI / 2)
+    expect(halfway.bowAz).toBe(-Math.PI)
 
+    for (let i = 0; i < 50; i++) stepPods(0.1)
+    expect(Math.abs(getPods().bowAim ?? 0)).toBeCloseTo(Math.PI)
+    expect(getPods().sternAim).toBeCloseTo(Math.PI / 2)
+  })
+
+  it('slews the pod the short way across ±π', () => {
+    resetPods()
     const before = Math.PI - 0.1
     updatePods({ bowAim: before, bowAz: -Math.PI + 0.1 })
     stepPods(0.05)
     expect(getPods().bowAim ?? 0).toBeGreaterThan(before)
 
-    for (let i = 0; i < 30; i++) stepPods(0.1)
+    for (let i = 0; i < 10; i++) stepPods(0.1)
     expect(getPods().bowAim).toBeCloseTo(-Math.PI + 0.1, 5)
-    expect(getPods().sternAim).toBeCloseTo(-Math.PI / 2, 5)
   })
 })
 

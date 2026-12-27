@@ -99,8 +99,12 @@ look around and **=** and **−** zoom in and out.
   actual positions or normalized RPM. **All stop** orders neutral and centres the helm. Allow for coasting.
 - The helm moves both rudders. They work in moving water with the pod off, including when coasting.
   The two bow tunnels share one lever and lose effectiveness as speed increases.
-- Drag the dial around its circumference to point the stern pod relative to the bow. The white marker
-  sets the direction and the cyan arrow tracks the actual angle. Its lever can drive either way.
+- Tap or click outside the slot and grip to aim the stern pod at that point on release.
+  Drag around the dial to turn the current setting by the angle you sweep. Power stays the same.
+  The amber arrows show the order. The two cyan icons track the actual pod as it turns.
+  The rounded nose points in the direction of positive thrust, with the propeller opposite it.
+  Drag the grip along the rotating slot toward **+** for forward thrust or **−** for reverse.
+  Clicking the slot alone does nothing. The white line marks neutral. Each tick along the slot adds 25% power, with full power at the rim.
   For sideways motion try both mains idle, full starboard bow thrust and about 75% pod ahead at 90°.
   Adjust for wind and yaw. Approach a long, clear face parallel and slow, then idle all propulsion to tie up.
 - On a standard gamepad the left and right sticks control port and starboard power vertically.
@@ -170,6 +174,11 @@ inertias and device offsets. These are original game panels and simplified shape
 | Speed target | 21–25 kn | 3 kn |
 | Propulsion | Two 6.5 MW screws and rudders, 3.8 MW CO1400 pod, two 500 kW Brunvoll bow tunnels | Two horizontal and two vertical 12.5 kW thrusters |
 | Reference data | Blohm + Voss, 2010, 13,564 GT, diesel-electric, four roughly 6 MW generators | Six seats, 1,000 m depth limit, 4,000 kg main and 250 kg variable ballast, 45 kWh, 10+ h endurance |
+
+The ferry pods turn at 18°/s (10 seconds for a half turn), a simulation choice.
+For Eclipse, [ABB’s reference list](https://library.e.abb.com/public/98a7ddd74d7ecb3bc1257b09004c14ab/ABB%20Propulsion%20Products%20reference%20list%202013.pdf)
+identifies one 3.8 MW CO1400. The simulation uses [ABB’s manoeuvring rate](https://library.e.abb.com/public/7ea368295906a689c1257b1a005b78c5/Azipod%20C%20%20Basic.pdf#page=15)
+of 12°/s (15 seconds for a half turn) at all speeds. It does not model the separate 6°/s cruise mode.
 
 The screws and pod sit 65 m aft, with the screws 6 m either side. The linked rudders are 70 m aft
 behind the screws. The tunnels are 65 and 57 m forward. The sub uses a fixed main-ballast condition
@@ -243,7 +252,7 @@ The trim model follows UK Sailmakers’ guides to [jib trim](https://www.uksailm
 
 The **motorboat** is a 25 ft centre console with a single steerable outboard. Use the on-screen lever and wheel, or ↑/↓ for throttle and ←/→ to steer. On a standard gamepad, steer with the left stick and use the right stick for throttle. Double-click the lever to return to neutral. At docking speed, turn the wheel first and give the engine a short burst. Full helm swings the outboard nearly perpendicular to the hull. In reverse the stern moves toward the selected side. Zoom in from astern to look through the windshield from the helm. In neutral you can still turn while coasting quickly, but the wheel has little effect as you slow down.
 
-The ferry is a double-ended hull with one bow pod and one stern pod; its bridge is a single panel, not the engine and sailing tabs. Each pod is one lever on a dome: where you place it is the direction and the amount of thrust. The pod takes a couple of seconds to turn onto that heading, and a mark on the dome shows where it is pointing while it catches up. A gamepad does the same thing, the left stick for the bow pod and the right stick for the stern. Active throttles make each stick the lever, and centred is stop. Turn that off and the sticks walk the levers and leave them where you let go. The same switch is on the sailboat's engine levers. Zooming the camera onto the ferry puts you in the captain's chair. The cabin is drawn only from the outside, so from that seat you see the deck and the lake, and the view can turn a full circle. Zooming out steps just outside the hull and then further away. The ferry docks run along the shore opposite each harbour inlet. The sailboat and motorboat each carry one package. The ferry carries three cars.
+The ferry is a double-ended hull with one bow pod and one stern pod; its bridge is a single panel, not the engine and sailing tabs. Each pod uses the same dial as Eclipse. Tap outside the slot and grip to aim at that point, or drag to turn by the angle you sweep. To change power, start the drag on the grip itself. Drag the grip into the shaded band around the white line to stop thrust without changing the angle. The cyan nose and propeller show the actual orientation as the pod turns toward the amber arrows. Reversing thrust leaves the icons in place. On a gamepad, the left stick controls the bow pod and the right stick controls the stern. Stick direction sets the angle and distance from centre sets power in active mode. Active throttles make each stick the lever, and centred is stop. Turn that off and the sticks walk the levers and leave them where you let go. The same switch is on the sailboat's engine levers. Zooming the camera onto the ferry puts you in the captain's chair. The cabin is drawn only from the outside, so from that seat you see the deck and the lake, and the view can turn a full circle. Zooming out steps just outside the hull and then further away. The ferry docks run along the shore opposite each harbour inlet. The sailboat and motorboat each carry one package. The ferry carries three cars.
 
 The small clock beside the speed shows lake time. Each new solo outing or hosted room starts at a random time of day. Each real minute advances the clock by one hour, so a full day takes **24 minutes**. The sun rises in the east at 06:00 and sets in the west at 18:00. Guests join at the host's time of day.
 
