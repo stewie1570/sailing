@@ -41,6 +41,7 @@ export interface SessionState {
 
 const NAME_KEY = 'sailing.sailor'
 const JOIN_WAIT_MS = 4000
+const CONNECT_MS = 12000
 const SHIP_MS = 100
 const WIND_MS = 250
 const ROSTER_MS = 100
@@ -112,13 +113,17 @@ export function myPlayerId(): string {
   return state.playerId
 }
 
+export function sessionSnapshot(): SessionState {
+  return state
+}
+
 export function useSession(): SessionState {
   return useSyncExternalStore(
     (cb) => {
       listeners.add(cb)
       return () => listeners.delete(cb)
     },
-    () => state,
+    sessionSnapshot,
   )
 }
 
@@ -246,7 +251,6 @@ export function noteLocalShip(visual: ShipVisual) {
 
 let connection: signalR.HubConnection | null = null
 let op = 0
-let suppressClose = 0
 let hostSeats: Seat[] = []
 let joinTimer: ReturnType<typeof setTimeout> | null = null
 let joinExtended = false
@@ -359,7 +363,10 @@ function armJoinTimeout() {
   clearJoinTimeout()
   joinTimer = setTimeout(() => {
     joinTimer = null
-    if (state.phase === 'sailing') return
+    if (state.link === 'down' || offline()) {
+      roomFailed('The host didn’t respond. Check the room code and try again.')
+      return
+    }
     void drop('No room with that code.')
   }, JOIN_WAIT_MS)
 }
@@ -402,17 +409,14 @@ async function shutdown() {
   const conn = connection
   connection = null
   if (!conn) return
-  suppressClose++
   try {
     await conn.stop()
   } catch {
     /* already stopped */
-  } finally {
-    suppressClose--
   }
 }
 
-function resetMatch(notice: string | null) {
+function resetMatch(notice: string | null, error: string | null = null) {
   exitFullscreen()
   hostSeats = []
   localShip.fresh = false
@@ -425,7 +429,7 @@ function resetMatch(notice: string | null) {
     phase: 'menu',
     role: null,
     code: null,
-    error: null,
+    error,
     notice,
     latencyMs: null,
     link: 'off',
@@ -433,14 +437,31 @@ function resetMatch(notice: string | null) {
   })
 }
 
-function faultText(err: unknown, fallback: string): string {
-  if (err instanceof Error) {
-    const message = err.message.trim()
-    if (message && message.length < 140 && !/negotiation|websocket|network|failed to fetch/i.test(message)) {
-      return message
-    }
+const offlineRoom = 'You’re offline. Reconnect to host or join a room, or choose Sail alone.'
+const unavailableRoom = 'Couldn’t reach the multiplayer server. Try again or choose Sail alone.'
+
+function offline() {
+  return typeof navigator !== 'undefined' && navigator.onLine === false
+}
+
+// A silent network can leave either negotiation or a hub call pending.
+async function withTimeout<T>(request: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error('Timed out')), ms)
+    })
+    return await Promise.race([request, timeout])
+  } finally {
+    clearTimeout(timer)
   }
-  return fallback
+}
+
+function roomFailed(message: string) {
+  op++
+  // Detach immediately. Waiting for a dead socket to stop can block solo play.
+  void shutdown()
+  resetMatch(null, offline() ? offlineRoom : message)
 }
 
 function publishRoster() {
@@ -666,12 +687,17 @@ function onHail(fromId: string, fromName: string, toId: string, text: string) {
 export async function sendHail(toPlayerId: string, text: string): Promise<string | null> {
   const conn = connection
   if (!conn || (state.role !== 'host' && state.role !== 'guest') || state.phase !== 'sailing') return 'Not in a room.'
-  if (conn.state !== signalR.HubConnectionState.Connected) return 'Not connected.'
+  if (offline() || conn.state !== signalR.HubConnectionState.Connected) {
+    return 'Message not sent. Try again when connected.'
+  }
   try {
-    await conn.invoke('Hail', toPlayerId, text)
+    await withTimeout(conn.invoke('Hail', toPlayerId, text), 8000)
     return null
   } catch (err) {
-    return faultText(err, 'Could not send.')
+    // Only display known validation messages, never SignalR or transport details.
+    const reason = err instanceof Error && ['Choose another boat.', 'Write a message.', 'Wait a moment.']
+      .find(text => err.message.endsWith(text))
+    return reason || 'Couldn’t confirm delivery. Check your connection.'
   }
 }
 
@@ -721,50 +747,58 @@ function onRoomClosed() {
 }
 
 function wire(conn: signalR.HubConnection) {
-  conn.on('HostReady', onHostReady)
-  conn.on('PeerArrived', onPeerArrived)
-  conn.on('PeerLeft', onPeerLeft)
-  conn.on('Room', onRoom)
-  conn.on('Ship', (ship: ShipMessage) => {
+  // A previous socket can finish closing after another session has started.
+  function on<T extends unknown[]>(name: string, handler: (...args: T) => void) {
+    conn.on(name, (...args: T) => {
+      if (connection === conn) handler(...args)
+    })
+  }
+  on('HostReady', onHostReady)
+  on('PeerArrived', onPeerArrived)
+  on('PeerLeft', onPeerLeft)
+  on('Room', onRoom)
+  on('Ship', (ship: ShipMessage) => {
     if (!ship || ship.playerId === state.playerId) return
     if (state.role !== 'host' && state.role !== 'guest') return
     rememberShip(ship)
   })
-  conn.on('Wind', onWind)
-  conn.on('Hail', onHail)
-  conn.on('Dismissed', onDismissed)
-  conn.on('RoomClosed', onRoomClosed)
+  on('Wind', onWind)
+  on('Hail', onHail)
+  on('Dismissed', onDismissed)
+  on('RoomClosed', onRoomClosed)
   conn.onreconnecting(() => {
-    if (connection === conn) update({ link: 'down' })
+    if (connection !== conn) return
+    clearJoinTimeout()
+    clearRoomClose()
+    update({ link: 'down', latencyMs: null })
   })
   conn.onreconnected(() => {
-    void reenter(conn)
+    if (connection === conn) return reenter(conn)
   })
   conn.onclose(() => {
-    if (suppressClose > 0 || connection !== conn) return
-    connection = null
-    stopPing()
-    if (state.phase === 'menu') return
-    stopOutbound()
-    resetMatch('Connection lost.')
+    if (connection !== conn) return
+    roomFailed('Lost the multiplayer connection. Try rejoining or choose Sail alone.')
   })
 }
 
 async function reenter(conn: signalR.HubConnection) {
   try {
     if (state.role === 'host' && state.code) {
-      await conn.invoke('Host', state.code, state.playerId, state.name)
+      await withTimeout(conn.invoke('Host', state.code, state.playerId, state.name), CONNECT_MS)
       if (connection !== conn) return
       acceptHost()
     } else if (state.role === 'guest' && state.code) {
-      await conn.invoke('Join', state.code, state.playerId, state.name)
+      // The relay accepts any valid code. Only a roster from the host
+      // confirms the room still exists. onRoom restores the link.
+      await withTimeout(conn.invoke('Join', state.code, state.playerId, state.name), CONNECT_MS)
       if (connection !== conn) return
       shipSender.reset()
-      update({ link: 'up' })
-      if (state.phase !== 'sailing') armJoinTimeout()
+      if (state.link === 'down') armJoinTimeout()
     }
   } catch {
-    /* onclose takes us back to the menu if the socket is really gone */
+    if (connection === conn && conn.state === signalR.HubConnectionState.Connected) {
+      roomFailed('Couldn’t rejoin the room. Check with the host or choose Sail alone.')
+    }
   }
 }
 
@@ -795,16 +829,8 @@ async function connect(token: number): Promise<signalR.HubConnection> {
   wire(conn)
   connection = conn
   update({ link: 'connecting', error: null, notice: null })
-  await conn.start()
-  if (token !== op) {
-    suppressClose++
-    try {
-      await conn.stop()
-    } finally {
-      suppressClose--
-    }
-    throw new Error('cancelled')
-  }
+  await withTimeout(conn.start(), CONNECT_MS)
+  if (token !== op || connection !== conn) throw new Error('cancelled')
   startPing(conn)
   return conn
 }
@@ -843,36 +869,7 @@ export function sailAlone(rawName: string) {
 }
 
 export async function hostGame(rawName: string) {
-  const token = ++op
-  const name = rememberName(rawName)
-  const code = randomCode()
-  prepareBoat()
-  releaseWind()
-  resetWind()
-  hostSeats = []
-  clearShips()
-  update({
-    phase: 'connecting',
-    role: 'host',
-    name,
-    code,
-    error: null,
-    notice: null,
-    roster: [],
-    link: 'connecting',
-  })
-  try {
-    const conn = await connect(token)
-    if (token !== op) return
-    await conn.invoke('Host', code, state.playerId, name)
-    if (token !== op) return
-    acceptHost()
-  } catch (err) {
-    if (token !== op) return
-    await shutdown()
-    resetMatch(null)
-    update({ error: faultText(err, 'Could not reach the server.') })
-  }
+  return enterRoom('host', rawName, randomCode())
 }
 
 export async function joinGame(rawName: string, rawCode: string) {
@@ -881,17 +878,28 @@ export async function joinGame(rawName: string, rawCode: string) {
     update({ error: 'Enter the 4-character code.', notice: null })
     return
   }
+  return enterRoom('guest', rawName, code)
+}
+
+async function enterRoom(role: 'host' | 'guest', rawName: string, code: string) {
+  if (offline()) {
+    update({ error: offlineRoom, notice: null })
+    return
+  }
   const token = ++op
   const name = rememberName(rawName)
   prepareBoat()
+  if (role === 'host') {
+    releaseWind()
+    resetWind()
+  }
   hostSeats = []
   clearShips()
-  clearAis()
   joinExtended = false
   nextPresentAt = 0
   update({
     phase: 'connecting',
-    role: 'guest',
+    role,
     name,
     code,
     error: null,
@@ -902,20 +910,22 @@ export async function joinGame(rawName: string, rawCode: string) {
   try {
     const conn = await connect(token)
     if (token !== op) return
-    await conn.invoke('Join', code, state.playerId, name)
+    const method = role === 'host' ? 'Host' : 'Join'
+    await withTimeout(conn.invoke(method, code, state.playerId, name), CONNECT_MS)
     if (token !== op) return
-    update({ link: 'up' })
-    if (state.phase !== 'sailing') armJoinTimeout()
-    startOutbound()
-  } catch (err) {
-    if (token !== op) return
-    await shutdown()
-    resetMatch(null)
-    update({ error: faultText(err, 'Could not reach the server.') })
+    if (role === 'host') {
+      acceptHost()
+    } else {
+      update({ link: 'up' })
+      if (state.phase !== 'sailing') armJoinTimeout()
+      startOutbound()
+    }
+  } catch {
+    if (token === op) roomFailed(unavailableRoom)
   }
 }
 
-export async function leaveGame() {
+export async function leaveGame(notice: string | null = null) {
   // Before any await, so the Leave click is still a user gesture and the browser will exit.
   exitFullscreen()
   const token = ++op
@@ -923,15 +933,15 @@ export async function leaveGame() {
   const role = state.role
   if (conn && conn.state === signalR.HubConnectionState.Connected) {
     try {
-      if (role === 'host') await conn.invoke('CloseRoom')
-      else if (role === 'guest') await conn.invoke('Leave')
+      if (role === 'host') await withTimeout(conn.invoke('CloseRoom'), 1500)
+      else if (role === 'guest') await withTimeout(conn.invoke('Leave'), 1500)
     } catch {
       /* dropping the socket still tells the room */
     }
   }
-  await shutdown()
   if (token !== op) return
-  resetMatch(null)
+  void shutdown()
+  resetMatch(notice)
 }
 
 async function drop(notice: string) {
@@ -940,12 +950,12 @@ async function drop(notice: string) {
   const conn = connection
   if (conn && conn.state === signalR.HubConnectionState.Connected) {
     try {
-      await conn.invoke('Leave')
+      await withTimeout(conn.invoke('Leave'), 1500)
     } catch {
       /* socket is going anyway */
     }
   }
-  await shutdown()
   if (token !== op) return
+  void shutdown()
   resetMatch(notice)
 }

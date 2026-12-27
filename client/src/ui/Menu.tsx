@@ -78,7 +78,7 @@ export function Menu({ onLearn, hidden = false }: { onLearn: () => void; hidden?
           />
         </label>
 
-        {session.notice && <p className="menu-notice">{session.notice}</p>}
+        {session.notice && <p className="menu-notice" role="status">{session.notice}</p>}
         {session.error && <p className="menu-error" role="alert">{session.error}</p>}
 
         <button

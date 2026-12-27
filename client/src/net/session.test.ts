@@ -2,13 +2,15 @@ import { HubConnectionBuilder, HubConnectionState, type HubConnection } from '@m
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { resetWind } from '../scene/boat/wind'
 import type { ShipVisual } from './protocol'
-import { hostGame, joinGame, leaveGame, myPlayerId, noteLocalShip } from './session'
+import { hostGame, joinGame, leaveGame, myPlayerId, noteLocalShip, sailAlone, sendHail, sessionSnapshot } from './session'
 
 const idle: ShipVisual = {
   x: 0, z: 0, yaw: 0, rudder: 0, port: 0, starboard: 0, speed: 0, sway: 0, sink: 0, ram: '',
   hoist: 0, boom: 0, jibHoist: 0, clew: 0, vane: 0, luff: 0, jibLuff: 0, spinHoist: 0, spinLuff: 0,
 }
 const send = vi.fn()
+const invoke = vi.fn()
+const start = vi.fn()
 const events: Record<string, (...args: unknown[]) => void> = {}
 function count(method: string) {
   return send.mock.calls.filter(([name]) => name === method).length
@@ -18,10 +20,14 @@ beforeEach(() => {
   vi.useFakeTimers()
   vi.stubGlobal('document', {})
   send.mockReset()
+  invoke.mockReset()
+  start.mockReset()
   vi.spyOn(HubConnectionBuilder.prototype, 'build').mockReturnValue({
-    state: HubConnectionState.Connected, send, invoke: vi.fn(), start: vi.fn(), stop: vi.fn(),
+    state: HubConnectionState.Connected, send, invoke, start, stop: vi.fn(),
     on(name: string, callback: typeof events[string]) { events[name] = callback },
-    onclose() {}, onreconnecting() {}, onreconnected(callback: typeof events[string]) { events.reconnect = callback },
+    onclose(callback: typeof events[string]) { events.close = callback },
+    onreconnecting(callback: typeof events[string]) { events.down = callback },
+    onreconnected(callback: typeof events[string]) { events.reconnect = callback },
   } as unknown as HubConnection)
 })
 
@@ -78,4 +84,55 @@ it('retries a failed send and refreshes the guest pose on joins and reconnects',
   vi.advanceTimersByTime(100)
   expect(count('Ship')).toBe(4)
   expect(count('Wind')).toBe(0)
+})
+
+it('keeps the menu usable offline without starting a socket', async () => {
+  vi.stubGlobal('navigator', { onLine: false })
+  await hostGame('Sam')
+  expect(sessionSnapshot().error).toContain('offline')
+  await joinGame('Sam', 'ABCD')
+  expect(sessionSnapshot().error).toContain('Sail alone')
+  expect(start).not.toHaveBeenCalled()
+  sailAlone('Sam')
+  expect(sessionSnapshot()).toMatchObject({ role: 'solo', error: null })
+})
+
+it('times out a silent negotiation and ignores late completion after launching solo', async () => {
+  let finish!: () => void
+  start.mockReturnValueOnce(new Promise<void>(resolve => { finish = resolve }))
+  const pending = hostGame('Sam')
+  await vi.advanceTimersByTimeAsync(12000)
+  await pending
+  expect(sessionSnapshot()).toMatchObject({ phase: 'menu', error: expect.stringContaining('Try again') })
+  sailAlone('Sam')
+  finish()
+  events.close()
+  await vi.advanceTimersByTimeAsync(1)
+  expect(sessionSnapshot().role).toBe('solo')
+})
+
+it('shows an actionable message when a room cannot be restored', async () => {
+  await hostGame('Sam')
+  events.down()
+  invoke.mockRejectedValueOnce(new Error('HTTP 503'))
+  await events.reconnect()
+  expect(sessionSnapshot()).toMatchObject({ phase: 'menu', error: expect.stringContaining('rejoin') })
+})
+
+it('requires a fresh roster after reconnecting to the relay', async () => {
+  await joinGame('Sam', 'ABCD')
+  events.Room({ code: 'ABCD', seats: [{ playerId: myPlayerId(), slot: 1 }] })
+  events.down()
+  await events.reconnect()
+  expect(sessionSnapshot().link).toBe('down')
+  await vi.advanceTimersByTimeAsync(4000)
+  expect(sessionSnapshot()).toMatchObject({ phase: 'menu', error: expect.stringContaining('host') })
+})
+
+it('keeps validation feedback but hides transport errors in messages', async () => {
+  await hostGame('Sam')
+  invoke.mockRejectedValueOnce(new Error('HubException: Wait a moment.'))
+  expect(await sendHail('GUEST222', 'Hey')).toBe('Wait a moment.')
+  invoke.mockRejectedValueOnce(new Error('HTTP 503'))
+  expect(await sendHail('GUEST222', 'Hey')).toContain('Check your connection')
 })

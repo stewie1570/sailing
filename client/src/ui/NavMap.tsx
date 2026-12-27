@@ -164,18 +164,27 @@ export function NavMap() {
     }
     requestDrawRef.current = scheduleDraw
 
+    let chartFailed = false
+    const onChartError = () => {
+      chartFailed = true
+      scheduleDraw()
+    }
     const img = new Image()
+    img.onerror = onChartError
     img.onload = scheduleDraw
     img.src = '/map/chart.jpg'
     fetch('/map/mapdata.json')
-      .then((r) => r.json() as Promise<ChartMeta>)
+      .then((r) => {
+        if (!r.ok) throw new Error('Chart unavailable')
+        return r.json() as Promise<ChartMeta>
+      })
       .then((j) => {
         if (!dead) {
           meta = j
           scheduleDraw()
         }
       })
-      .catch(() => {})
+      .catch(onChartError)
 
     const pieces = harborPieces()
     const draw = (now: number) => {
@@ -280,6 +289,11 @@ export function NavMap() {
       if (!imgReady || !meta) {
         ctx.fillStyle = '#16324a'
         ctx.fillRect(0, 0, cssW, cssH)
+        if (chartFailed) {
+          ctx.fillStyle = '#e8eef4'
+          ctx.font = '14px sans-serif'
+          ctx.fillText('Chart unavailable. Check your connection.', 12, 26, cssW - 24)
+        }
         if (tipRef.current) tipRef.current.hidden = true
         return
       }

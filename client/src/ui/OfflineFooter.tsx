@@ -55,6 +55,11 @@ export function OfflineFooter({ disabled }: { disabled: boolean }) {
       waiting.postMessage('activate')
       return
     }
+    if (!navigator.onLine) {
+      setStatus('You’re offline. Reconnect to check for updates.')
+      setBusy(false)
+      return
+    }
     setStatus('Checking for updates…')
     try {
       const worker = await download(true)
@@ -71,7 +76,7 @@ export function OfflineFooter({ disabled }: { disabled: boolean }) {
 
   return (
     <footer className="menu-version">
-      <span>Version {import.meta.env.GAME_VERSION ?? 'dev'}</span>
+      <span>Version {import.meta.env.GAME_VERSION ?? 'v1.0.0.0 (dev)'}</span>
       {supported && (
         <button type="button" disabled={disabled || busy} onClick={update}>
           {waiting ? 'Restart to update' : 'Download update'}

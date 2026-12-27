@@ -58,13 +58,29 @@ leaves the current game available. Deploy the whole output together, including `
 without rewriting files (the worker checks their contents). Serve `sw.js` without a long
 CDN cache lifetime.
 
-On pushes to `main`, GitHub Actions builds the client with tag `v1.0.<workflow run number>`,
-uploads the `wwwroot` artifact and pushes the tag after checks pass. Numbers can skip because
-branches and PRs share the counter. Local builds use `git describe`. The Docker context excludes
-Git metadata, so pass the version explicitly or the menu will show `untagged`:
+If multiplayer is unavailable, the menu suggests reconnecting or choosing **Sail alone**.
+After a disconnect, the game retries automatically. Guests wait for a fresh roster from
+the host before showing a successful reconnection. If the room cannot be restored,
+the game returns to the menu.
+
+### Version numbers
+
+The menu, release tag and build artifact use `vMAJOR.MINOR.PATCH.BUILD`, for example
+`v1.0.3.382`. The major and minor numbers start at 1 and 0.
+
+- **Patch** counts integrations into `main` since PR #100. The first-parent history counts
+  merge commits and GitHub squash titles ending in `(#123)` once each. Direct pushes,
+  branch builds and PR test merges leave it unchanged. Use merge commits or keep the
+  standard squash title so Git can identify the integration.
+- **Build** is the GitHub Actions workflow run number across pushes and PRs. Each new
+  run increments it. Retrying the same run retains its number. Successful pushes to
+  `main` upload the built `wwwroot` and publish the matching Git tag.
+- Local release checkouts use their exact tag. Other local builds increment a separate
+  ignored counter in `client/.build-number.local`. Docker excludes Git and that counter.
+  Pass the release tag when building a release image from a tagged checkout:
 
 ```bash
-export GAME_VERSION="$(git describe --tags --always --dirty)"
+export GAME_VERSION="$(git describe --tags --exact-match --match 'v[0-9]*.*.*.*')"
 docker build --build-arg GAME_VERSION -t sailing .
 # or: docker compose up --build
 ```

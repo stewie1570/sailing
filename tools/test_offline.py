@@ -22,7 +22,7 @@ class GameHandler(SimpleHTTPRequestHandler):
 
 with tempfile.TemporaryDirectory() as tmp, sync_playwright() as playwright:
     old, new = Path(tmp, "old"), Path(tmp, "new")
-    for path, version in [(old, "v1.0.1"), (new, "v1.0.2")]:
+    for path, version in [(old, "v1.0.1.41"), (new, "v1.0.2.42")]:
         subprocess.run(["npx", "vite", "build", "--outDir", str(path)], cwd=CLIENT,
                        env={**os.environ, "GAME_VERSION": version}, check=True)
 
@@ -46,6 +46,11 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as playwright:
     page.get_by_text("Download update").click()
     page.get_by_text("Up to date", exact=False).wait_for()
 
+    # This server serves static files only. SignalR negotiation fails even
+    # though the browser reports that the network is available.
+    page.get_by_text("Host a room").click()
+    page.get_by_text("Couldn’t reach the multiplayer server", exact=False).wait_for()
+
     # A stale response with HTTP 200 must fail integrity validation.
     server.build = new
     chart = new / "map/mapdata.json"
@@ -57,8 +62,16 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as playwright:
     print("Rejected corrupt release")
     context.set_offline(True)
     page.reload()
-    page.get_by_text("Version v1.0.1").wait_for()
-    page.get_by_text("Sail alone").click()
+    page.get_by_text("Version v1.0.1.41").wait_for()
+    page.get_by_text("Host a room").click()
+    page.get_by_role("alert").filter(has_text="You’re offline").wait_for()
+    page.reload()
+    page.get_by_label("Room code").fill("ABCD")
+    page.get_by_role("button", name="Join", exact=True).click()
+    page.get_by_role("alert").filter(has_text="You’re offline").wait_for()
+    page.get_by_text("Download update").click()
+    page.get_by_text("Reconnect to check for updates", exact=False).wait_for()
+    page.get_by_text("Sail alone", exact=True).click()
     page.locator(".hud-bottom").filter(has_not_text="Loading chart").wait_for(state="attached")
     page.locator("canvas").first.wait_for()
     assert not errors, errors
@@ -71,10 +84,23 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as playwright:
     page.get_by_text("Restart to update").wait_for()
     context.set_offline(True)
     page.get_by_text("Restart to update").click()
-    page.get_by_text("Version v1.0.2").wait_for()
+    page.get_by_text("Version v1.0.2.42").wait_for()
     page.reload()
-    page.get_by_text("Version v1.0.2").wait_for()
+    page.get_by_text("Version v1.0.2.42").wait_for()
     assert len(page.evaluate("caches.keys()")) == 1
     print("Activated new worker and reopened new version offline")
+    # A missing asset must not leave a rejected map promise cached forever.
+    page.evaluate("""async () => {
+        const cache = await caches.open((await caches.keys())[0])
+        await cache.delete('/map/heightmap.png')
+    }""")
+    page.get_by_text("Sail alone", exact=True).click()
+    page.get_by_text("Couldn’t load the lake", exact=False).wait_for()
+    context.set_offline(False)
+    page.get_by_text("Sail alone", exact=True).click()
+    page.locator(".hud-bottom").filter(has_not_text="Loading chart").wait_for(state="attached")
+    assert page.evaluate("async () => !!(await caches.match('/map/heightmap.png'))")
+    assert not errors, errors
+    print("Recovered a missing map asset after reconnecting")
     browser.close()
     server.shutdown()

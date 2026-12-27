@@ -40,6 +40,17 @@ self.addEventListener('fetch', event => {
   if (!(path in ASSETS)) return
   event.respondWith((async () => {
     const cache = await caches.open(cacheName)
-    return await cache.match(path) ?? fetch(request)
+    const hit = await cache.match(path)
+    if (hit) return hit
+    // Recover an evicted file only if it belongs to this release.
+    const response = await fetch(path, { cache: 'no-store', redirect: 'error', integrity: ASSETS[path] })
+    if (response.ok) {
+      try {
+        await cache.put(path, response.clone())
+      } catch {
+        // Storage may be full. The verified network response is still usable.
+      }
+    }
+    return response
   })())
 })

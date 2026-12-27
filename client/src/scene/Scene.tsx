@@ -1,10 +1,10 @@
 import { PHONE_HELM, useMediaQuery } from '../ui/useMediaQuery'
 import { OrbitControls } from '@react-three/drei'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
-import { Suspense, use, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { loadMapData, type MapData } from '../map/mapData'
-import { useMySlot } from '../net/session'
+import { leaveGame, useMySlot } from '../net/session'
 import { Eclipse } from './boat/Expedition'
 import { Motorboat } from './boat/Motorboat'
 import { Boat } from './boat/Boat'
@@ -168,8 +168,7 @@ function WindClock() {
   return null
 }
 
-function World({ mapPromise }: { mapPromise: Promise<MapData> }) {
-  const map = use(mapPromise)
+function World({ map }: { map: MapData }) {
   const docks = useMemo(() => dockBoxes(map), [map])
   const posts = useMemo(() => dockPiles(docks), [docks])
   // Keep the initial berth for the camera and the hull even if the roster changes.
@@ -267,17 +266,20 @@ function World({ mapPromise }: { mapPromise: Promise<MapData> }) {
 
 export function Scene({ onReady }: { onReady?: () => void }) {
   const quality = useQuality()
-  const mapPromise = useMemo(() => loadMapData(QUALITY_PRESETS[quality].anisotropy), [quality])
+  const [map, setMap] = useState<MapData | null>(null)
 
   useEffect(() => {
     let cancelled = false
-    mapPromise.then((map) => {
+    loadMapData(QUALITY_PRESETS[quality].anisotropy).then((map) => {
       if (cancelled) return
       bindChallengeChart(map)
+      setMap(map)
       onReady?.()
+    }, () => {
+      if (!cancelled) void leaveGame('Couldn’t load the lake. Check your connection and try again.')
     })
     return () => { cancelled = true }
-  }, [mapPromise, onReady])
+  }, [quality, onReady])
 
   return (
     <Canvas
@@ -306,7 +308,7 @@ export function Scene({ onReady }: { onReady?: () => void }) {
       <FrameCap />
       <PerfMonitor />
       <Suspense fallback={null}>
-        <World mapPromise={mapPromise} />
+        {map && <World map={map} />}
       </Suspense>
     </Canvas>
   )

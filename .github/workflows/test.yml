@@ -4,14 +4,22 @@ on:
   push:
   pull_request:
 
-env:
-  RELEASE_TAG: v1.0.${{ github.run_number }}
-
 jobs:
   physics:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: version
+        name: Determine patch from main and build from the workflow run
+        run: |
+          main=origin/main
+          if [[ "$GITHUB_REF" == refs/heads/main ]]; then main=$GITHUB_SHA; fi
+          version=$(tools/version.sh "$main" "$GITHUB_RUN_NUMBER")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -21,10 +29,9 @@ jobs:
         working-directory: client
       - run: npm test
         working-directory: client
-      - name: Tag the main build locally
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        run: git tag "$RELEASE_TAG"
       - run: npm run build
+        env:
+          GAME_VERSION: ${{ steps.version.outputs.version }}
         working-directory: client
       - uses: actions/setup-python@v5
         with:
@@ -37,7 +44,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
-          name: sailing-${{ env.RELEASE_TAG }}
+          name: sailing-${{ steps.version.outputs.version }}
           path: server/Sailing.Server/wwwroot/
           if-no-files-found: error
 
@@ -49,4 +56,6 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
-      - run: git push origin "$GITHUB_SHA:refs/tags/$RELEASE_TAG"
+      - env:
+          RELEASE_TAG: ${{ needs.physics.outputs.version }}
+        run: git push origin "$GITHUB_SHA:refs/tags/$RELEASE_TAG"

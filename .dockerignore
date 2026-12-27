@@ -8,3 +8,5 @@ server/Sailing.Server/wwwroot
 **/.vs
 **/.idea
 **/.DS_Store
+
+client/.build-number.local
