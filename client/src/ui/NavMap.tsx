@@ -96,8 +96,7 @@ export function NavMap() {
   const tipDriveRef = useRef<HTMLElement>(null)
   const [span, setSpan] = useState<ChartSpan>('lake')
   const [wide, setWide] = useState(false)
-  // Only the ferry starts with the chart open on phones.
-  const [open, setOpen] = useState(() => getVessel() === 'ferry')
+  const [open, setOpen] = useState(false)
   const phone = useMediaQuery(PHONE_HELM)
   const chartOn = !phone || open
   const grown = wide && !phone
