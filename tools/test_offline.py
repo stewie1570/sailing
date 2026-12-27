@@ -26,6 +26,10 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as playwright:
         subprocess.run(["npx", "vite", "build", "--outDir", str(path)], cwd=CLIENT,
                        env={**os.environ, "GAME_VERSION": version}, check=True)
 
+    # SimpleHTTPRequestHandler compares If-Modified-Since at one-second precision.
+    # Fast CI builds can otherwise get a 304 for a different worker.
+    os.utime(old / "sw.js", (1, 1))
+
     server = ThreadingHTTPServer(("127.0.0.1", 0), GameHandler)
     server.build = old
     threading.Thread(target=server.serve_forever, daemon=True).start()
