@@ -14,6 +14,7 @@ type Props = {
   thrust: number
   setAzimuth: (angle: number) => void
   setThrust: (value: number) => void
+  wideNeutral?: boolean
   onDrag?: (active: boolean) => void
 }
 
@@ -28,12 +29,15 @@ const ticks = Array.from({ length: 48 }, (_, i) =>
     strokeWidth={i % 4 ? 1 : 2} d={i % 4 ? 'M0 -76v4' : 'M0 -76v9'} />)
 
 /** Radius 80. The ring is stationary, the inner slider's local -Y follows the order. */
-export function AzimuthDial({ name, azimuth, heading, thrust, setAzimuth, setThrust, onDrag }: Props) {
+export function AzimuthDial({ name, azimuth, heading, thrust, setAzimuth, setThrust, wideNeutral, onDrag }: Props) {
   const ref = useRef<SVGGElement>(null)
   useCancelSliderTouch(ref)
   const metal = useId()
   const drag = useRef<Gesture | null>(null)
   const power = Math.round(thrust * 100)
+  // Half-widths in dial units. Hold neutral a little longer to absorb finger jitter.
+  const grab = wideNeutral ? 7 : 2
+  const release = wideNeutral ? 9 : 3.5
 
   function slider(rotate: boolean) {
     function position(e: PointerEvent<SVGGElement>) {
@@ -50,8 +54,7 @@ export function AzimuthDial({ name, azimuth, heading, thrust, setAzimuth, setThr
         const next = gesture.turn(x, y, released)
         if (next !== null) setAzimuth(next)
       } else {
-        // Keep the neutral notch small enough for fine adjustments at low power.
-        const next = detent((gesture.offset - y) / travel, gesture.neutral, 2 / travel, 3.5 / travel)
+        const next = detent((gesture.offset - y) / travel, gesture.neutral, grab / travel, release / travel)
         gesture.neutral = next.held
         setThrust(next.value)
       }
@@ -118,6 +121,8 @@ export function AzimuthDial({ name, azimuth, heading, thrust, setAzimuth, setThr
       <rect x="-8" y={-travel - 8} width="16" height={2 * (travel + 8)} rx="8" fill="#09111b" stroke="#657988" />
       {stops}
       <path d="M-39 -19l5 -10 5 10Z M29 -19l5 -10 5 10Z" fill="#ffc14a" pointerEvents="none" />
+      {wideNeutral && <rect x="-35" y={-grab} width="70" height={2 * grab} rx="4"
+        fill="#fff" fillOpacity="0.18" pointerEvents="none" />}
       <path d="M-35 0h70" pointerEvents="none" stroke="#fff" strokeWidth="2" />
       <path d="M-24 -23h8m-4 -4v8 M-24 23h8" pointerEvents="none" stroke="#e2edf4" strokeWidth="2" />
       <line y2={-travel * thrust} stroke="#ffc14a" strokeWidth="5" pointerEvents="none" />

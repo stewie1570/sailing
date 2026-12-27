@@ -15,7 +15,7 @@ function Unit({ end, pods }: { end: PodEnd; pods: Pods }) {
     <section className="pod-unit" aria-label={name + ' pod'}>
       <header className="pod-name">{name}</header>
       <svg className="pod-dial" viewBox="-80 -80 160 160">
-        <AzimuthDial name={name + ' pod'} azimuth={azimuth} thrust={thrust} heading={heading}
+        <AzimuthDial wideNeutral name={name + ' pod'} azimuth={azimuth} thrust={thrust} heading={heading}
           setAzimuth={value => updatePods({ [azKey]: value })}
           setThrust={value => updatePods({ [thrustKey]: value })}
           onDrag={active => setPodDrag(end, active)} />
