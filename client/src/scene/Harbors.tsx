@@ -247,10 +247,28 @@ export function Harbors({ map, docks, posts }: { map: MapData; docks: DockBox[];
       }
     }
 
+    // The surface knows the lakebed depth, but not how far down a pile we see.
+    // Fade the submerged section into the lakebed before the water draws over it.
+    const pileMesh = instanced(pileGeo, piles)
+    if (pileMesh && !Array.isArray(pileMesh.material)) {
+      pileMesh.material.transparent = true
+      pileMesh.material.onBeforeCompile = (shader) => {
+        shader.uniforms.uWaterLevel = { value: map.waterLevel }
+        shader.fragmentShader = 'uniform float uWaterLevel;\n' + shader.fragmentShader.replace(
+          '#include <opaque_fragment>',
+          `// Project the fragment-to-camera vector onto world up in view space.
+          float eyeHeight = cameraPosition.y - uWaterLevel;
+          float depth = dot(vViewPosition, viewMatrix[1].xyz) - eyeHeight;
+          diffuseColor.a *= 1.0 - smoothstep(0.0, 1.0, eyeHeight) * smoothstep(0.5, 6.0, depth);
+          #include <opaque_fragment>`,
+        )
+      }
+    }
+
     return [
       instanced(unitBox, wood[0], 0, null, planks),
       instanced(unitBox, wood[1], 1, null, planks),
-      instanced(pileGeo, piles),
+      pileMesh,
       instanced(unitBox, boxes[0]),
       instanced(unitBox, boxes[1], 1),
       instanced(unitBox, homes, 0, HOUSE_SHADE),
