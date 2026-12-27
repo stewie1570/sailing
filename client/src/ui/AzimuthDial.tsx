@@ -128,7 +128,16 @@ export function AzimuthDial({ name, azimuth, heading, thrust, setAzimuth, setThr
         <path d="M-10 0H10" stroke="#ffc14a" strokeWidth="3" />
       </g>
     </g>
-    <path transform={`rotate(${degrees(heading)})`} d="M-7 -79H7L0 -70Z"
-      fill="#7ee0ff" stroke="#111c27" pointerEvents="none" />
+    {/* Both ends follow the physical pod, even while coasting or reversing. */}
+    <g transform={`rotate(${degrees(heading)})`} fill="#7ee0ff" pointerEvents="none" aria-hidden="true">
+      <path d="M-8 -71v-5a8 8 0 0 1 16 0v5Z" stroke="#081521" strokeWidth="2" strokeLinejoin="round" />
+      <path d="M-4 -76a4 4 0 0 1 4 -4" stroke="white" strokeWidth="1.5" fill="none" strokeLinecap="round" />
+      <g transform="translate(0 76)">
+        <circle r="10" fill="#081521" />
+        {[0, 120, 240].map(angle => <path key={angle} transform={`rotate(${angle})`}
+          d="M-1 0C-6 -4 -4 -9 1 -9S6 -4 1 0Z" />)}
+        <circle r="2.5" stroke="#081521" strokeWidth="1.5" />
+      </g>
+    </g>
   </g>
 }

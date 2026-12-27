@@ -2296,6 +2296,7 @@ html:-webkit-full-screen {
 }
 .pod-dial {
   display: block;
+  overflow: visible; /* Pod end markers straddle the rim. */
   width: 148px;
   height: 148px;
   margin: 0 auto;
