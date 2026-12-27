@@ -13,7 +13,12 @@ type Props = {
   onDrag?: (active: boolean) => void
 }
 
-const travel = 26
+// Leave just enough room for the grip inside the 80-unit rim.
+const travel = 69
+const gripHalfHeight = 9
+const stops = [-1, -0.75, -0.5, -0.25, 0.25, 0.5, 0.75, 1].map(fraction =>
+  <path key={fraction} transform={`translate(0 ${-fraction * travel})`}
+    d="M-14 0h4 M10 0h4" stroke="#c8d3db" strokeWidth="2" pointerEvents="none" />)
 const degrees = (angle: number) => -angle * 180 / Math.PI
 const ticks = Array.from({ length: 48 }, (_, i) =>
   <path key={i} transform={`rotate(${7.5 * i})`} stroke="#a9becd"
@@ -38,11 +43,12 @@ export function AzimuthDial({ name, azimuth, heading, thrust, setAzimuth, setThr
         if (Math.hypot(x, y) > 7) setAzimuth(azimuthFromPointer(x, y))
       } else {
         // Grab the handle anywhere without jumping. Pressing the exposed rail sets it directly.
-        if (start && Math.abs(y + thrust * travel) <= 9) {
+        if (start && Math.abs(y + thrust * travel) <= gripHalfHeight) {
           gesture.offset = y + thrust * travel
           return
         }
-        const next = detent((gesture.offset - y) / travel, gesture.neutral, NEUTRAL_GRAB, NEUTRAL_RELEASE)
+        // Keep the neutral notch small enough for fine adjustments at low power.
+        const next = detent((gesture.offset - y) / travel, gesture.neutral, 2 / travel, 3.5 / travel)
         gesture.neutral = next.held
         setThrust(next.value)
       }
@@ -88,12 +94,13 @@ export function AzimuthDial({ name, azimuth, heading, thrust, setAzimuth, setThr
       }} {...slider(true)}>
       <circle r="79" fill="#111c27" stroke={`url(#${metal})`} strokeWidth="2" />
       {ticks}
-      <g fill="#dae5eb">
+      {/* Hide labels under the rotating rail and grip. */}
+      <g fill="#dae5eb" visibility={Math.abs(Math.sin(azimuth)) < 0.6 ? 'hidden' : 'visible'}>
         <text y="-52">0°</text><text y="61">180°</text>
+      </g>
+      <g visibility={Math.abs(Math.cos(azimuth)) < 0.45 ? 'hidden' : 'visible'}>
         <text x="-56" y="5" fill="#ff9b9b">P</text><text x="56" y="5" fill="#86d5ae">S</text>
       </g>
-      <path transform={`rotate(${degrees(heading)})`} d="M-6 -76H6L0 -66Z" fill="#7ee0ff" />
-      <path transform={`rotate(${degrees(azimuth)})`} d="M-8 -40L0 -50 8 -40Z" fill="#ffc14a" />
     </g>
     <circle r="39" fill="#304252" stroke="#8096a6" strokeWidth="2" />
     <g transform={`rotate(${degrees(azimuth)})`} role="slider" tabIndex={0}
@@ -108,17 +115,20 @@ export function AzimuthDial({ name, azimuth, heading, thrust, setAzimuth, setThr
         e.preventDefault()
       }} {...slider(false)}>
       <rect x="-20" y="-35" width="40" height="70" rx="8" fill="transparent" />
-      <rect x="-8" y="-34" width="16" height="68" rx="8" fill="#09111b" stroke="#657988" />
-      <path d="M-16 -26h5 M11 -26h5 M-16 26h5 M11 26h5 M-14 -13h3 M11 -13h3 M-14 13h3 M11 13h3" stroke="#c8d3db" strokeWidth="2" />
+      <rect x="-8" y={-travel - 8} width="16" height={2 * (travel + 8)} rx="8" fill="#09111b" stroke="#657988" />
+      {stops}
+      <path d="M-28 -28l5 -10 5 10Z M18 -28l5 -10 5 10Z" fill="#ffc14a" pointerEvents="none" />
       <path d="M-29 0h58" pointerEvents="none" stroke="#fff" strokeWidth="2" />
       <path d="M-25 -17h8m-4 -4v8 M-25 17h8" stroke="#e2edf4" strokeWidth="2" />
       <line y2={-travel * thrust} stroke="#ffc14a" strokeWidth="5" />
       <g transform={`translate(0 ${-travel * thrust})`}>
-        <rect x="-17" y="-9" width="34" height="18" rx="5" fill={`url(#${metal})`} stroke="#07111b" />
+        <rect x="-17" y={-gripHalfHeight} width="34" height={2 * gripHalfHeight} rx="5" fill={`url(#${metal})`} stroke="#07111b" />
         <rect x="-12" y="-7" width="24" height="14" rx="3" fill="#1a2834" />
         <path d="M-8 -4H8 M-8 4H8" stroke="#485b69" />
         <path d="M-10 0H10" stroke="#ffc14a" strokeWidth="3" />
       </g>
     </g>
+    <path transform={`rotate(${degrees(heading)})`} d="M-7 -79H7L0 -70Z"
+      fill="#7ee0ff" stroke="#111c27" pointerEvents="none" />
   </g>
 }
