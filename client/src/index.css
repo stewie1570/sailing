@@ -1809,6 +1809,7 @@ html:-webkit-full-screen {
     --m-dock: 48px;
     --m-bar: min(300px, calc(100vw - env(safe-area-inset-left) - env(safe-area-inset-right) - 2 * (var(--m-lever) + var(--m-gap))));
     --m-zoom: 40px;
+    --m-pods: 140px;
     /* Readout, track, and a gap, so the chart ends above the rudder. */
     --m-rudder: 64px;
   }
@@ -2024,7 +2025,7 @@ html:-webkit-full-screen {
     left: max(8px, env(safe-area-inset-left));
     right: auto;
     margin: 0;
-    width: calc(100vw - max(8px, env(safe-area-inset-left)) - env(safe-area-inset-right) - 164px);
+    width: calc(100vw - max(8px, env(safe-area-inset-left)) - env(safe-area-inset-right) - var(--m-pods) - 24px);
   }
 
   /* The bar is the control. A taller box left a band above it that steered. */
@@ -2336,7 +2337,7 @@ html:-webkit-full-screen {
 }
 @media (max-width: 500px), (max-height: 500px) and (max-width: 950px) {
   .throttles.mode-pods {
-    width: min(140px, calc(100vw - 24px));
+    width: min(var(--m-pods), calc(100vw - 24px));
     background: rgba(8, 18, 30, 0.72);
   }
   .pod-dial { width: 104px; height: 104px; }
@@ -2357,6 +2358,27 @@ html:-webkit-full-screen {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+}
+
+/* Keep both pods in reach when the stacked dials would scroll. */
+@media (max-height: 500px) {
+  :root { --m-pods: 240px; }
+  .throttles.mode-pods { width: var(--m-pods); }
+  .pod-units { flex-direction: row; }
+  .mode-pods .helm-tabs { justify-content: space-between; align-items: center; }
+}
+@media (min-width: 501px) and (max-width: 950px) and (max-height: 500px) {
+  .app:has(.mode-pods) .navmap-zoom {
+    left: max(8px, env(safe-area-inset-left));
+    right: calc(env(safe-area-inset-right) + var(--m-pods) + 24px);
+    width: auto;
+    max-width: var(--m-bar);
+  }
+}
+@media (max-width: 500px) {
+  .throttles.mode-pods {
+    bottom: calc(max(6px, env(safe-area-inset-bottom)) + var(--m-zoom) + 8px);
   }
 }
 
