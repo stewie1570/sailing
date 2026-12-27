@@ -175,6 +175,11 @@ inertias and device offsets. These are original game panels and simplified shape
 | Propulsion | Two 6.5 MW screws and rudders, 3.8 MW CO1400 pod, two 500 kW Brunvoll bow tunnels | Two horizontal and two vertical 12.5 kW thrusters |
 | Reference data | Blohm + Voss, 2010, 13,564 GT, diesel-electric, four roughly 6 MW generators | Six seats, 1,000 m depth limit, 4,000 kg main and 250 kg variable ballast, 45 kWh, 10+ h endurance |
 
+The ferry pods turn at 18°/s (10 seconds for a half turn), a simulation choice.
+For Eclipse, [ABB’s reference list](https://library.e.abb.com/public/98a7ddd74d7ecb3bc1257b09004c14ab/ABB%20Propulsion%20Products%20reference%20list%202013.pdf)
+identifies one 3.8 MW CO1400. The simulation uses [ABB’s manoeuvring rate](https://library.e.abb.com/public/7ea368295906a689c1257b1a005b78c5/Azipod%20C%20%20Basic.pdf#page=15)
+of 12°/s (15 seconds for a half turn) at all speeds. It does not model the separate 6°/s cruise mode.
+
 The screws and pod sit 65 m aft, with the screws 6 m either side. The linked rudders are 70 m aft
 behind the screws. The tunnels are 65 and 57 m forward. The sub uses a fixed main-ballast condition
 and a variable trim tank. The assumed buoyancy centre sits 0.25 m above the centre of gravity.

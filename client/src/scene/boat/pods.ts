@@ -23,12 +23,8 @@ export interface Pods {
 
 const ZERO: Pods = { bowAz: 0, sternAz: 0, bowThrust: 0, sternThrust: 0, bowAim: 0, sternAim: 0 }
 
-/**
- * How fast a pod can yaw, in radians per second.
- * A half turn takes a little over two seconds, so the mark on the dial
- * is visibly chasing the lever.
- */
-export const POD_SLEW = Math.PI / 2.2
+/** Ferry steering rate in radians per second. A 180° turn takes 10 seconds. */
+export const POD_SLEW = 18 * Math.PI / 180
 
 let pods: Pods = ZERO
 const listeners = new Set<() => void>()

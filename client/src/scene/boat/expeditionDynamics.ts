@@ -8,7 +8,8 @@ export const eclipse = {
   ...WATERLINE.eclipse, endArea: 320, sideArea: 1840, windArm: 3,
   screwZ: -65, screwX: 6, rudderZ: -70, bowZ: [65, 57], podZ: -65,
   mainN: 6.5e6 * 0.68 / 12, podN: 3.8e6 * 0.68 / 12, tunnelN: 64_000,
-  rudderArea: 9, lock: 35 * Math.PI / 180, slew: Math.PI / 10,
+  rudderArea: 9, lock: 35 * Math.PI / 180,
+  slew: 12 * Math.PI / 180, // ABB CO1400 manoeuvring rate in radians per second
   surgeLinear: 16_000, surgeQuad: 5300, swayLinear: 440_000, swayQuad: 470_000,
   yawLinear: 6e8, yawQuad: 4.8e10,
 }
