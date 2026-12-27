@@ -214,9 +214,9 @@ const fragmentShader = /* glsl */ `
     }
 
     // V.y is the view against a flat surface, so ripple normals cannot flicker
-    // the opening. Close overhead views clear the foreground.
+    // the opening. Ease into the clearest view at 30 degrees below the horizon.
     float close = 1.0 - smoothstep(12.0, 64.0, dist);
-    float overhead = smoothstep(0.08, 0.36, V.y);
+    float overhead = smoothstep(0.08, 0.50, V.y);
     float window = close * overhead;
     // Tint what shows through. A deep-water body colour here would ink it back out.
     body = mix(body, mix(uShallowColor, body, 0.25) * 1.2, window);
@@ -230,7 +230,7 @@ const fragmentShader = /* glsl */ `
     vec3 col = mix(body * uTint, reflection, F * mix(1.0, 0.65, window));
     col = mix(col, vec3(0.85, 0.88, 0.9) * uTint, foam);
     float solidAlpha = max(shoreAlpha, F * 0.9);
-    float openAlpha = min(shoreAlpha, 0.36 + 0.9 * max(wave.z, 0.0) + F * 0.24);
+    float openAlpha = min(shoreAlpha, 0.42 + 0.9 * max(wave.z, 0.0) + F * 0.24);
     float alpha = mix(solidAlpha, openAlpha, window);
     alpha = max(alpha, max(foam, 0.84 * aeration));
     alpha *= smoothstep(-0.6, -0.2, depth); // fully hidden over land
