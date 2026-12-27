@@ -117,9 +117,9 @@ export function AzimuthDial({ name, azimuth, heading, thrust, setAzimuth, setThr
       {/* The slot blocks clicks. Only the grip starts a throttle drag. */}
       <rect x="-8" y={-travel - 8} width="16" height={2 * (travel + 8)} rx="8" fill="#09111b" stroke="#657988" />
       {stops}
-      <path d="M-32 -26l5 -10 5 10Z M22 -26l5 -10 5 10Z" fill="#ffc14a" pointerEvents="none" />
-      <path d="M-29 0h58" pointerEvents="none" stroke="#fff" strokeWidth="2" />
-      <path d="M-26 -18h8m-4 -4v8 M-26 18h8" pointerEvents="none" stroke="#e2edf4" strokeWidth="2" />
+      <path d="M-39 -19l5 -10 5 10Z M29 -19l5 -10 5 10Z" fill="#ffc14a" pointerEvents="none" />
+      <path d="M-35 0h70" pointerEvents="none" stroke="#fff" strokeWidth="2" />
+      <path d="M-24 -23h8m-4 -4v8 M-24 23h8" pointerEvents="none" stroke="#e2edf4" strokeWidth="2" />
       <line y2={-travel * thrust} stroke="#ffc14a" strokeWidth="5" pointerEvents="none" />
       <g role="slider" tabIndex={0}
         aria-label={name + ' thrust'} aria-orientation="vertical" aria-valuenow={power}
@@ -133,10 +133,10 @@ export function AzimuthDial({ name, azimuth, heading, thrust, setAzimuth, setThr
           e.preventDefault()
         }} {...slider(false)}>
         <g transform={`translate(0 ${-travel * thrust})`}>
-          <rect x="-23" y="-13" width="46" height="26" rx="10" fill={`url(#${metal})`} stroke="#07111b" />
-          <rect x="-17" y="-10" width="34" height="20" rx="6" fill="#1a2834" />
-          <path d="M-12 -6H12 M-12 6H12" stroke="#536878" strokeWidth="2" />
-          <path d="M-14 0H14" stroke="#ffc14a" strokeWidth="4" />
+          <rect x="-29" y="-17" width="58" height="34" rx="14" fill={`url(#${metal})`} stroke="#07111b" />
+          <rect x="-22" y="-13" width="44" height="26" rx="9" fill="#1a2834" />
+          <path d="M-16 -8H16 M-16 8H16" stroke="#536878" strokeWidth="2" />
+          <path d="M-18 0H18" stroke="#ffc14a" strokeWidth="4" />
         </g>
       </g>
     </g>
