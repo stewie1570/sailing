@@ -1,7 +1,11 @@
 import { useId, useRef, type PointerEvent } from 'react'
-import { azimuthFromPointer } from '../scene/boat/pods'
+import { beginAzimuthTurn } from './azimuthTurn'
 import { detent, NEUTRAL_GRAB, NEUTRAL_RELEASE } from '../scene/boat/helm'
 import { useCancelSliderTouch } from './sliderTouch'
+
+type Gesture =
+  | { id: number; turn: ReturnType<typeof beginAzimuthTurn> }
+  | { id: number; offset: number; neutral: boolean }
 
 type Props = {
   name: string
@@ -28,24 +32,24 @@ export function AzimuthDial({ name, azimuth, heading, thrust, setAzimuth, setThr
   const ref = useRef<SVGGElement>(null)
   useCancelSliderTouch(ref)
   const metal = useId()
-  const drag = useRef<{ id: number; offset: number; neutral: boolean } | null>(null)
+  const drag = useRef<Gesture | null>(null)
   const power = Math.round(thrust * 100)
 
   function slider(rotate: boolean) {
-    function track(e: PointerEvent<SVGGElement>, start = false) {
+    function position(e: PointerEvent<SVGGElement>) {
+      const matrix = e.currentTarget.getScreenCTM()
+      return matrix && new DOMPoint(e.clientX, e.clientY).matrixTransform(matrix.inverse())
+    }
+    function track(e: PointerEvent<SVGGElement>, released = false) {
       const gesture = drag.current
       if (!gesture || gesture.id !== e.pointerId) return
-      const matrix = e.currentTarget.getScreenCTM()
-      if (!matrix) return
-      const { x, y } = new DOMPoint(e.clientX, e.clientY).matrixTransform(matrix.inverse())
-      if (rotate) {
-        if (Math.hypot(x, y) > 7) setAzimuth(azimuthFromPointer(x, y))
+      const point = position(e)
+      if (!point) return
+      const { x, y } = point
+      if ('turn' in gesture) {
+        const next = gesture.turn(x, y, released)
+        if (next !== null) setAzimuth(next)
       } else {
-        // Preserve the point where the grip was grabbed until release.
-        if (start) {
-          gesture.offset = y + thrust * travel
-          return
-        }
         // Keep the neutral notch small enough for fine adjustments at low power.
         const next = detent((gesture.offset - y) / travel, gesture.neutral, 2 / travel, 3.5 / travel)
         gesture.neutral = next.held
@@ -61,14 +65,21 @@ export function AzimuthDial({ name, azimuth, heading, thrust, setAzimuth, setThr
       cursor: 'grab',
       onPointerDown(e: PointerEvent<SVGGElement>) {
         if (drag.current || e.button !== 0) return
+        const point = position(e)
+        if (!point) return
         e.preventDefault()
-        e.currentTarget.setPointerCapture(e.pointerId)
-        drag.current = { id: e.pointerId, offset: 0, neutral: thrust === 0 }
+        const id = e.pointerId
+        e.currentTarget.setPointerCapture(id)
+        drag.current = rotate
+          ? { id, turn: beginAzimuthTurn(azimuth, point.x, point.y) }
+          : { id, offset: point.y + thrust * travel, neutral: thrust === 0 }
         onDrag?.(true)
-        track(e, true)
       },
       onPointerMove: (e: PointerEvent<SVGGElement>) => track(e),
-      onPointerUp: finish,
+      onPointerUp(e: PointerEvent<SVGGElement>) {
+        if (rotate) track(e, true)
+        finish(e)
+      },
       onPointerCancel: finish,
       onLostPointerCapture: finish,
     }
