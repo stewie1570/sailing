@@ -44,6 +44,35 @@ Regenerate map assets after editing `tools/mapgen/mapgen.mjs` or the source char
 cd tools/mapgen && npm install && npm run build   # writes client/public/map/*
 ```
 
+## Offline play and updates
+
+Open the production game over HTTPS (or localhost) and wait for **Ready for offline play**.
+Reopen the same address in that browser to use **Sail alone** and **Learn to Sail!** offline.
+Hosting and joining rooms require a connection. Clearing site data or browser storage eviction
+removes the offline copy. The Vite dev server skips worker registration.
+
+Choose **Download update** on the main menu while online. Once the new worker has verified
+and cached the full build, choose **Restart to update**. Browsers may also check in the
+background and activate a downloaded version after all game tabs close. A failed download
+leaves the current game available. Deploy the whole output together, including `sw.js`,
+without rewriting files (the worker checks their contents). Serve `sw.js` without a long
+CDN cache lifetime.
+
+On pushes to `main`, GitHub Actions builds the client with tag `v1.0.<workflow run number>`,
+uploads the `wwwroot` artifact and pushes the tag after checks pass. Numbers can skip because
+branches and PRs share the counter. Local builds use `git describe`. The Docker context excludes
+Git metadata, so pass the version explicitly or the menu will show `untagged`:
+
+```bash
+export GAME_VERSION="$(git describe --tags --always --dirty)"
+docker build --build-arg GAME_VERSION -t sailing .
+# or: docker compose up --build
+```
+
+To run the offline regression test after `npm ci` in `client/`, install Python Playwright
+and Chromium (`python -m pip install playwright`, `python -m playwright install chromium`).
+Run `python tools/test_offline.py` from the repo root.
+
 ## Eclipse and Triton
 
 Choose **M/Y Eclipse + Triton 3300/6** before starting a solo outing or joining a room.

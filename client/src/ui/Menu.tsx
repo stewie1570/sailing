@@ -1,3 +1,4 @@
+import { OfflineFooter } from './OfflineFooter'
 import { useState } from 'react'
 import { cleanName, filterCodeInput, isRoomCode } from '../net/protocol'
 import { hostGame, joinGame, leaveGame, sailAlone, useSession } from '../net/session'
@@ -137,6 +138,7 @@ export function Menu({ onLearn, hidden = false }: { onLearn: () => void; hidden?
         <p className="menu-foot">
           The host keeps the room. Each sailor steers their own boat.
         </p>
+        <OfflineFooter disabled={connecting} />
       </div>
       <button type="button" className="menu-learn" disabled={connecting} onClick={onLearn}>
         Learn to Sail! ⛵️

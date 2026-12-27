@@ -1,5 +1,8 @@
 services:
   sailing:
-    build: .
+    build:
+      context: .
+      args:
+        - GAME_VERSION
     ports:
       - "8080:8080"

@@ -1,3 +1,4 @@
+import { offlineBuild } from './offlineBuild.ts'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
@@ -5,7 +6,7 @@ import { defineConfig } from 'vite'
 // the client can use relative URLs in both environments. The production build is emitted straight into the
 // server's wwwroot so `dotnet run` serves the whole app.
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), offlineBuild()],
   server: {
     port: 5173,
     proxy: {

@@ -1794,6 +1794,31 @@ html:-webkit-full-screen {
   color: rgba(232, 238, 244, 0.5);
 }
 
+.menu-version {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+  font-size: 12px;
+  color: #adbfce;
+}
+
+.menu-version button {
+  min-height: 44px;
+  padding: 0 0 0 8px;
+  background: none;
+  border: 0;
+  color: #86deda;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.menu-version button:disabled { opacity: 0.6; cursor: default; }
+.menu-version [role="status"] { width: 100%; }
+
 /*
  * Phones only — the same cutoff as PHONE_HELM in useMediaQuery.ts.
  * A tablet (short side 744+) and a desktop do not match, so their panel
