@@ -75,9 +75,13 @@ The menu, release tag and build artifact use `vMAJOR.MINOR.PATCH.BUILD`, for exa
 - **Build** is the GitHub Actions workflow run number across pushes and PRs. Each new
   run increments it. Retrying the same run retains its number. Successful pushes to
   `main` upload the built `wwwroot` and publish the matching Git tag.
-- Local release checkouts use their exact tag. Other local builds increment a separate
-  ignored counter in `client/.build-number.local`. Docker excludes Git and that counter.
-  Pass the release tag when building a release image from a tagged checkout:
+- A clean checkout of a release uses its exact Git tag. Builds without an explicit
+  `GAME_VERSION` or exact tag use the build time in Unix milliseconds for the last
+  number. This keeps independent branch deployments distinct even on fresh machines.
+  The version stays fixed when the game is downloaded, restarted or played offline.
+- Docker excludes Git metadata. Without a build argument, the image uses
+  `v1.0.0.<build time>`. To match a specific release's patch and build numbers,
+  pass its tag to Docker from a tagged checkout as shown below.
 
 ```bash
 export GAME_VERSION="$(git describe --tags --exact-match --match 'v[0-9]*.*.*.*')"

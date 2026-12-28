@@ -1,5 +1,6 @@
 """Browser smoke test. Requires Python Playwright and Chromium."""
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -21,10 +22,15 @@ class GameHandler(SimpleHTTPRequestHandler):
 
 
 with tempfile.TemporaryDirectory() as tmp, sync_playwright() as playwright:
+    # Reproduce a branch deployment. The old client has the repeated .1
+    # label. The new build sees no Git metadata, counter or CI version.
     old, new = Path(tmp, "old"), Path(tmp, "new")
-    for path, version in [(old, "v1.0.1.41"), (new, "v1.0.2.42")]:
-        subprocess.run(["npx", "vite", "build", "--outDir", str(path)], cwd=CLIENT,
-                       env={**os.environ, "GAME_VERSION": version}, check=True)
+    clean = Path(tmp, "client")
+    shutil.copytree(CLIENT, clean, ignore=shutil.ignore_patterns("node_modules", "dist", "*.local"))
+    (clean / "node_modules").symlink_to(CLIENT / "node_modules", target_is_directory=True)
+    for path, source, version in [(old, CLIENT, "v1.0.0.1"), (new, clean, "")]:
+        subprocess.run(["node", "node_modules/vite/bin/vite.js", "build", "--outDir", str(path)],
+                       cwd=source, env={**os.environ, "GAME_VERSION": version}, check=True)
 
     # SimpleHTTPRequestHandler compares If-Modified-Since at one-second precision.
     # Fast CI builds can otherwise get a 304 for a different worker.
@@ -81,7 +87,7 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as playwright:
     print("Rejected corrupt release")
     context.set_offline(True)
     page.reload()
-    page.get_by_text("Version v1.0.1.41").wait_for()
+    page.get_by_text("Version v1.0.0.1", exact=True).wait_for()
     multi.click()
     page.get_by_text("Host a room").click()
     page.get_by_role("alert").filter(has_text="You’re offline").wait_for()
@@ -107,11 +113,14 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as playwright:
     page.get_by_text("Restart to update").wait_for()
     context.set_offline(True)
     page.get_by_text("Restart to update").click()
-    page.get_by_text("Version v1.0.2.42").wait_for()
+    label = page.get_by_text(re.compile(r"^Version v1\.0\.0\.\d+$"))
+    page.get_by_text("Version v1.0.0.1", exact=True).wait_for(state="hidden")
+    installed = label.inner_text()
+    assert int(installed.split(".")[-1]) > 1, installed
     page.reload()
-    page.get_by_text("Version v1.0.2.42").wait_for()
+    page.get_by_text(installed, exact=True).wait_for()
     assert len(page.evaluate("caches.keys()")) == 1
-    print("Activated new worker and reopened new version offline")
+    print("Activated new worker and reopened offline with", installed)
     # A missing asset must not leave a rejected map promise cached forever.
     page.evaluate("""async () => {
         const cache = await caches.open((await caches.keys())[0])

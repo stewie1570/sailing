@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import type { Plugin } from 'vite'
 
@@ -12,34 +12,32 @@ function version() {
     return process.env.GAME_VERSION
   }
 
-  // A release checkout reproduces its tag. Keep untagged builds on a
-  // separate, checkout-local counter without creating or pushing Git refs.
+  // Preserve exact release tags, and the release series for later local builds.
   let series = 'v1.0.0'
-  let lastBuild = 0
   try {
     const description = execFileSync('git', ['describe', '--tags', '--match', 'v[0-9]*.*.*.*', '--dirty'],
       { encoding: 'utf8', stdio: 'pipe' }).trim()
-    const match = /^(v\d+\.\d+\.\d+)\.(\d+)(-.*)?$/.exec(description)
-    if (match) {
-      if (!match[3]) return description
-      series = match[1]
-      lastBuild = Number(match[2])
-    }
+    const match = /^(v\d+\.\d+\.\d+)\.\d+(-.*)?$/.exec(description)
+    if (match && !match[2]) return description
+    if (match) series = match[1]
   } catch {
-    // No release tag yet, or the Docker build context excludes Git.
+    // No release tag yet, or Git is absent from the Docker build context.
   }
-  const counter = '.build-number.local'
-  const previous = existsSync(counter) ? Number(readFileSync(counter, 'utf8')) : 0
-  const next = Math.max(previous, lastBuild) + 1
-  writeFileSync(counter, String(next))
-  return series + '.' + next
+
+  // A fresh build environment has no persistent counter. Stamp the bundle
+  // once at build time so the same installed release keeps its number offline.
+  return series + '.' + Date.now()
 }
 
 export function offlineBuild(): Plugin {
   return {
     name: 'sailing-offline',
     apply: 'build',
-    config: () => ({ define: { 'import.meta.env.GAME_VERSION': JSON.stringify(version()) } }),
+    config() {
+      const gameVersion = version()
+      console.log('Building Sailing ' + gameVersion)
+      return { define: { 'import.meta.env.GAME_VERSION': JSON.stringify(gameVersion) } }
+    },
     writeBundle({ dir }) {
       if (!dir) throw new Error('Missing client output directory')
       // Include public/ (especially map data) as well as every emitted chunk.
