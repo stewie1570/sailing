@@ -515,12 +515,12 @@ function pieceBerth(seg: HarborPiece, map: ChartSize, lengthBonus: number): Bert
 }
 
 /** Only the long T-heads count for a cruise, never their access walks. */
-export function yachtBerths(map: ChartSize): Berth[] {
-  const out: Berth[] = []
+export function yachtBerths(map: ChartSize) {
+  const out: (Berth & { lake: number })[] = []
   for (const seg of harborPieces(map.metersPerPixel)) {
     if (seg.yachtPier !== 'berth') continue
     const berth = pieceBerth(seg, map, 0)
-    if (berth) out.push(berth)
+    if (berth) out.push({ ...berth, lake: YACHT_PIERS[berth.harbor].lake })
   }
   return out
 }

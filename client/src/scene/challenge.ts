@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { telemetry } from './boat/telemetry'
 import { dockGap, stoppedForDocking, type BoatSample } from './boat/docking'
+import { createPilotRun, stepPilotRun, type PilotRun } from './pilotChallenge'
 import type { YachtChart } from './diveSites'
 import { advanceYachtRun, chooseYachtRun, type YachtRun, type YachtSample } from './yachtChallenge'
 import { getVessel, type VesselKind } from './boat/vessel'
@@ -27,7 +28,8 @@ export interface DockCargo {
 }
 
 export interface ChallengeView {
-  phase: 'idle' | DeliveryRun['phase'] | YachtRun['phase']
+  pilot: PilotRun | null
+  phase: 'idle' | 'transfer' | 'missed' | DeliveryRun['phase'] | YachtRun['phase']
   yacht: YachtRun | null
   harborName: string
   startedAt: number
@@ -56,7 +58,10 @@ interface RunClock {
   finishedAt: number | null
 }
 
-type ChallengeRun = (RunClock & { yacht: YachtRun }) | DeliveryRun
+type ChallengeRun =
+  | DeliveryRun
+  | (RunClock & { yacht: YachtRun })
+  | (RunClock & { pilot: PilotRun; phase: ReturnType<typeof stepPilotRun> })
 
 interface DeliveryRun extends RunClock {
   phase: 'pickup' | 'carry' | 'done'
@@ -77,6 +82,7 @@ const PACKAGE_FRAC = 0.18
 
 const IDLE: ChallengeView = {
   phase: 'idle',
+  pilot: null,
   yacht: null,
   harborName: '',
   startedAt: 0,
@@ -238,6 +244,9 @@ function pickBerth(berths: readonly Berth[], harbor: number, rng: () => number) 
 
 function toView(current: ChallengeRun | null): ChallengeView {
   if (!current) return IDLE
+  if ('pilot' in current) {
+    return { ...IDLE, ...current, kind: 'motor', harborName: current.pilot.harborName }
+  }
   if ('yacht' in current) {
     const { yacht, startedAt, finishedAt } = current
     return {
@@ -248,6 +257,7 @@ function toView(current: ChallengeRun | null): ChallengeView {
   const target = current.phase === 'pickup' ? current.pickup : current.delivery
   return {
     phase: current.phase,
+    pilot: null,
     yacht: null,
     harborName: target?.name ?? '',
     startedAt: current.startedAt,
@@ -291,6 +301,11 @@ export function startChallenge(
     publish()
     return true
   }
+  if (kind === 'motor' && rng() >= 0.5) {
+    run = { pilot: createPilotRun(chart, at), phase: 'transfer', startedAt: now, finishedAt: null }
+    publish()
+    return true
+  }
   const chartBerths = kind === 'ferry' ? ferryBerths : sailBerths
   if (!chartBerths || chartBerths.length === 0) return false
   // The nearer harbour, even when the other basin is the only one left in the list.
@@ -324,6 +339,15 @@ export function stepYachtChallenge(sample: YachtSample, now = performance.now())
 export function stepChallenge(pose: BoatSample, dt: number, now = performance.now()) {
   if (!run || 'yacht' in run || run.phase === 'done') return
   const step = Math.min(Math.max(dt, 0), 0.1)
+  if ('pilot' in run) {
+    if (run.phase === 'missed') return
+    run.phase = stepPilotRun(run.pilot, pose, step)
+    if (run.phase !== 'transfer') {
+      run.finishedAt = now
+      publish()
+    }
+    return
+  }
   const berth = run.phase === 'pickup' ? run.pickup : run.delivery
   if (berth && besidePackage(berth, pose, run.kind)) run.dwell = Math.min(DWELL, run.dwell + step)
   else run.dwell = Math.max(0, run.dwell - step * 3)

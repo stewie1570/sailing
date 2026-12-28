@@ -114,7 +114,13 @@ from Eclipse. A dive may take you all the way across the lake.
 - **Short cruise** — Tie up at the nearer yacht pier, then at the other harbor's yacht
   pier. The next pier lights up when your lines go on.
 
-The sailboat, motorboat and ferry keep their cargo challenges.
+### Motorboat challenges
+
+**Menu → Challenge** gives you an equal chance of a package delivery or a pilot drop-off.
+For a pilot drop-off, follow the moving gold mark to Supriya before she reaches the
+nearest yacht pier. Match her heading and speed beside either gold boarding platform
+amidships. Hold there for three continuous seconds. Falling behind, switching sides or
+stopping resets the countdown. If Supriya docks first, the transfer is missed.
 
 ### Keyboard and controller settings
 

@@ -1,4 +1,5 @@
 import { Vector3 } from 'three'
+import { PLATFORM_FACE, PLATFORM_LENGTH } from '../pilotChallenge'
 import { eclipse } from './expeditionDynamics'
 import { bubbleCenter, bubbleRadii, consoleFace } from './tritonView'
 import { convexXz, type BoatShape, type HullSlice } from './geometry'
@@ -97,6 +98,13 @@ export const eclipseShape = envelope(yacht, 5.9, 82, [
 function boxSlice(x0: number, x1: number, z0: number, z1: number, y0: number, y1: number): HullSlice {
   const left = Math.min(x0, x1), right = Math.max(x0, x1)
   return { y0, y1, xz: new Float32Array([left, z0, right, z0, right, z1, left, z1]) }
+}
+
+// Both platforms and the hull between them form a single solid band.
+export const supriyaShape: BoatShape = {
+  ...eclipseShape,
+  slices: [...eclipseShape.slices, boxSlice(-PLATFORM_FACE, PLATFORM_FACE,
+    -PLATFORM_LENGTH / 2, PLATFORM_LENGTH / 2, -0.3, 0.9)],
 }
 
 function deckHouse(level: number): HullSlice {

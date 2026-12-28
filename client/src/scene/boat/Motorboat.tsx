@@ -14,10 +14,12 @@ import { createMotorDockingTimer } from './docking'
 import { WHEEL_LOCK } from './dynamics'
 import { buildPropeller, buildWheel, WHEEL_RADIUS } from './geometry'
 import { getHelm, updateHelm } from './helm'
+import { eclipseCameraShape, supriyaShape } from './expeditionGeometry'
+import { Pilot, Supriya } from './Supriya'
 import { useHullMotion } from './useHullMotion'
 import { createOutboard, MOTOR_Z, OUTBOARD_LOCK, stepMotor } from './motorDynamics'
 import { buildMotorboat, buildOutboard, MOTOR_CARGO, MOTOR_LIGHTS, MOTOR_WHEEL } from './motorGeometry'
-import { chaseYaw } from './physics'
+import { chaseYaw, diveHeight } from './physics'
 import { activeClaim, freshWreck } from './ram'
 import { publishWheel, publishWheelWorld } from './telemetry'
 import { useLocalHull } from './useLocalHull'
@@ -68,7 +70,7 @@ export function Motorboat({ map, slot = 0 }: { map: MapData; slot?: number }) {
   const { animate, model, lights, stepDocking, motion } = useMotorModel(map)
   const { group, attitude, lines, rideWaves } = motion
   const motor = useRef(createOutboard())
-  const cargo = useChallenge().cargo === 'deck'
+  const { cargo, pilot, phase } = useChallenge()
   const follow = useRef({ x: pose.x, y: 0, z: pose.z, yaw: pose.yaw })
   const camera = useThree(s => s.camera)
   const controls = useThree(s => s.controls) as { target: THREE.Vector3 } | null
@@ -118,7 +120,7 @@ export function Motorboat({ map, slot = 0 }: { map: MapData; slot?: number }) {
     const status = stepDocking(time, wreck.phase === 'sail' ? lines.docks : [], pose, throttle)
     const docking = stepHull(time, delta, follow.current, status, (body, step) => {
       stepMotor(body, drive, throttle, rudder, step, air, status?.state === 'moored')
-    })
+    }, undefined, pilot?.ship, supriyaShape)
     noteLocalShip({
       kind: 'motor', x: pose.x, z: pose.z, yaw: pose.yaw, speed: pose.speed, sway: pose.sway,
       rudder: drive.steering, port: 0, starboard: drive.rpm, sink: wreck.depth, ram: activeClaim(wreck, performance.now()),
@@ -145,17 +147,27 @@ export function Motorboat({ map, slot = 0 }: { map: MapData; slot?: number }) {
       camera.lookAt(controls.target)
       Object.assign(prev, { x: pose.x, y, z: pose.z, yaw })
     }
-    publishChaseBody({ x: pose.x, y, z: pose.z, yaw: pose.yaw, kind: 'motor', shape: world.shape, world })
+    const ship = pilot?.ship
+    publishChaseBody({
+      x: pose.x, y, z: pose.z, yaw: pose.yaw, kind: 'motor', shape: world.shape, world,
+      anchored: ship && {
+        x: ship.x, y: diveHeight(ship.x, ship.z, time), z: ship.z, yaw: ship.yaw, shape: eclipseCameraShape,
+      },
+    })
   })
 
   return (
-    <group ref={group}>
-      <group ref={attitude}>
-        {model}
-        {cargo && <group position={[MOTOR_CARGO.x, MOTOR_CARGO.y + 0.04, MOTOR_CARGO.z]}><Crate /></group>}
+    <>
+      {pilot && <Supriya map={map} pilot={pilot} delivered={phase === 'done'} />}
+      <group ref={group}>
+        <group ref={attitude}>
+          {model}
+          {pilot && phase !== 'done' && <group position={[-0.55, 0.34, -2.2]}><Pilot /></group>}
+          {cargo === 'deck' && <group position={[MOTOR_CARGO.x, MOTOR_CARGO.y + 0.04, MOTOR_CARGO.z]}><Crate /></group>}
+        </group>
+        <primitive object={lines.mesh} />
       </group>
-      <primitive object={lines.mesh} />
-    </group>
+    </>
   )
 }
 
