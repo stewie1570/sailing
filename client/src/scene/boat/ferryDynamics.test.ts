@@ -5,7 +5,7 @@ import { POD_SCREW_OFFSET } from './wash'
 import { swell } from './physics'
 import { boatShape } from './geometry'
 import { stepFerry, type FerryPose } from './ferryDynamics'
-import { BRIDGE_EYE, buildFerry, buildPod, buildPodScrew, ferryShape, POD_Y, POD_Z } from './ferryGeometry'
+import { BRIDGE_EYE, buildFerry, buildPod, buildPodScrew, buildWheelhouse, ferryShape, POD_Y, POD_Z } from './ferryGeometry'
 import { azimuthFromPointer, ferryStickPatch, formatAzimuth, formatOrder, getPods, nudgePod, podFromStick, resetPods, stepPods, updatePods, type StickMemory } from './pods'
 
 function rest(): FerryPose {
@@ -335,6 +335,21 @@ describe('submerged ferry pods', () => {
 })
 
 describe('ferry deck', () => {
+  it('fits the original two static draws and geometry budget', () => {
+    const meshes = [buildFerry(), buildWheelhouse()]
+    let triangles = 0
+    let vertices = 0
+    for (const mesh of meshes) {
+      expect(mesh.material).toBeInstanceOf(THREE.MeshLambertMaterial)
+      expect(mesh.children).toHaveLength(0)
+      triangles += mesh.geometry.getIndex()!.count / 3
+      vertices += mesh.geometry.getAttribute('position').count
+      disposeFerry(mesh)
+    }
+    expect(triangles).toBeLessThanOrEqual(1176)
+    expect(vertices).toBeLessThanOrEqual(1037)
+  })
+
   it('faces upward so the water does not show through', () => {
     const mesh = buildFerry()
     const pos = mesh.geometry.getAttribute('position')
