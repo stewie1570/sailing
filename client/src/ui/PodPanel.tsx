@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { formatAzimuth, setPodDrag, updatePods, usePods, type PodEnd, type Pods } from '../scene/boat/pods'
+import { formatAzimuth, setPodDrag, snapFerryAzimuth, updatePods, usePods, type PodEnd, type Pods } from '../scene/boat/pods'
 import { useController } from '../input/controller'
 import { AzimuthDial } from './AzimuthDial'
 
@@ -16,6 +16,7 @@ function Unit({ end, pods }: { end: PodEnd; pods: Pods }) {
       <header className="pod-name">{name}</header>
       <svg className="pod-dial" viewBox="-80 -80 160 160">
         <AzimuthDial wideNeutral name={name + ' pod'} azimuth={azimuth} thrust={thrust} heading={heading}
+          snapOnRelease={snapFerryAzimuth}
           setAzimuth={value => updatePods({ [azKey]: value })}
           setThrust={value => updatePods({ [thrustKey]: value })}
           onDrag={active => setPodDrag(end, active)} />

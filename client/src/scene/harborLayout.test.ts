@@ -386,11 +386,26 @@ describe('marinas on the shipped chart', () => {
     const shape = hullShape(kind)
     for (const berth of berthsFor(kind)) {
       const origin = chartToWorld(map, berth.px, berth.py)
-      for (let distance = 0; distance <= 55; distance += 5) {
+      const reach = berth.id === 'ferry-east-5' || berth.id === 'ferry-east-6' ? 105 : 55
+      for (let distance = 0; distance <= reach; distance += 5) {
         const travel = berth.kind === 'ferry' ? -distance : distance
         const x = origin.x + travel * Math.sin(berth.yaw)
         const z = origin.z + travel * Math.cos(berth.yaw)
         expect(blocked(world, x, z, berth.yaw, 0, shape), `${berth.id} at ${distance} m`).toBe(false)
+      }
+    }
+  })
+
+  it('keeps the East Harbor ferry approach clear beyond the old north pier', () => {
+    // A narrow shoal can fall between samples of the low-resolution terrain.
+    for (const preset of Object.values(QUALITY_PRESETS)) {
+      const grid = buildTerrain(map, ...preset.terrainSegments)
+      for (let py = 522.5; py < 526; py++) {
+        for (let px = 885.5; px < 896; px++) {
+          const { x, z } = chartToWorld(map, px, py)
+          expect(map.heightAt(x, z)).toBeLessThan(-2)
+          expect(terrainMeshHeight(grid, x, z)).toBeLessThan(-2)
+        }
       }
     }
   })

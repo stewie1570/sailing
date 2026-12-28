@@ -5,7 +5,7 @@ import { POD_SCREW_OFFSET } from './wash'
 import { swell } from './physics'
 import { boatShape } from './geometry'
 import { stepFerry, type FerryPose } from './ferryDynamics'
-import { BRIDGE_EYE, buildFerry, buildPod, buildPodScrew, ferryShape, POD_Y, POD_Z } from './ferryGeometry'
+import { BRIDGE_EYE, buildFerry, buildPod, buildPodScrew, buildWheelhouse, ferryShape, POD_Y, POD_Z } from './ferryGeometry'
 import { azimuthFromPointer, ferryStickPatch, formatAzimuth, formatOrder, getPods, nudgePod, podFromStick, resetPods, stepPods, updatePods, type StickMemory } from './pods'
 
 function rest(): FerryPose {
@@ -74,6 +74,28 @@ describe('azimuth pods', () => {
     const held = ferryStickPatch([0, -1, 0, 0], memory, { bow: true, stern: false })
     expect(held.bowThrust).toBeUndefined()
     expect(memory.bow).toBe(true)
+  })
+
+  it.each([true, false])('snaps each stick once on release with active throttles %s', active => {
+    const memory = { bow: false, stern: false }
+    const idle = { bow: false, stern: false }
+    const current = { ...stopped }
+    const move = (axes: number[]) => {
+      const patch = ferryStickPatch(axes, memory, idle, active, 0.5, current)
+      Object.assign(current, patch)
+      return patch
+    }
+    move([-1, -0.05, 0.05, 1])
+    expect(current.bowAz).toBeCloseTo(Math.atan2(1, 0.05))
+    expect(current.sternAz).toBeCloseTo(Math.atan2(-0.05, -1))
+    const power = current.bowThrust
+    move([0, 0, 0.05, 1])
+    expect(current.bowAz).toBe(Math.PI / 2)
+    expect(current.bowThrust).toBe(active ? 0 : power)
+    expect(current.sternAz).toBeCloseTo(Math.atan2(-0.05, -1))
+    move([0, 0, 0, 0])
+    expect(current.sternAz).toBe(-Math.PI)
+    expect(move([0, 0, 0, 0])).toEqual({})
   })
 
   it('walks a pod lever with the stick and leaves it when the stick centres', () => {
@@ -335,6 +357,21 @@ describe('submerged ferry pods', () => {
 })
 
 describe('ferry deck', () => {
+  it('fits the original two static draws and geometry budget', () => {
+    const meshes = [buildFerry(), buildWheelhouse()]
+    let triangles = 0
+    let vertices = 0
+    for (const mesh of meshes) {
+      expect(mesh.material).toBeInstanceOf(THREE.MeshLambertMaterial)
+      expect(mesh.children).toHaveLength(0)
+      triangles += mesh.geometry.getIndex()!.count / 3
+      vertices += mesh.geometry.getAttribute('position').count
+      disposeFerry(mesh)
+    }
+    expect(triangles).toBeLessThanOrEqual(1176)
+    expect(vertices).toBeLessThanOrEqual(1037)
+  })
+
   it('faces upward so the water does not show through', () => {
     const mesh = buildFerry()
     const pos = mesh.geometry.getAttribute('position')

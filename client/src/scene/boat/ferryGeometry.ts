@@ -21,6 +21,10 @@ export { POD_Z }
 const HALF = FERRY_LOA / 2 - 1.4
 const BEAM = FERRY_BEAM / 2 - 0.15
 const DECK = 2.12
+// The parallel sides end three hull sections in from either end.
+const SECTIONS = 16
+const END_SECTIONS = 3
+const STRAIGHT = HALF * (1 - 2 * END_SECTIONS / SECTIONS)
 
 export const FERRY_HALF_LEN = HALF
 export const FERRY_HALF_BEAM = BEAM
@@ -42,17 +46,17 @@ export const BRIDGE_EYE = { x: 2.55, y: HOUSE.y0 + 1.2, z: 0.3 }
 /** Middle of the three cars on the open lane, clear of the wheelhouse. */
 export const FERRY_CARGO = { x: -2.4, y: DECK + 0.02, z: -2 }
 
-const BLUE: RGB = [0.22, 0.55, 0.78]
-const BLUE_DARK: RGB = [0.13, 0.38, 0.58]
+const BLUE: RGB = [0.035, 0.27, 0.51]
+const BLUE_DARK: RGB = [0.018, 0.065, 0.12]
 const WHITE: RGB = [0.93, 0.94, 0.95]
 const DECK_GREY: RGB = [0.55, 0.57, 0.6]
-const WINDOW: RGB = [0.1, 0.16, 0.22]
+const WINDOW: RGB = [0.012, 0.037, 0.06]
 const RAIL: RGB = [0.86, 0.88, 0.9]
-const RED: RGB = [0.78, 0.16, 0.13]
+const RED: RGB = [1, 0.095, 0.014]
 const YELLOW: RGB = [0.9, 0.74, 0.16]
-const LANE: RGB = [0.78, 0.74, 0.46]
+const LANE: RGB = [1, 0.67, 0.06]
 const METAL: RGB = [0.28, 0.3, 0.33]
-const METAL_DARK: RGB = [0.16, 0.17, 0.19]
+const METAL_DARK: RGB = [0.045, 0.055, 0.065]
 
 function smoothstep(e0: number, e1: number, x: number) {
   const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)))
@@ -72,7 +76,7 @@ const POD_FLAT = -0.35
 function hullPoint(u: number, level: number) {
   const z = -HALF + u * 2 * HALF
   const zAbs = Math.abs(z)
-  const taper = 1 - 0.34 * smoothstep(13.5, HALF, zAbs)
+  const taper = 1 - 0.34 * smoothstep(STRAIGHT, HALF, zAbs)
   // Bring the floor up before each mounting plate so the inboard
   // blade tip clears it even when the pod points back towards midships.
   const bottom = -1.48 + (POD_FLAT + 1.48) * smoothstep(POD_Z / 2, POD_Z, zAbs)
@@ -89,7 +93,7 @@ function hullColor(y: number): RGB {
 }
 
 function addHull(g: Geo) {
-  const U = 16
+  const U = SECTIONS
   const V = DECK_EDGE
   const grid: number[][] = []
   for (let i = 0; i <= U; i++) {
@@ -131,25 +135,33 @@ function addHull(g: Geo) {
  * through. Shared corners at one height make a single plate.
  */
 function addDeck(g: Geo) {
-  const U = 16
+  const U = SECTIONS
   const deckY = DECK + 0.02
   const edge: { x: number; y: number; z: number }[] = []
-  const center: number[] = []
-  const starboard: number[] = []
-  const port: number[] = []
-  for (let i = 0; i <= U; i++) {
-    const p = hullPoint(i / U, DECK_EDGE)
-    edge.push(p)
-    center.push(vert(g, 0, deckY, p.z, DECK_GREY))
-    starboard.push(vert(g, p.x, deckY, p.z, DECK_GREY))
-    port.push(vert(g, -p.x, deckY, p.z, DECK_GREY))
+  for (let i = 0; i <= U; i++) edge.push(hullPoint(i / U, DECK_EDGE))
+
+  // Lay the lane and its paint flush in the straight section. Overlaid
+  // faces flicker on shallow views and put the cars below the road.
+  const point = (x: number, z: number, color: RGB) => vert(g, x, deckY, z, color)
+  const lane = FERRY_CARGO.x
+  const strip = (left: number, right: number, color: RGB) => {
+    quad(g, point(left, -STRAIGHT, color), point(left, STRAIGHT, color),
+      point(right, STRAIGHT, color), point(right, -STRAIGHT, color))
   }
-  for (let i = 0; i < U; i++) {
-    // Front faces point up. The other order is culled, so the water shows through.
-    quad(g, center[i], center[i + 1], starboard[i + 1], starboard[i])
-    quad(g, port[i], port[i + 1], center[i + 1], center[i])
+  strip(-BEAM, lane - 1.88, DECK_GREY)
+  strip(lane - 1.88, lane - 1.72, LANE)
+  strip(lane - 1.72, lane + 1.72, METAL)
+  strip(lane + 1.72, lane + 1.88, LANE)
+  strip(lane + 1.88, BEAM, DECK_GREY)
+
+  for (const end of [edge.slice(0, END_SECTIONS + 1), edge.slice(-END_SECTIONS - 1)]) {
+    for (let i = 0; i < END_SECTIONS; i++) {
+      const a = end[i], b = end[i + 1]
+      quad(g, point(-a.x, a.z, DECK_GREY), point(-b.x, b.z, DECK_GREY),
+        point(b.x, b.z, DECK_GREY), point(a.x, a.z, DECK_GREY))
+    }
+    addGunwaleLip(g, end, deckY)
   }
-  addGunwaleLip(g, edge, deckY)
 }
 
 /** Close the wedge where the bow and stern gunwales rise above the plate. */
@@ -161,53 +173,46 @@ function addGunwaleLip(g: Geo, edge: { x: number; y: number; z: number }[], deck
       low.push(vert(g, side * p.x, deckY, p.z, WHITE))
       high.push(vert(g, side * p.x, Math.max(p.y, deckY), p.z, WHITE))
     }
-    for (let i = 0; i < edge.length - 1; i++) {
-      if (edge[i].y <= deckY + 1e-3 && edge[i + 1].y <= deckY + 1e-3) continue
-      if (side > 0) {
-        quad(g, low[i], low[i + 1], high[i + 1], high[i])
-        quad(g, low[i], high[i], high[i + 1], low[i + 1])
-      } else {
-        quad(g, low[i], high[i], high[i + 1], low[i + 1])
-        quad(g, low[i], low[i + 1], high[i + 1], high[i])
-      }
+    for (let i = 0; i < low.length - 1; i++) {
+      quad(g, low[i], low[i + 1], high[i + 1], high[i])
+      quad(g, low[i], high[i], high[i + 1], low[i + 1])
     }
   }
 }
 
-const STEEL: RGB = [0.62, 0.64, 0.66]
-
-/** One sloping plate at each end. No cheeks, so there is nothing that shows from only one side. */
+/** Loading plates with painted curbs and transverse traction strips. */
 function addRamps(g: Geo) {
   for (const end of [1, -1]) {
-    const zIn = end * (HALF - 1.6)
-    const zOut = end * (HALF + 1.55)
-    const yIn = DECK + 0.08
-    const yOut = yIn - 0.42
-    const x = 5.05
-    const lip = x * 0.92
-    const a = vert(g, -x, yIn, zIn, STEEL)
-    const b = vert(g, x, yIn, zIn, STEEL)
-    const c = vert(g, lip, yOut, zOut, STEEL)
-    const d = vert(g, -lip, yOut, zOut, STEEL)
-    if (end > 0) quad(g, a, d, c, b)
-    else quad(g, a, b, c, d)
+    const plate = (left: number, right: number, start: number, stop: number, color: RGB) => {
+      const point = (x: number, t: number) => {
+        const y = DECK + 0.12 - 0.38 * t
+        return vert(g, x * (1 - 0.08 * t), y, end * (HALF - 0.45 + 2 * t), color)
+      }
+      const a = point(left, start), b = point(right, start)
+      const c = point(right, stop), d = point(left, stop)
+      if (end > 0) quad(g, a, d, c, b)
+      else quad(g, a, b, c, d)
+    }
+    for (const side of [-1, 1]) plate(side * 4.8 - 0.16, side * 4.8 + 0.16, 0, 1, YELLOW)
+    for (let i = 0; i < 7; i++) {
+      plate(-4.64, 4.64, i / 7, (i + 1) / 7, i % 2 ? METAL_DARK : METAL)
+    }
   }
 }
 
-/** One face, normal following a, b, c. Used for glass that should not be seen from inside. */
-function addPane(
-  g: Geo,
-  ax: number, ay: number, az: number,
-  bx: number, by: number, bz: number,
-  cx: number, cy: number, cz: number,
-  dx: number, dy: number, dz: number,
-  color: RGB,
-) {
-  const a = vert(g, ax, ay, az, color)
-  const b = vert(g, bx, by, bz, color)
-  const c = vert(g, cx, cy, cz, color)
-  const d = vert(g, dx, dy, dz, color)
-  quad(g, a, b, c, d)
+/** Flat reflective bands on an open ring, with no transparent material. */
+function addLifebuoy(g: Geo, x: number, y: number, z: number, side: number) {
+  const point = (i: number, r: number, color: RGB) => {
+    const a = (i - 0.5) * Math.PI / 6
+    return vert(g, x, y + r * Math.cos(a), z + side * r * Math.sin(a), color)
+  }
+  for (let i = 0; i < 12; i += 3) {
+    quad(g, point(i, 0.23, WHITE), point(i, 0.42, WHITE),
+      point(i + 1, 0.42, WHITE), point(i + 1, 0.23, WHITE))
+    const inner = point(i + 2, 0.23, RED), outer = point(i + 2, 0.42, RED)
+    quad(g, point(i + 1, 0.23, RED), point(i + 1, 0.42, RED), outer, inner)
+    quad(g, inner, outer, point(i + 3, 0.42, RED), point(i + 3, 0.23, RED))
+  }
 }
 
 /**
@@ -218,34 +223,47 @@ function addHouse(g: Geo) {
   const { x0, x1, z0, z1, y0, y1 } = HOUSE
   const cx = (x0 + x1) / 2
   const cz = (z0 + z1) / 2
-  const wy0 = y0 + 1.02
-  const wy1 = y0 + 1.86
-  const o = 0.04
   addBox(g, cx, (y0 + y1) / 2, cz, x1 - x0, y1 - y0, z1 - z0, WHITE)
-  addPane(g, x0 + 0.4, wy0, z1 + o, x1 - 0.4, wy0, z1 + o, x1 - 0.4, wy1, z1 + o, x0 + 0.4, wy1, z1 + o, WINDOW)
-  addPane(g, x1 - 0.4, wy0, z0 - o, x0 + 0.4, wy0, z0 - o, x0 + 0.4, wy1, z0 - o, x1 - 0.4, wy1, z0 - o, WINDOW)
-  addPane(g, x1 + o, wy0, z0 + 3.5, x1 + o, wy0, z0 + 1.3, x1 + o, wy1, z0 + 1.3, x1 + o, wy1, z0 + 3.5, WINDOW)
-  addPane(g, x1 + o, wy0, z1 - 1.15, x1 + o, wy0, cz + 0.4, x1 + o, wy1, cz + 0.4, x1 + o, wy1, z1 - 1.15, WINDOW)
-  addPane(g, x0 - o, wy0, -3.5, x0 - o, wy0, -1.5, x0 - o, wy1, -1.5, x0 - o, wy1, -3.5, WINDOW)
-  addPane(g, x0 - o, y0 + 0.08, 0.55, x0 - o, y0 + 0.08, 1.55, x0 - o, y0 + 1.95, 1.55, x0 - o, y0 + 1.95, 0.55, METAL_DARK)
+  addBox(g, cx, y0 + 0.28, cz, x1 - x0 + 0.08, 0.56, z1 - z0 + 0.08, BLUE)
+  // A sky tint along the upper glass edge reads as a reflection in the same draw.
+  const sky: RGB = [0.12, 0.32, 0.42]
+  const windows = (x: number, z: number, dx: number, dz: number, count: number) => {
+    for (let i = 0; i < count; i++) {
+      const a = (i + 0.055) / count, b = (i + 0.945) / count
+      quad(g,
+        vert(g, x + dx * a, y0 + 0.92, z + dz * a, WINDOW),
+        vert(g, x + dx * b, y0 + 0.92, z + dz * b, WINDOW),
+        vert(g, x + dx * b, y0 + 2.16, z + dz * b, sky),
+        vert(g, x + dx * a, y0 + 2.16, z + dz * a, sky))
+    }
+  }
+  for (const end of [1, -1]) {
+    windows(cx - end * 1.84, end > 0 ? z1 + 0.045 : z0 - 0.045, end * 3.68, 0, 3)
+    const start = end > 0 ? z1 - 0.2 : z0 + 3.8
+    windows(x1 + 0.045, start, 0, -3.6, 3)
+    windows(x0 - 0.045, start - 3.6, 0, 3.6, 3)
+  }
+  addBox(g, x0 - 0.04, y0 + 1.06, cz, 0.12, 2.12, 1.05, METAL_DARK)
+  addLifebuoy(g, x1 + 0.08, y0 + 1.36, cz, 1)
   addBox(g, cx, y1 - 0.08, cz, x1 - x0 + 0.22, 0.16, z1 - z0 + 0.36, BLUE)
   addBox(g, cx, y1 + 0.06, cz, x1 - x0 + 0.42, 0.1, z1 - z0 + 0.55, WHITE)
-  addCylinderBetween(g, 3.15, y1 + 0.12, -1.4, 3.15, y1 + 0.85, -1.4, 0.06, METAL)
+  addCylinderBetween(g, 3.15, y1 + 0.12, -1.4, 3.15, y1 + 0.85, -1.4, 0.06, METAL, { sides: 4 })
   addCylinderBetween(g, 3.15, y1 + 0.82, -1.4, 3.15, y1 + 1.05, -1.4, 0.38, WHITE)
   addCylinderBetween(g, 1.7, y1 + 0.1, -3.2, 1.7, y1 + 1.55, -3.2, 0.16, METAL_DARK)
-  addCylinderBetween(g, 2.5, y1 + 0.12, 1.6, 2.5, y1 + 2.7, 1.6, 0.07, METAL)
-  addCylinderBetween(g, 2.05, y1 + 0.14, 3.4, 2.05, y1 + 1.7, 3.4, 0.03, METAL_DARK)
-  addCylinderBetween(g, x1 - 0.55, y0 + 1.05, z1 + 0.12, x1 - 0.55, y0 + 1.05, z1 + 0.24, 0.32, RED)
-  addCylinderBetween(g, x1 - 0.55, y0 + 1.05, z1 + 0.15, x1 - 0.55, y0 + 1.05, z1 + 0.26, 0.16, WHITE)
+  addCylinderBetween(g, 2.5, y1 + 0.12, 1.6, 2.5, y1 + 2.7, 1.6, 0.07, METAL, { sides: 4 })
+  addCylinderBetween(g, 2.05, y1 + 0.14, 3.4, 2.05, y1 + 1.7, 3.4, 0.03, METAL_DARK, { sides: 4 })
+  addBox(g, 2.5, y1 + 1.92, 1.6, 2.2, 0.11, 0.14, WHITE)
+  addBox(g, 2.5, y1 + 2.1, 1.6, 0.72, 0.24, 0.4, METAL_DARK)
 }
 
 function addDressing(g: Geo) {
-  // Lane paint on the vehicle deck, clear of the grey used for the deck planks.
-  for (const x of [-1.55, -3.55]) {
-    addBox(g, x, DECK + 0.045, -1, 0.1, 0.03, 28, LANE)
+  // Rubber rubbing strakes along the parallel sides.
+  for (const side of [-1, 1]) {
+    addBox(g, side * (BEAM - 0.07), 1.52, 0, 0.24, 0.32, 2 * STRAIGHT, METAL_DARK)
   }
   for (const z of [-12, 0, 12]) {
-    addCylinderBetween(g, -4.7, DECK, z, -4.7, DECK + 0.55, z, 0.12, METAL)
+    addCylinderBetween(g, -4.9, DECK, z, -4.9, DECK + 0.5, z, 0.16, METAL_DARK, { sides: 5 })
+    addBox(g, -4.9, DECK + 0.52, z, 0.45, 0.1, 0.45, YELLOW)
   }
 }
 
@@ -273,24 +291,19 @@ export const FERRY_LIGHTS = {
 
 function addRails(g: Geo) {
   for (const side of [1, -1]) {
-    const pts: { x: number; y: number; z: number }[] = []
     for (const z of RAIL_POSTS) {
       const p = railPost(z)
       const x = side * p.x
-      const y0 = p.y
-      const y1 = y0 + 1.05
-      addCylinderBetween(g, x, y0, z, x, y1, z, 0.045, RAIL)
-      pts.push({ x, y: y1, z })
+      addCylinderBetween(g, x, p.y, z, x, p.y + 1.05, z, 0.06, RAIL, { sides: 4 })
     }
-    for (let i = 0; i < pts.length - 1; i++) {
-      const a = pts[i]
-      const b = pts[i + 1]
-      addCylinderBetween(g, a.x, a.y, a.z, b.x, b.y, b.z, 0.028, RAIL)
+    // Span the straight run in one piece, following the taper at the stern.
+    for (const height of [0.52, 1.05]) {
+      const bend = railPost(RAIL_POSTS[1])
+      const y = bend.y + height
+      addCylinderBetween(g, side * aft.x, y, aft.z, side * bend.x, y, bend.z, 0.045, RAIL, { sides: 4 })
+      addCylinderBetween(g, side * bend.x, y, bend.z, side * fore.x, y, fore.z, 0.045, RAIL, { sides: 4 })
     }
-  }
-  // A few rings along the starboard lane, where the photo shows them.
-  for (const z of [-8, 0, 8]) {
-    addCylinderBetween(g, -5.35, DECK + 1.15, z, -5.35, DECK + 1.15, z + 0.08, 0.28, RED)
+    addLifebuoy(g, side * BEAM, DECK + 0.65, -7, side)
   }
 }
 
