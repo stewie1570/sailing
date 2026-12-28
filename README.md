@@ -319,6 +319,8 @@ When a suitable dock is within reach, **dockable** appears in orange below the s
 
 Keep the boat in range with little turn for the **3.5-second countdown**. The lines go on automatically, and cargo can then move. Leaving range, speeding up or turning too quickly resets the countdown. Applying thrust or raising a sail resets the countdown or casts off if already tied up.
 
+Choose **Single player** for solo sailing and lessons or **Multiplayer** to host or join a room. Switching tabs keeps your boat, name and room code.
+
 - **Sail alone** never opens a socket. The boat, the breeze, and the chart stay on this device.
 - **Host a room** picks a 4-character code. That browser is the source of truth for the room: who is in it, and the breeze. It is also the source of truth for the host's own boat.
 - **Join** uses the code. Each guest is the source of truth for their own boat and publishes it into the room. Up to 8 sailors.

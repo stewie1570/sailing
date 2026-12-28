@@ -46,6 +46,25 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as playwright:
     page.get_by_text("Download update").click()
     page.get_by_text("Up to date", exact=False).wait_for()
 
+    solo = page.get_by_role("tab", name="Single player")
+    multi = page.get_by_role("tab", name="Multiplayer")
+    assert solo.get_attribute("aria-selected") == "true"
+    assert page.get_by_text("Host a room").is_hidden()
+    page.get_by_label("Your name").fill("Morgan")
+    page.get_by_role("radio", name="Motorboat").click()
+    page.get_by_role("button", name="Learn to Sail").click()
+    page.get_by_role("button", name="Menu", exact=True).click()
+    solo.press("ArrowRight")
+    assert multi.evaluate("tab => tab === document.activeElement")
+    assert page.get_by_text("Sail alone", exact=True).is_hidden()
+    page.get_by_label("Room code").fill("ABCD")
+    multi.press("ArrowLeft")
+    assert page.get_by_label("Room code").is_hidden()
+    assert page.get_by_label("Your name").input_value() == "Morgan"
+    assert page.get_by_role("radio", name="Motorboat").get_attribute("aria-checked") == "true"
+    multi.click()
+    assert page.get_by_label("Room code").input_value() == "ABCD"
+
     # This server serves static files only. SignalR negotiation fails even
     # though the browser reports that the network is available.
     page.get_by_text("Host a room").click()
@@ -63,14 +82,18 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as playwright:
     context.set_offline(True)
     page.reload()
     page.get_by_text("Version v1.0.1.41").wait_for()
+    multi.click()
     page.get_by_text("Host a room").click()
     page.get_by_role("alert").filter(has_text="You’re offline").wait_for()
     page.reload()
+    multi.click()
     page.get_by_label("Room code").fill("ABCD")
     page.get_by_role("button", name="Join", exact=True).click()
     page.get_by_role("alert").filter(has_text="You’re offline").wait_for()
     page.get_by_text("Download update").click()
     page.get_by_text("Reconnect to check for updates", exact=False).wait_for()
+    solo.click()
+    assert page.get_by_role("alert").count() == 0
     page.get_by_text("Sail alone", exact=True).click()
     page.locator(".hud-bottom").filter(has_not_text="Loading chart").wait_for(state="attached")
     page.locator("canvas").first.wait_for()

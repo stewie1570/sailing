@@ -1,8 +1,8 @@
-import { OfflineFooter } from './OfflineFooter'
 import { useState } from 'react'
 import { cleanName, filterCodeInput, isRoomCode } from '../net/protocol'
-import { hostGame, joinGame, leaveGame, sailAlone, useSession } from '../net/session'
+import { dismissMenuMessage, hostGame, joinGame, leaveGame, sailAlone, useSession } from '../net/session'
 import { setVessel, useVessel } from '../scene/boat/vessel'
+import { OfflineFooter } from './OfflineFooter'
 
 const vesselArt = {
   sail: <>
@@ -29,7 +29,21 @@ const vesselArt = {
   </>,
 }
 
-export function Menu({ onLearn, hidden = false }: { onLearn: () => void; hidden?: boolean }) {
+const modes = [
+  ['solo', 'Single player'],
+  ['multi', 'Multiplayer'],
+] as const
+
+export type MenuMode = typeof modes[number][0]
+
+interface MenuProps {
+  mode: MenuMode
+  onModeChange: (mode: MenuMode) => void
+  onLearn: () => void
+  hidden?: boolean
+}
+
+export function Menu({ mode, onModeChange, onLearn, hidden = false }: MenuProps) {
   const session = useSession()
   const vessel = useVessel()
   const [name, setName] = useState(session.name)
@@ -38,111 +52,143 @@ export function Menu({ onLearn, hidden = false }: { onLearn: () => void; hidden?
   const joining = connecting && session.role === 'guest'
   const hosting = connecting && session.role === 'host'
 
+  function selectMode(next: MenuMode) {
+    if (next === mode || connecting) return
+    dismissMenuMessage()
+    onModeChange(next)
+  }
+
   return (
     <div className="menu" hidden={hidden}>
       <div className="menu-sky" />
       <div className="menu-stack">
-      <div className="menu-card">
-        <p className="menu-kicker">Sailing and docking</p>
-        <h1>Lake Windermere</h1>
-        <p className="menu-lead">Sail on your own, or share the lake with a four-character code.</p>
+        <div className="menu-card">
+          <p className="menu-kicker">Sailing and docking</p>
+          <h1>Lake Windermere</h1>
+          <div className="menu-tabs" role="tablist" aria-label="Play mode">
+            {modes.map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                id={`tab-${id}`}
+                aria-controls={`panel-${id}`}
+                aria-selected={mode === id}
+                tabIndex={mode === id ? 0 : -1}
+                disabled={connecting}
+                onClick={() => selectMode(id)}
+                onKeyDown={(event) => {
+                  let next: MenuMode
+                  if (event.key === 'Home') next = 'solo'
+                  else if (event.key === 'End') next = 'multi'
+                  else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') next = id === 'solo' ? 'multi' : 'solo'
+                  else return
+                  event.preventDefault()
+                  selectMode(next)
+                  document.getElementById(`tab-${next}`)?.focus()
+                }}
+              >
+                <svg aria-hidden="true" viewBox="0 0 24 24">
+                  <g transform={id === 'solo' ? 'translate(3 0)' : undefined}>
+                    <circle cx="9" cy="7" r="3.5" />
+                    <path d="M2 20v-1a7 6 0 0 1 14 0v1" />
+                  </g>
+                  {id === 'multi' && <path d="M16 4a3.5 3.5 0 0 1 0 6.5M18 14q4 1 4 6" />}
+                </svg>
+                {label}
+              </button>
+            ))}
+          </div>
 
-        <div className="menu-vessel" role="radiogroup" aria-label="Boat">
-          {([['sail', 'Sailboat'], ['motor', 'Motorboat'], ['ferry', 'Vehicle ferry'],
-            ['eclipse', 'M/Y Eclipse + Triton 3300/6']] as const).map(([kind, label]) => (
-            <button
-              key={kind}
-              type="button"
-              role="radio"
-              aria-checked={vessel === kind}
-              className={vessel === kind ? 'on' : ''}
-              disabled={connecting}
-              onClick={() => setVessel(kind)}
-            >
-              <svg aria-hidden="true" viewBox="0 0 72 46">{vesselArt[kind]}</svg>
-              {label}
-            </button>
-          ))}
-        </div>
+          <div className="menu-vessel" role="radiogroup" aria-label="Boat">
+            {([['sail', 'Sailboat'], ['motor', 'Motorboat'], ['ferry', 'Vehicle ferry'],
+              ['eclipse', 'M/Y Eclipse + Triton 3300/6']] as const).map(([kind, label]) => (
+              <button
+                key={kind}
+                type="button"
+                role="radio"
+                aria-checked={vessel === kind}
+                className={vessel === kind ? 'on' : ''}
+                disabled={connecting}
+                onClick={() => setVessel(kind)}
+              >
+                <svg aria-hidden="true" viewBox="0 0 72 46">{vesselArt[kind]}</svg>
+                {label}
+              </button>
+            ))}
+          </div>
 
-        <label className="menu-field">
-          <span>Your name</span>
-          <input
-            value={name}
-            maxLength={16}
-            autoComplete="nickname"
-            enterKeyHint="done"
-            disabled={connecting}
-            placeholder="Sailor"
-            onChange={(event) => setName(cleanName(event.target.value))}
-          />
-        </label>
-
-        {session.notice && <p className="menu-notice" role="status">{session.notice}</p>}
-        {session.error && <p className="menu-error" role="alert">{session.error}</p>}
-
-        <button
-          type="button"
-          className="menu-go"
-          disabled={connecting}
-          onClick={() => sailAlone(name)}
-        >
-          Sail alone
-        </button>
-
-        <div className="menu-or">or a room</div>
-
-        <button
-          type="button"
-          className="menu-choice"
-          disabled={connecting}
-          onClick={() => void hostGame(name)}
-        >
-          {hosting ? `Opening ${session.code}` : 'Host a room'}
-        </button>
-
-        <form
-          className="menu-join"
-          onSubmit={(event) => {
-            event.preventDefault()
-            if (connecting || !isRoomCode(code)) return
-            void joinGame(name, code)
-          }}
-        >
-          <label className="menu-field menu-code">
-            <span>Room code</span>
+          <label className="menu-field">
+            <span>Your name</span>
             <input
-              value={code}
-              maxLength={4}
-              autoCapitalize="characters"
-              autoCorrect="off"
-              spellCheck={false}
-              enterKeyHint="go"
+              value={name}
+              maxLength={16}
+              autoComplete="nickname"
+              enterKeyHint="done"
               disabled={connecting}
-              placeholder="ABCD"
-              aria-label="Room code"
-              onChange={(event) => setCode(filterCodeInput(event.target.value))}
+              placeholder="Sailor"
+              onChange={(event) => setName(cleanName(event.target.value))}
             />
           </label>
-          <button type="submit" className="menu-choice" disabled={connecting || !isRoomCode(code)}>
-            {joining ? 'Joining' : 'Join'}
-          </button>
-        </form>
 
-        {connecting && (
-          <button type="button" className="menu-quiet" onClick={() => void leaveGame()}>
-            Cancel
-          </button>
-        )}
+          {session.notice && <p className="menu-notice" role="status">{session.notice}</p>}
+          {session.error && <p className="menu-error" role="alert">{session.error}</p>}
 
-        <p className="menu-foot">
-          The host keeps the room. Each sailor steers their own boat.
-        </p>
-        <OfflineFooter disabled={connecting} />
-      </div>
-      <button type="button" className="menu-learn" disabled={connecting} onClick={onLearn}>
-        Learn to Sail! ⛵️
-      </button>
+          <div role="tabpanel" id="panel-solo" aria-labelledby="tab-solo" hidden={mode !== 'solo'}>
+            <button type="button" className="menu-go" onClick={() => sailAlone(name)}>
+              Sail alone
+            </button>
+            <button type="button" className="menu-choice menu-learn" onClick={onLearn}>
+              Learn to Sail! ⛵️
+            </button>
+          </div>
+
+          <div role="tabpanel" id="panel-multi" aria-labelledby="tab-multi" hidden={mode !== 'multi'}>
+            <button
+              type="button"
+              className="menu-go"
+              disabled={connecting}
+              onClick={() => void hostGame(name)}
+            >
+              {hosting ? `Opening ${session.code}` : 'Host a room'}
+            </button>
+
+            <form
+              className="menu-join"
+              onSubmit={(event) => {
+                event.preventDefault()
+                if (connecting || !isRoomCode(code)) return
+                void joinGame(name, code)
+              }}
+            >
+              <label className="menu-field menu-code">
+                <span>Room code</span>
+                <input
+                  value={code}
+                  maxLength={4}
+                  autoCapitalize="characters"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  enterKeyHint="go"
+                  disabled={connecting}
+                  placeholder="ABCD"
+                  aria-label="Room code"
+                  onChange={(event) => setCode(filterCodeInput(event.target.value))}
+                />
+              </label>
+              <button type="submit" className="menu-choice" disabled={connecting || !isRoomCode(code)}>
+                {joining ? 'Joining' : 'Join'}
+              </button>
+            </form>
+
+            {connecting && (
+              <button type="button" className="menu-quiet" onClick={() => void leaveGame()}>
+                Cancel
+              </button>
+            )}
+          </div>
+          <OfflineFooter disabled={connecting} />
+        </div>
       </div>
     </div>
   )

@@ -91,7 +91,7 @@ it('keeps the menu usable offline without starting a socket', async () => {
   await hostGame('Sam')
   expect(sessionSnapshot().error).toContain('offline')
   await joinGame('Sam', 'ABCD')
-  expect(sessionSnapshot().error).toContain('Sail alone')
+  expect(sessionSnapshot().error).toContain('Single player')
   expect(start).not.toHaveBeenCalled()
   sailAlone('Sam')
   expect(sessionSnapshot()).toMatchObject({ role: 'solo', error: null })

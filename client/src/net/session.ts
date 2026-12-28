@@ -109,6 +109,10 @@ function update(patch: Partial<SessionState>) {
   listeners.forEach((listener) => listener())
 }
 
+export function dismissMenuMessage() {
+  update({ notice: null, error: null })
+}
+
 export function myPlayerId(): string {
   return state.playerId
 }
@@ -437,8 +441,8 @@ function resetMatch(notice: string | null, error: string | null = null) {
   })
 }
 
-const offlineRoom = 'You’re offline. Reconnect to host or join a room, or choose Sail alone.'
-const unavailableRoom = 'Couldn’t reach the multiplayer server. Try again or choose Sail alone.'
+const offlineRoom = 'You’re offline. Reconnect to host or join a room, or switch to Single player.'
+const unavailableRoom = 'Couldn’t reach the multiplayer server. Try again or switch to Single player.'
 
 function offline() {
   return typeof navigator !== 'undefined' && navigator.onLine === false
@@ -777,7 +781,7 @@ function wire(conn: signalR.HubConnection) {
   })
   conn.onclose(() => {
     if (connection !== conn) return
-    roomFailed('Lost the multiplayer connection. Try rejoining or choose Sail alone.')
+    roomFailed('Lost the multiplayer connection. Try rejoining or switch to Single player.')
   })
 }
 
@@ -797,7 +801,7 @@ async function reenter(conn: signalR.HubConnection) {
     }
   } catch {
     if (connection === conn && conn.state === signalR.HubConnectionState.Connected) {
-      roomFailed('Couldn’t rejoin the room. Check with the host or choose Sail alone.')
+      roomFailed('Couldn’t rejoin the room. Check with the host or switch to Single player.')
     }
   }
 }
