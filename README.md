@@ -44,6 +44,55 @@ Regenerate map assets after editing `tools/mapgen/mapgen.mjs` or the source char
 cd tools/mapgen && npm install && npm run build   # writes client/public/map/*
 ```
 
+## Offline play and updates
+
+Open the production game over HTTPS (or localhost) and wait for **Ready for offline play**.
+Reopen the same address in that browser to use **Sail alone** and **Learn to Sail!** offline.
+Hosting and joining rooms require a connection. Clearing site data or browser storage eviction
+removes the offline copy. The Vite dev server skips worker registration.
+
+Choose **Download update** on the main menu while online. Once the new worker has verified
+and cached the full build, choose **Restart to update**. Browsers may also check in the
+background and activate a downloaded version after all game tabs close. A failed download
+leaves the current game available. Deploy the whole output together, including `sw.js`,
+without rewriting files (the worker checks their contents). Serve `sw.js` without a long
+CDN cache lifetime.
+
+If multiplayer is unavailable, the menu suggests reconnecting or choosing **Sail alone**.
+After a disconnect, the game retries automatically. Guests wait for a fresh roster from
+the host before showing a successful reconnection. If the room cannot be restored,
+the game returns to the menu.
+
+### Version numbers
+
+The menu, release tag and build artifact use `vMAJOR.MINOR.PATCH.BUILD`, for example
+`v1.0.3.382`. The major and minor numbers start at 1 and 0.
+
+- **Patch** counts integrations into `main` since PR #100. The first-parent history counts
+  merge commits and GitHub squash titles ending in `(#123)` once each. Direct pushes,
+  branch builds and PR test merges leave it unchanged. Use merge commits or keep the
+  standard squash title so Git can identify the integration.
+- **Build** is the GitHub Actions workflow run number across pushes and PRs. Each new
+  run increments it. Retrying the same run retains its number. Successful pushes to
+  `main` upload the built `wwwroot` and publish the matching Git tag.
+- A clean checkout of a release uses its exact Git tag. Builds without an explicit
+  `GAME_VERSION` or exact tag use the build time in Unix milliseconds for the last
+  number. This keeps independent branch deployments distinct even on fresh machines.
+  The version stays fixed when the game is downloaded, restarted or played offline.
+- Docker excludes Git metadata. Without a build argument, the image uses
+  `v1.0.0.<build time>`. To match a specific release's patch and build numbers,
+  pass its tag to Docker from a tagged checkout as shown below.
+
+```bash
+export GAME_VERSION="$(git describe --tags --exact-match --match 'v[0-9]*.*.*.*')"
+docker build --build-arg GAME_VERSION -t sailing .
+# or: docker compose up --build
+```
+
+To run the offline regression test after `npm ci` in `client/`, install Python Playwright
+and Chromium (`python -m pip install playwright`, `python -m playwright install chromium`).
+Run `python tools/test_offline.py` from the repo root.
+
 ## Eclipse and Triton
 
 Choose **M/Y Eclipse + Triton 3300/6** before starting a solo outing or joining a room.
@@ -273,6 +322,8 @@ When a suitable dock is within reach, **dockable** appears in orange below the s
 - **Ferry** — Approach a ferry terminal bow or stern first, or lie alongside a terminal wall. Centre both pod levers and slow to about 0.4 knots or less. To load or unload cars, bring a ramp up to the marked landing.
 
 Keep the boat in range with little turn for the **3.5-second countdown**. The lines go on automatically, and cargo can then move. Leaving range, speeding up or turning too quickly resets the countdown. Applying thrust or raising a sail resets the countdown or casts off if already tied up.
+
+Choose **Single player** for solo sailing and lessons or **Multiplayer** to host or join a room. Switching tabs keeps your boat, name and room code.
 
 - **Sail alone** never opens a socket. The boat, the breeze, and the chart stay on this device.
 - **Host a room** picks a 4-character code. That browser is the source of truth for the room: who is in it, and the breeze. It is also the source of truth for the host's own boat.

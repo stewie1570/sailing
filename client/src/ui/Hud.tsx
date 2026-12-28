@@ -154,7 +154,9 @@ function RoomChip() {
   return (
     <div className="room-chip">
       <div>
-        <div className="room-kicker">{session.role === 'host' ? 'Hosting' : 'Aboard'}</div>
+        <div className="room-kicker" role="status">
+          {session.link === 'down' ? 'Reconnecting…' : session.role === 'host' ? 'Hosting' : 'Aboard'}
+        </div>
         <div className="room-code">{session.code}</div>
       </div>
       <button

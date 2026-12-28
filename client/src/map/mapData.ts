@@ -168,6 +168,9 @@ export function loadMapData(anisotropy = 2): Promise<MapData> {
       classes[i] = d[i * 4 + 2]
     }
     return new MapData(json, heights, classes, trees, { color, waterDepth, detail, waterNormal })
-  })()
+  })().catch(error => {
+    cached = null // A later launch can retry after the connection recovers.
+    throw error
+  })
   return cached
 }

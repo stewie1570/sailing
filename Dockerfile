@@ -6,6 +6,7 @@ WORKDIR /src/client
 COPY client/package.json client/package-lock.json ./
 RUN npm ci
 COPY client/ ./
+ARG GAME_VERSION
 RUN npm run build
 
 FROM mcr.microsoft.com/dotnet/sdk:9.0 AS server
