@@ -11,7 +11,7 @@ import { WheelSlider } from './WheelSlider'
 import { perf } from '../scene/quality'
 import { formatTime, gameMinutes } from '../scene/dayClock'
 import { subscribeRenderFrame } from '../scene/framePacing'
-import { canFullscreen, enterFullscreen, exitFullscreen, fullscreenElement } from './fullscreen'
+import { canFullscreen, enterFullscreen, exitFullscreen, fullscreenElement, watchGameFullscreen } from './fullscreen'
 
 function SimMenu() {
   const vessel = useVessel()
@@ -20,15 +20,7 @@ function SimMenu() {
   const [fullscreenOk] = useState(canFullscreen)
   const rootRef = useRef<HTMLDivElement>(null)
 
-  useEffect(() => {
-    const sync = () => setFullscreen(!!fullscreenElement())
-    document.addEventListener('fullscreenchange', sync)
-    document.addEventListener('webkitfullscreenchange', sync)
-    return () => {
-      document.removeEventListener('fullscreenchange', sync)
-      document.removeEventListener('webkitfullscreenchange', sync)
-    }
-  }, [])
+  useEffect(() => watchGameFullscreen(setFullscreen), [])
 
   useEffect(() => {
     if (!open) return

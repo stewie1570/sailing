@@ -8,7 +8,7 @@ import { getVessel, vesselKind, type VesselKind } from '../scene/boat/vessel'
 import { followWind, getWind, releaseWind, resetWind } from '../scene/boat/wind'
 import { gameMinutes, startDay } from '../scene/dayClock'
 import { fogSeconds, startFog } from '../scene/fog'
-import { exitFullscreen } from '../ui/fullscreen'
+import { endGameFullscreen, restoreGameFullscreen } from '../ui/fullscreen'
 import { clearAis, receiveAis } from './aisMail'
 import {
   MAX_SAILORS,
@@ -421,7 +421,7 @@ async function shutdown() {
 }
 
 function resetMatch(notice: string | null, error: string | null = null) {
-  exitFullscreen()
+  endGameFullscreen()
   hostSeats = []
   localShip.fresh = false
   clearShips()
@@ -840,6 +840,7 @@ async function connect(token: number): Promise<signalR.HubConnection> {
 }
 
 function prepareBoat() {
+  restoreGameFullscreen()
   localShip.fresh = false
   telemetry.ready = false
   resetHelm()
@@ -931,7 +932,7 @@ async function enterRoom(role: 'host' | 'guest', rawName: string, code: string) 
 
 export async function leaveGame(notice: string | null = null) {
   // Before any await, so the Leave click is still a user gesture and the browser will exit.
-  exitFullscreen()
+  endGameFullscreen()
   const token = ++op
   const conn = connection
   const role = state.role
@@ -949,7 +950,7 @@ export async function leaveGame(notice: string | null = null) {
 }
 
 async function drop(notice: string) {
-  exitFullscreen()
+  endGameFullscreen()
   const token = ++op
   const conn = connection
   if (conn && conn.state === signalR.HubConnectionState.Connected) {
