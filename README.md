@@ -128,6 +128,7 @@ Keyboard defaults can be restored for each vessel. The sailboat and motorboat sh
 controller presets for their common controls. The ferry, Eclipse and Triton save
 their own controller assignments. On the ferry, **W/A/S/D** positions the bow pod
 and the **arrow keys** position the stern pod.
+Release either ferry dial or gamepad stick within 5° of 0°, 90°, 180° or 270° to snap the order to that angle.
 
 By default, hold **Q/A** for the port main and **E/D** for starboard on Eclipse.
 Use **←/→** for the rudders, **Z/X** for bow thrust, **W/S** for pod power and

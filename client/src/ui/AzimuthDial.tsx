@@ -14,6 +14,7 @@ type Props = {
   thrust: number
   setAzimuth: (angle: number) => void
   setThrust: (value: number) => void
+  snapOnRelease?: (angle: number) => number
   wideNeutral?: boolean
   onDrag?: (active: boolean) => void
 }
@@ -29,7 +30,7 @@ const ticks = Array.from({ length: 48 }, (_, i) =>
     strokeWidth={i % 4 ? 1 : 2} d={i % 4 ? 'M0 -76v4' : 'M0 -76v9'} />)
 
 /** Radius 80. The ring is stationary, the inner slider's local -Y follows the order. */
-export function AzimuthDial({ name, azimuth, heading, thrust, setAzimuth, setThrust, wideNeutral, onDrag }: Props) {
+export function AzimuthDial({ name, azimuth, heading, thrust, setAzimuth, setThrust, snapOnRelease, wideNeutral, onDrag }: Props) {
   const ref = useRef<SVGGElement>(null)
   useCancelSliderTouch(ref)
   const metal = useId()
@@ -74,7 +75,7 @@ export function AzimuthDial({ name, azimuth, heading, thrust, setAzimuth, setThr
         const id = e.pointerId
         e.currentTarget.setPointerCapture(id)
         drag.current = rotate
-          ? { id, turn: beginAzimuthTurn(azimuth, point.x, point.y) }
+          ? { id, turn: beginAzimuthTurn(azimuth, point.x, point.y, snapOnRelease) }
           : { id, offset: point.y + thrust * travel, neutral: thrust === 0 }
         onDrag?.(true)
       },

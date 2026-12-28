@@ -39,6 +39,14 @@ export function wrapAzimuth(angle: number) {
   return (turn < 0 ? turn + 2 * Math.PI : turn) - Math.PI
 }
 
+/** Snap only the released order. The physical pod still slews to it. */
+export function snapFerryAzimuth(angle: number) {
+  const quarter = Math.PI / 2
+  const nearest = Math.round(angle / quarter) * quarter
+  // Allow for roundoff when a wrapped angle is exactly 5° from a stop.
+  return Math.abs(angle - nearest) <= Math.PI / 36 + 1e-12 ? wrapAzimuth(nearest) : angle
+}
+
 export function getPods(): Pods {
   return pods
 }
@@ -222,8 +230,9 @@ export function nudgePod(
 /**
  * Left stick (axes 0 and 1) is the bow pod. Right stick (axes 2 and 3) is
  * the stern. With active sticks, a point outside the deadzone places that
- * lever, and letting it spring back stops the thrust and leaves the azimuth.
- * Without them, the stick walks the lever and a centred stick leaves it.
+ * lever, and letting it spring back stops the thrust.
+ * Otherwise the stick walks the lever and release preserves thrust.
+ * Both modes snap the order once when the stick returns to centre.
  * A stick that has not moved does not clear a lever set with the pointer.
  */
 export function ferryStickPatch(
@@ -235,53 +244,27 @@ export function ferryStickPatch(
   current: Pods = getPods(),
 ): Partial<Pods> {
   const patch: Partial<Pods> = {}
-  if (active) {
-    take(patch, memory, 'bow', dragging.bow, podFromStick(axes[0] ?? 0, axes[1] ?? 0))
-    take(patch, memory, 'stern', dragging.stern, podFromStick(axes[2] ?? 0, axes[3] ?? 0))
-    return patch
-  }
-  walk(patch, 'bow', dragging.bow, axes[0] ?? 0, axes[1] ?? 0, dt, current)
-  walk(patch, 'stern', dragging.stern, axes[2] ?? 0, axes[3] ?? 0, dt, current)
+  steer('bow', axes[0] ?? 0, axes[1] ?? 0)
+  steer('stern', axes[2] ?? 0, axes[3] ?? 0)
   return patch
-}
 
-function walk(
-  patch: Partial<Pods>,
-  end: PodEnd,
-  skip: boolean,
-  stickX: number,
-  stickY: number,
-  dt: number,
-  current: Pods,
-) {
-  if (skip) return
-  const az = end === 'bow' ? current.bowAz : current.sternAz
-  const thrust = end === 'bow' ? current.bowThrust : current.sternThrust
-  const moved = nudgePod(az, thrust, stickX, stickY, dt)
-  if (!moved) return
-  const azKey = end === 'bow' ? 'bowAz' : 'sternAz'
-  const thrustKey = end === 'bow' ? 'bowThrust' : 'sternThrust'
-  if (moved.az != null) patch[azKey] = moved.az
-  patch[thrustKey] = moved.thrust
-}
-
-function take(
-  patch: Partial<Pods>,
-  memory: StickMemory,
-  end: PodEnd,
-  skip: boolean,
-  command: { az: number; thrust: number } | null,
-) {
-  if (skip) return
-  const azKey = end === 'bow' ? 'bowAz' : 'sternAz'
-  const thrustKey = end === 'bow' ? 'bowThrust' : 'sternThrust'
-  if (command) {
-    memory[end] = true
-    patch[azKey] = command.az
-    patch[thrustKey] = command.thrust
-    return
+  function steer(end: PodEnd, x: number, y: number) {
+    if (dragging[end]) return
+    const azKey = end === 'bow' ? 'bowAz' : 'sternAz'
+    const thrustKey = end === 'bow' ? 'bowThrust' : 'sternThrust'
+    const az = current[azKey]
+    const command = active ? podFromStick(x, y) : nudgePod(az, current[thrustKey], x, y, dt)
+    if (command) {
+      memory[end] = true
+      if (command.az != null) patch[azKey] = command.az
+      patch[thrustKey] = command.thrust
+      return
+    }
+    // A zero-time nudge can also return null while the stick is still held.
+    if (!memory[end] || Math.hypot(x, y) > POD_DEAD) return
+    memory[end] = false
+    const snapped = snapFerryAzimuth(az)
+    if (snapped !== az) patch[azKey] = snapped
+    if (active) patch[thrustKey] = 0
   }
-  if (!memory[end]) return
-  memory[end] = false
-  patch[thrustKey] = 0
 }
