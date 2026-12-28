@@ -849,7 +849,7 @@ function drawChallenge(
   const challenge = getChallenge()
   const berth = challenge.target
   const site = challenge.yacht?.site
-  const spot = site ?? (berth && (challenge.yacht ? berth : packageWorld(berth)))
+  const spot = challenge.pilot?.ship ?? site ?? (berth && (challenge.yacht ? berth : packageWorld(berth)))
   if (!spot) return
   ctx.save()
   ctx.strokeStyle = '#f5c242'
@@ -866,6 +866,17 @@ function drawChallenge(
   }
 
   const p = toScreen(spot.x, spot.z)
+  if (challenge.pilot) {
+    const end = toScreen(challenge.pilot.destination.x, challenge.pilot.destination.z)
+    ctx.save()
+    ctx.lineWidth = 1.5
+    ctx.setLineDash([5, 4])
+    ctx.beginPath()
+    ctx.moveTo(p.x, p.y)
+    ctx.lineTo(end.x, end.y)
+    ctx.stroke()
+    ctx.restore()
+  }
   if (site) {
     const radius = challenge.phase === 'dive' ? LANDING_RADIUS : LAUNCH_RADIUS
     const pixels = toScreen(site.x + radius, site.z).x - p.x

@@ -3,6 +3,8 @@ import { fileURLToPath } from 'node:url'
 import { inflateSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
 import { MapData, type MapTextures } from '../../map/mapData'
+import { createPilotRun, stepPilotRun } from '../pilotChallenge'
+import { supriyaShape } from './expeditionGeometry'
 import { QUALITY_PRESETS } from '../quality'
 import { berthsFor, chartToWorld, dockBoxes, fingerBerths } from '../harborLayout'
 import { blocked, colliderWorld, hullOverlap } from './collision'
@@ -142,6 +144,23 @@ describe('a hull already in the bottom', () => {
 })
 
 describe('contact on the shipped chart', () => {
+  it('keeps Supriya clear of shore, buoys and piers on both approaches', () => {
+    const world = colliderWorld(map, preset.terrainSegments, preset.treeFraction, supriyaShape)
+    for (const at of map.harbors) {
+      const run = createPilotRun(map, at)
+      const boat = { ...run.ship, speed: 0, engines: false, sails: false, moored: true }
+      for (let i = 0; i < 4100; i++) {
+        const { x, z, yaw } = run.ship
+        if (i % 10 === 0 || !run.remaining) {
+          expect(blocked(world, x, z, yaw, 0), `${run.harborName} at ${x}, ${z}`).toBe(false)
+        }
+        if (!run.remaining) break
+        stepPilotRun(run, boat, 0.1)
+      }
+      expect(run.remaining).toBe(0)
+    }
+  })
+
   it('frees an Eclipse whose bow or stern is on the bottom beside the west yacht pier', () => {
     const world = worldFor('eclipse')
     const yaw = 18 * Math.PI / 180

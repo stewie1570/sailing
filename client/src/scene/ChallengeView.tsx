@@ -149,6 +149,7 @@ export function ChallengeDirector() {
     if (import.meta.env.DEV) {
       if (!devApi.current) {
         devApi.current = {
+          get pilot() { return getChallenge().pilot },
           get yacht() { return getChallenge().yacht },
           get phase() { return getChallenge().phase },
           get harbor() { return getChallenge().harborName },
@@ -170,7 +171,7 @@ export function ChallengeDirector() {
       if (sailing.challenge !== devApi.current) sailing.challenge = devApi.current
     }
     const phase = getChallenge().phase
-    if (phase !== 'pickup' && phase !== 'carry') return
+    if (phase !== 'pickup' && phase !== 'carry' && phase !== 'transfer') return
     if (!telemetry.ready) return
     const ferry = getVessel() === 'ferry'
     const helm = getHelm()

@@ -198,3 +198,31 @@ const shape: BoatShape = {
 export function motorShape() {
   return shape
 }
+
+/** One mesh for the passenger, with the origin at the soles of the boots. */
+export function buildPilot() {
+  const g: Geo = { pos: [], col: [], idx: [] }
+  const orange: RGB = [1, 0.19, 0.012]
+  const navy: RGB = [0.024, 0.053, 0.11]
+  const skin: RGB = [0.55, 0.29, 0.16]
+  const tube = addCylinderBetween
+  for (const side of [-1, 1]) {
+    const x = side * 0.15
+    addBox(g, x, 0.055, 0.04, 0.14, 0.11, 0.27, TRIM)
+    tube(g, x, 0.09, 0, x, 0.5, 0.04, 0.077, navy)
+    tube(g, x, 0.49, 0.04, side * 0.1, 0.93, 0, 0.096, navy)
+    tube(g, side * 0.205, 1.39, 0, side * 0.26, 1.08, -0.02, 0.077, navy, { capped: true })
+    tube(g, side * 0.26, 1.1, -0.02, side * 0.22, 0.86, 0.12, 0.064, navy)
+    tube(g, side * 0.22, 0.88, 0.11, side * 0.205, 0.77, 0.14, 0.052, skin, { capped: true })
+  }
+  moulding(g, 0, 0, [[0.83, 0.18, 0.12, navy], [1, 0.19, 0.13, navy],
+    [1.01, 0.2, 0.15, orange], [1.14, 0.215, 0.16, orange],
+    [1.15, 0.215, 0.16, WHITE], [1.21, 0.22, 0.16, WHITE],
+    [1.22, 0.22, 0.16, orange], [1.42, 0.23, 0.15, orange], [1.48, 0.12, 0.11, orange]])
+  tube(g, 0, 1.45, 0, 0, 1.57, 0, 0.07, skin)
+  moulding(g, 0, 0.02, [[1.52, 0.07, 0.09, skin], [1.59, 0.1, 0.11, skin], [1.72, 0.1, 0.11, skin]])
+  addBox(g, 0, 1.65, 0.124, 0.17, 0.044, 0.024, GLASS)
+  addBox(g, 0, 1.7, 0.12, 0.19, 0.018, 0.15, navy)
+  moulding(g, 0, 0.01, [[1.69, 0.11, 0.13, navy], [1.76, 0.1, 0.12, navy], [1.8, 0.06, 0.07, navy]])
+  return toMesh(g, 'Harbor pilot')
+}

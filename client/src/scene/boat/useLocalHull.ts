@@ -4,6 +4,7 @@ import { MAX_SAILORS } from '../../net/protocol'
 import { eachFreshShip, myPlayerId } from '../../net/session'
 import { QUALITY_PRESETS, useQuality } from '../quality'
 import { type ColliderWorld, blocked, colliderWorld, hitsTerrain, hullClearance, hullOverlap, hullPenetration } from './collision'
+import type { BoatShape } from './geometry'
 import { dockContact } from './dockContact'
 import type { DockingStatus } from './docking'
 import { clearDiveCeiling, diveHeight, integrate, spawnPose, type Pose } from './physics'
@@ -32,7 +33,8 @@ export function useLocalHull(map: MapData, slot: number, kind: VesselKind, share
     time: number, delta: number, follow: { yaw: number }, docking: DockingStatus,
     advance: (pose: Pose, dt: number) => void,
     dive?: { depth: number; down: number; landed: boolean },
-    anchored?: Pose,
+    yacht?: Pose,
+    yachtShape?: BoatShape,
   ) {
     if (dive) dive.landed = false
     const wreck = wreckRef.current
@@ -80,15 +82,15 @@ export function useLocalHull(map: MapData, slot: number, kind: VesselKind, share
       }
       let boatHit = false
       let ramSpeed = pose.speed
-      const anchorY = anchored ? diveHeight(anchored.x, anchored.z, time) : 0
+      const yachtY = yacht ? diveHeight(yacht.x, yacht.z, time) : 0
       const height = (x: number, z: number) => diveHeight(x, z, time, dive?.depth)
-      const anchoredYacht = anchored && ((x: number, z: number, yaw: number, heave: number) =>
-        hullPenetration(world.shape, x, z, yaw, heave, anchored.x, anchored.z, anchored.yaw, anchorY,
-          0.001, hullShape('eclipse')) > 0)
+      const hitsYacht = yacht && ((x: number, z: number, yaw: number, heave: number) =>
+        hullPenetration(world.shape, x, z, yaw, heave, yacht.x, yacht.z, yacht.yaw, yachtY,
+          0.001, yachtShape ?? hullShape('eclipse')) > 0)
       const hit = (x: number, z: number, yaw: number, probe = false, depth = dive?.depth) => {
         const heave = diveHeight(x, z, time, depth)
         if (blocked(world, x, z, yaw, heave)) return true
-        if (anchoredYacht?.(x, z, yaw, heave)) return true
+        if (hitsYacht?.(x, z, yaw, heave)) return true
         for (let i = 0; i < fleetCount; i++) {
           const other = fleet[i]
           const pen = hullPenetration(
@@ -109,7 +111,7 @@ export function useLocalHull(map: MapData, slot: number, kind: VesselKind, share
         }
         return false
       }
-      if (dive && anchored && dive.depth > 1.5) {
+      if (dive && yacht && dive.depth > 1.5) {
         clearDiveCeiling(dive, depth => hit(pose.x, pose.z, pose.yaw, true, depth))
       }
       // Resolve vertical travel at the previous XZ before the planar sweep.
@@ -130,7 +132,7 @@ export function useLocalHull(map: MapData, slot: number, kind: VesselKind, share
       }
       integrate(pose, delta, hit, drive,
         (x, z, yaw) => hullOverlap(world, x, z, yaw, height(x, z)),
-        kind === 'motor' && !docking ? undefined : dockContact(kind, world, height, anchoredYacht),
+        kind === 'motor' && !docking ? undefined : dockContact(kind, world, height, hitsYacht),
       )
       if (fleetCount > 0) {
         const here = diveHeight(pose.x, pose.z, time, dive?.depth)

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { formatHeading, telemetry } from '../scene/boat/telemetry'
+import { HOLD_SECONDS, type PilotRun } from '../scene/pilotChallenge'
+import { formatHeading, formatKnots, telemetry } from '../scene/boat/telemetry'
 import { LAUNCH_RADIUS, type YachtRun } from '../scene/yachtChallenge'
 import { dismissChallenge, formatDuration, useChallenge } from '../scene/challenge'
 
@@ -51,11 +52,30 @@ function YachtBanner({ run, elapsed }: { run: YachtRun; elapsed: number }) {
   )
 }
 
+function PilotBanner({ pilot, elapsed }: { pilot: PilotRun; elapsed: number }) {
+  const { ship, side, held } = pilot
+  const dx = ship.x - telemetry.x, dz = ship.z - telemetry.z
+  const range = Math.round(Math.hypot(dx, dz))
+  const guide = range > 90
+    ? `Bearing ${formatHeading(Math.atan2(dx, dz))} · ${range} m`
+    : `Match ${formatHeading(ship.yaw)} · ${formatKnots(ship.speed, ship.sway)}`
+  return (
+    <div className="hud challenge-banner yacht-challenge">
+      <div className="challenge-kicker">Pilot drop-off · Supriya</div>
+      <strong>{side
+        ? `${side === 1 ? 'Port' : 'Starboard'} · Hold for ${(Math.ceil((HOLD_SECONDS - held) * 10) / 10).toFixed(1)} s`
+        : `Stay alongside either gold dock for ${HOLD_SECONDS} s`}</strong>
+      <div className="challenge-clock">{guide} · {formatDuration(elapsed)}</div>
+    </div>
+  )
+}
+
 export function ChallengeBanner() {
   const challenge = useChallenge()
-  const running = challenge.phase !== 'idle' && challenge.phase !== 'done'
+  const running = challenge.phase !== 'idle' && challenge.finishedAt == null
   const elapsed = useElapsed(running, challenge.startedAt, challenge.finishedAt)
   if (!running) return null
+  if (challenge.pilot) return <PilotBanner pilot={challenge.pilot} elapsed={elapsed} />
   if (challenge.yacht) return <YachtBanner run={challenge.yacht} elapsed={elapsed} />
   const cars = challenge.kind === 'ferry'
   const task = cars
@@ -77,7 +97,8 @@ export function ChallengeBanner() {
 export function ChallengeResult() {
   const challenge = useChallenge()
   const dialogRef = useRef<HTMLDivElement>(null)
-  const open = challenge.phase === 'done' && challenge.finishedAt != null
+  const missed = challenge.phase === 'missed'
+  const open = challenge.finishedAt != null
   useEffect(() => {
     if (open) dialogRef.current?.focus()
   }, [open])
@@ -94,12 +115,15 @@ export function ChallengeResult() {
         aria-labelledby="challenge-title"
         tabIndex={-1}
       >
-        <p className="challenge-kicker">Challenge complete</p>
-        <h2 id="challenge-title">{yacht ? missions[yacht.mission].result :
+        <p className="challenge-kicker">{missed ? 'Transfer missed' : 'Challenge complete'}</p>
+        <h2 id="challenge-title">{missed ? 'Supriya has docked' :
+          challenge.pilot ? 'Pilot delivered' : yacht ? missions[yacht.mission].result :
           challenge.kind === 'ferry' ? 'Cars delivered' : 'Package delivered'}</h2>
         <p className="challenge-time">{took}</p>
         <p className="challenge-note">
-          {yacht ? (yacht.mission === 'cruise'
+          {missed ? 'The pilot must board while Supriya is moving.' :
+            challenge.pilot ? `The pilot boarded Supriya on the way to ${challenge.harborName}.` :
+            yacht ? (yacht.mission === 'cruise'
             ? `Eclipse visited both yacht piers and finished at ${yacht.target.name}.`
             : 'Triton landed inside the marked area.')
             : challenge.kind === 'ferry'

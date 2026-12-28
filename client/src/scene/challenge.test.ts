@@ -453,3 +453,73 @@ describe('Eclipse challenges', () => {
     expect(startChallenge(5, () => 0, EAST, 'eclipse')).toBe(false)
   })
 })
+
+describe('motorboat challenges', () => {
+  beforeEach(() => {
+    resetChallenge()
+    bindChallengeChart(CHART)
+  })
+
+  function alongside(side: number): BoatSample {
+    const { ship } = getChallenge().pilot!
+    return { ...ship, x: ship.x + side * Math.cos(ship.yaw) * 15, engines: true, sails: false, moored: false }
+  }
+
+  it('keeps both legs of the package run for the first half of the draw', () => {
+    startChallenge(0, () => 0.499, WEST, 'motor')
+    expect(getChallenge()).toMatchObject({ phase: 'pickup', cargo: 'dock', pilot: null })
+    for (const phase of ['carry', 'done']) {
+      const pose = stopped(alongsidePose(getChallenge().target!))
+      for (let i = 0; i < 6; i++) stepChallenge(pose, 0.1)
+      expect(getChallenge().phase).toBe(phase)
+    }
+  })
+
+  it.each([[WEST, 'West Harbor', 1], [EAST, 'East Harbor', -1]] as const)(
+    'transfers underway near %o at %s on side %i after three continuous seconds', (at, name, side) => {
+      startChallenge(0, () => 0.5, at, 'motor')
+      expect(getChallenge()).toMatchObject({ phase: 'transfer', harborName: name, cargo: 'none', target: null })
+      const pilot = getChallenge().pilot!
+      const start = pilot.ship.z
+      for (let i = 0; i < 29; i++) stepChallenge(alongside(side), 0.1)
+      expect(getChallenge().phase).toBe('transfer')
+      expect(pilot.side).toBe(side)
+      expect(Math.abs(pilot.ship.z - start)).toBeGreaterThan(7)
+      stepChallenge(alongside(side), 0.1, 3000)
+      expect(getChallenge()).toMatchObject({ phase: 'done', finishedAt: 3000 })
+      stepChallenge(alongside(side), 0.1, 4000)
+      expect(getChallenge().finishedAt).toBe(3000)
+      dismissChallenge()
+      expect(getChallenge().pilot).toBeNull()
+    },
+  )
+
+  it('resets on loss of station, heading, speed or side and caps long frames', () => {
+    startChallenge(0, () => 0.8, EAST, 'motor')
+    const pilot = getChallenge().pilot!
+    for (const change of [{ speed: 0 }, { moored: true }, { speed: 5 }, { sway: 2 }, { yaw: Math.PI },
+      { x: pilot.ship.x + 19 }, { z: pilot.ship.z + 40 }]) {
+      stepChallenge(alongside(1), 5)
+      expect(pilot.held).toBeCloseTo(0.1)
+      stepChallenge({ ...alongside(1), ...change }, 0.1)
+      expect(pilot.held).toBe(0)
+    }
+    for (let i = 0; i < 29; i++) stepChallenge(alongside(1), 0.1)
+    stepChallenge(alongside(-1), 0.1)
+    expect(pilot.held).toBeCloseTo(0.1)
+    expect(getChallenge().phase).toBe('transfer')
+  })
+
+  it('ends the opportunity when Supriya docks, even during a hold', () => {
+    startChallenge(0, () => 0.9, EAST, 'motor')
+    const pilot = getChallenge().pilot!
+    const waiting = stopped({ ...EAST, yaw: 0 })
+    for (let i = 0; i < 5000 && pilot.remaining > 0.05; i++) stepChallenge(waiting, 0.1)
+    for (let i = 0; i < 40; i++) stepChallenge(alongside(1), 0.1)
+    expect(getChallenge().phase).toBe('missed')
+    expect(pilot.ship).toMatchObject({ ...pilot.destination, speed: 0 })
+    expect(pilot.held).toBe(0)
+    startChallenge(0, () => 0, WEST, 'motor')
+    expect(getChallenge().pilot).toBeNull()
+  })
+})
