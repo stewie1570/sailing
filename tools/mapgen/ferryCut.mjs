@@ -488,6 +488,7 @@ export async function cutFerryApproaches(dir) {
     [89, 218, 106, 232], // west north
     [80, 238, 107, 263], // west south and the old pier in the cove
     [855, 508, 885, 529], // east north
+    [885, 522, 896, 526], // island and shoal between the north pier and East Harbor ferry slips
   ]) {
     for (let y = top; y < bottom; y++) {
       for (let x = left; x < right; x++) {
