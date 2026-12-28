@@ -136,3 +136,23 @@ it('keeps validation feedback but hides transport errors in messages', async () 
   invoke.mockRejectedValueOnce(new Error('HTTP 503'))
   expect(await sendHail('GUEST222', 'Hey')).toContain('Check your connection')
 })
+
+it.each(['host', 'join'])('requests fullscreen synchronously on %s and exits if connection fails', async mode => {
+  const requestFullscreen = vi.fn(() => {
+    Object.assign(document, { fullscreenElement: document.documentElement })
+  })
+  const exitFullscreen = vi.fn(() => {
+    Object.assign(document, { fullscreenElement: null })
+  })
+  Object.assign(document, { documentElement: { requestFullscreen }, exitFullscreen })
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => key === 'sailing.fullscreen' ? 'true' : null,
+    setItem: vi.fn(),
+  })
+  start.mockRejectedValueOnce(new Error('unavailable'))
+  const pending = mode === 'host' ? hostGame('Sam') : joinGame('Sam', 'ABCD')
+  expect(requestFullscreen).toHaveBeenCalledOnce()
+  await pending
+  expect(sessionSnapshot().phase).toBe('menu')
+  expect(exitFullscreen).toHaveBeenCalledOnce()
+})
