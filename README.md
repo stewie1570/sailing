@@ -190,7 +190,7 @@ Eclipse ties up with two heavy lines forward and two aft. They draw the hull par
 
 ### Triton dive controls
 
-- Drag the vertical thrust handle up or down for lift, sideways to slide without turning,
+- Drag the blue **Lift & Slide** joystick up or down for lift, sideways to slide without turning,
   or diagonally to combine the two. Release to return to neutral.
   Vertical speed is positive on ascent.
 - Zoom all the way in to see through the cockpit bubble. Look up and down stays inside that view until you zoom out. The dive lights switch on underwater.

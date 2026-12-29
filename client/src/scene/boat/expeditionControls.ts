@@ -19,11 +19,22 @@ export function setAzimuth(angle: number) {
   bridge.az = wrap(angle)
 }
 
+// Shared circular travel and centre detent for the two touch sticks.
+function stickScale(vertical: number, horizontal: number) {
+  const radius = Math.hypot(vertical, horizontal)
+  return radius < 0.2 ? 0 : 1 / Math.max(1, radius)
+}
+
 export function stick(ahead: number, turn: number) {
-  // Limit both axes together. A small central detent makes a full stop easy on touch.
-  const radius = Math.hypot(ahead, turn)
-  dive.ahead = radius < 0.2 ? 0 : ahead / Math.max(1, radius)
-  dive.turn = radius < 0.2 ? 0 : turn / Math.max(1, radius)
+  const scale = stickScale(ahead, turn)
+  dive.ahead = scale ? ahead * scale : 0
+  dive.turn = scale ? turn * scale : 0
+}
+
+export function thrustStick(up: number, slide: number) {
+  const scale = stickScale(up, slide)
+  dive.up = scale ? up * scale : 0
+  dive.slide = scale ? slide * scale : 0
 }
 
 export function toggleDepth() {
@@ -102,7 +113,7 @@ export function driveExpedition(kind: ExpeditionKind, pads: readonly PadSample[]
     if (read('hold')) dive.ballast = 0
     if (read('neutral')) {
       stick(0, 0)
-      dive.up = dive.slide = 0
+      thrustStick(0, 0)
     }
     if (rising('depth')) toggleDepth()
     if (rising('course')) toggleCourse()
