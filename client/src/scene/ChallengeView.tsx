@@ -7,6 +7,8 @@ import { QUALITY_PRESETS, useQuality } from './quality'
 import { LANDING_RADIUS, LAUNCH_RADIUS } from './yachtChallenge'
 import { alongsidePose, packageAlong, getChallenge, startChallenge, stepChallenge, dismissChallenge, useChallenge } from './challenge'
 import { sailsSet } from './boat/docking'
+import { buildCrate } from './boat/geometry'
+import { disposeMesh } from './boat/meshParts'
 import { getHelm } from './boat/helm'
 import { getPods } from './boat/pods'
 import { getHoist, getJibHoist, getSpinHoist } from './boat/sail'
@@ -35,24 +37,10 @@ export function Cars({ file = false }: { file?: boolean }) {
   )
 }
 
-/** Cardboard parcel with a tape cross. Origin is the bottom centre. */
 export function Crate() {
-  return (
-    <group>
-      <mesh position={[0, 0.48, 0]}>
-        <boxGeometry args={[1.25, 0.96, 1.15]} />
-        <meshLambertMaterial color="#c9863a" />
-      </mesh>
-      <mesh position={[0, 0.48, 0]}>
-        <boxGeometry args={[0.16, 0.98, 1.18]} />
-        <meshLambertMaterial color="#f4f1ea" />
-      </mesh>
-      <mesh position={[0, 0.48, 0]} rotation={[0, Math.PI / 2, 0]}>
-        <boxGeometry args={[0.16, 0.98, 1.28]} />
-        <meshLambertMaterial color="#f4f1ea" />
-      </mesh>
-    </group>
-  )
+  const crate = useMemo(() => buildCrate(), [])
+  useEffect(() => () => disposeMesh(crate), [crate])
+  return <primitive object={crate} />
 }
 
 function DockMarker({ showPackage }: { showPackage: boolean }) {

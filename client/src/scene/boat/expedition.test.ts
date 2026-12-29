@@ -8,7 +8,7 @@ import { blocked, hullClearance, hullPenetration, type ColliderWorld } from './c
 import { aft, anchorYacht, HOLD_SECONDS, launchClear, launchReady, LIFT_SECONDS, newCradle, recoveryReady, stepCradle } from './cradle'
 import { dockingTimer } from './docking'
 import { dockContact } from './dockContact'
-import { dive, driveExpedition, resetExpedition, stick, sub } from './expeditionControls'
+import { dive, driveExpedition, resetExpedition, stick, sub, thrustStick } from './expeditionControls'
 import { bridgeOrders, diveOrders, eclipse, stepEclipse, stepTriton, subState, triton, wrap, yachtLoad } from './expeditionDynamics'
 import { buildEclipse, buildTriton, eclipseShape, tritonShape } from './expeditionGeometry'
 import { clearDiveCeiling, integrate, spawnPose } from './physics'
@@ -98,6 +98,21 @@ describe('Eclipse', () => {
 })
 
 describe('Triton', () => {
+  it.each([-1, 1])('slides %i without turning, changing depth or allowing pickup under thrust', slide => {
+    const p = { ...idle }, state = subState()
+    const order = { ...diveOrders(), slide, headingTarget: 0, depthTarget: 0 }
+    expect(recoveryReady(p, state, order)).toBe(false)
+    for (let i = 0; i < 20; i++) stepTriton(p, state, order, dt)
+    expect(p.x * slide).toBeLessThan(0)
+    expect(p).toMatchObject({ yaw: 0, z: 0 })
+    expect(state.depth).toBe(0)
+    expect(order).toMatchObject({ headingTarget: 0, depthTarget: 0 })
+    order.slide = 0
+    expect(recoveryReady(p, state, order)).toBe(false)
+    for (let i = 0; i < 20; i++) stepTriton(p, state, order, dt)
+    expect(recoveryReady(p, state, order)).toBe(true)
+  })
+
   it('slides against the anchored yacht at the surface and can still dive under it', () => {
     const yacht = (x: number, z: number, yaw: number, heave: number) =>
       hullPenetration(tritonShape, x, z, yaw, heave, 0, 0, 0, 0, 0.001, eclipseShape) > 0
@@ -416,6 +431,19 @@ describe('fleet and controls', () => {
     expect(Math.hypot(dive.ahead, dive.turn)).toBeCloseTo(1)
     stick(0.12, -0.09)
     expect(dive).toMatchObject({ ahead: 0, turn: 0 })
+  })
+
+  it('combines lift and slide on the blue touch stick independently of drive and turn', () => {
+    stick(0.6, -0.4)
+    thrustStick(-1, 1)
+    expect(dive.up).toBeCloseTo(-Math.SQRT1_2)
+    expect(dive.slide).toBeCloseTo(Math.SQRT1_2)
+    thrustStick(0.1, -0.1)
+    expect(dive).toMatchObject({ ahead: 0.6, turn: -0.4, up: 0, slide: 0 })
+    thrustStick(0.04, -1)
+    expect(dive).toMatchObject({ up: 0, slide: -1 })
+    thrustStick(0, 0)
+    expect(dive).toMatchObject({ ahead: 0.6, turn: -0.4, up: 0, slide: 0 })
   })
 
   it('maps pad buttons once, releases on disconnect and leaves idle touch axes alone', () => {

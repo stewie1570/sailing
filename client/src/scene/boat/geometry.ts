@@ -690,6 +690,49 @@ function toMesh(g: Geo, name = 'sailboat', doubleSide = false) {
   return mesh
 }
 
+/** Challenge cargo. Lay the teak and dark seams in strips around the
+ * outside, keeping solid timber only for the rims and raised braces. */
+export function buildCrate() {
+  const g: Geo = { pos: [], col: [], idx: [] }
+  addBox(g, 0, 0.05, 0, 1.25, 0.1, 1.15, TEAK_DARK)
+  addBox(g, 0, 0.905, 0, 1.25, 0.09, 1.15, TEAK_DARK)
+
+  const ring = (y: number, color: RGB) => [
+    vert(g, 0.585, y, 0.535, color), vert(g, -0.585, y, 0.535, color),
+    vert(g, -0.585, y, -0.535, color), vert(g, 0.585, y, -0.535, color),
+  ]
+  // Five boards separated by four 1 cm seams. Each strip wraps all
+  // four walls, with a matching strip running across the lid.
+  const strip = (row: number, seam: boolean, color: RGB) => {
+    const y0 = 0.1 + row * 0.154 + (seam ? 0.144 : 0)
+    const y1 = y0 + (seam ? 0.01 : 0.144)
+    const lower = ring(y0, color), upper = ring(y1, color)
+    for (let k = 0; k < 4; k++) {
+      const next = (k + 1) % 4
+      quad(g, lower[k], upper[k], upper[next], lower[next])
+    }
+
+    const x0 = -0.57 + row * 0.23 + (seam ? 0.22 : 0)
+    const x1 = x0 + (seam ? 0.01 : 0.22)
+    quad(g, vert(g, x0, 0.96, 0.53, color), vert(g, x1, 0.96, 0.53, color),
+      vert(g, x1, 0.96, -0.53, color), vert(g, x0, 0.96, -0.53, color))
+  }
+  for (let row = 0; row < 5; row++) {
+    strip(row, false, row % 2 ? TEAK_DARK : TEAK)
+    if (row < 4) strip(row, true, WOOD)
+  }
+  for (const side of [-1, 1]) {
+    const first = g.pos.length
+    addBox(g, 0, 0, side * 0.55, 1.32, 0.1, 0.045, TEAK)
+    for (let i = first; i < g.pos.length; i += 3) {
+      const x = g.pos[i], y = g.pos[i + 1]
+      g.pos[i] = 0.8 * x - 0.6 * y
+      g.pos[i + 1] = 0.48 + 0.6 * x + 0.8 * y
+    }
+  }
+  return toMesh(g, 'Teak crate')
+}
+
 /** Outer rim radius. The on-screen rudder slider is sized from this. */
 export const WHEEL_RADIUS = 0.33
 

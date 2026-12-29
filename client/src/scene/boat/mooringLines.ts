@@ -54,7 +54,10 @@ function tiePoints(dock: DockBox, piles: DockPile[], pose: Location, kind: Vesse
     : p.dock === dock)
   const posts = expedition(kind) ? expeditionLeads[kind] :
     kind === 'ferry' ? FERRY_MOORING_LEADS : kind === 'motor' ? MOTOR_LEADS : MOORING_LEADS
-  const leads = posts.map((lead) => {
+  // Eclipse lies alongside. Use both forward and both aft leads on
+  // the dock-facing rail, even when one end is still swinging in.
+  const side = Math.sign((pose.x - dock.x) * ds + (pose.z - dock.z) * dc) * Math.sign(s * dc - c * ds)
+  const leads = posts.filter(lead => kind !== 'eclipse' || (lead.x * side > 0 && lead.z !== 0)).map((lead) => {
     const x = pose.x + lead.x * c + lead.z * s
     const z = pose.z - lead.x * s + lead.z * c
     const dx = x - dock.x
@@ -65,7 +68,8 @@ function tiePoints(dock: DockBox, piles: DockPile[], pose: Location, kind: Vesse
     )
     return { lead, x, z, gap }
   })
-  return leads.sort((a, b) => a.gap - b.gap).slice(0, 2).flatMap(({ lead, x, z }) => {
+  const selected = kind === 'eclipse' ? leads : leads.sort((a, b) => a.gap - b.gap).slice(0, 2)
+  return selected.flatMap(({ lead, x, z }) => {
     let pile: DockPile | null = null
     let best = Infinity
     for (const p of candidates) {
@@ -93,7 +97,7 @@ function tiePoints(dock: DockBox, piles: DockPile[], pose: Location, kind: Vesse
 const SEGMENTS = 6
 const UP = new THREE.Vector3(0, 1, 0)
 
-/** One draw for both ropes. The parent follows the hull's yaw and heave. */
+/** One draw for all ropes. The parent follows the hull's yaw and heave. */
 export function createMooringLines(map: MapData, kind: VesselKind = 'sail') {
   const docks = dockBoxes(map)
   const piles = dockPiles(docks)
@@ -101,7 +105,7 @@ export function createMooringLines(map: MapData, kind: VesselKind = 'sail') {
   const mesh = new THREE.InstancedMesh(
     new THREE.CylinderGeometry(radius, radius, 1, 6),
     new THREE.MeshLambertMaterial({ color: 0xffcf82 }),
-    2 * SEGMENTS,
+    (kind === 'eclipse' ? 4 : 2) * SEGMENTS,
   )
   mesh.frustumCulled = false
   mesh.visible = false

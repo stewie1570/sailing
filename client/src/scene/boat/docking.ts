@@ -20,6 +20,7 @@ const FACE_OUT = 2.4
 /** A sample may sit slightly inside the pontoon box. The skin stops on the face. */
 const FACE_IN = 1.4
 
+const YACHT_HALF_BEAM = 11.2
 const SAIL_STATIONS = [-6.2, -3, 0, 3, 6.2]
 const SAIL_BEAMS = [-1.8, 0, 1.8]
 const MOTOR_SAMPLES = {
@@ -31,7 +32,7 @@ const FERRY_STATIONS = [-FERRY_BOW, -FERRY_BOW * 0.45, 0, FERRY_BOW * 0.45, FERR
 const FERRY_BEAMS = [-(FERRY_BEAM / 2 - 0.8), 0, FERRY_BEAM / 2 - 0.8]
 
 function hullSamples(kind: VesselKind) {
-  if (kind === 'eclipse') return { stations: [-57, -42, -27, -12, 3, 18, 32], beams: [-11.2, 11.2] }
+  if (kind === 'eclipse') return { stations: [-57, -42, -27, -12, 3, 18, 32], beams: [-YACHT_HALF_BEAM, YACHT_HALF_BEAM] }
   if (kind === 'triton') return { stations: [-1.9, 0, 1.9], beams: [-1.5, 0, 1.5] }
   if (kind === 'motor') return MOTOR_SAMPLES
   return kind === 'ferry'
@@ -96,6 +97,23 @@ export function stoppedForDocking(pose: Pose, engines: boolean, sails: boolean, 
 }
 
 type Dock = Pick<Berth, 'x' | 'z' | 'rotationY' | 'length' | 'thickness'>
+
+/** Winch the yacht broadside without changing its position along the pier.
+ * Run inside the normal collision sweep, with the drives at rest. */
+export function haulAlongside(pose: Pose, dock: Dock, dt: number) {
+  const nx = Math.sin(dock.rotationY), nz = Math.cos(dock.rotationY)
+  const across = (pose.x - dock.x) * nx + (pose.z - dock.z) * nz
+  const gap = Math.abs(across) - dock.thickness / 2 - YACHT_HALF_BEAM - 0.04
+  // Either heading along the pier is valid. Limit rotation by the travel
+  // of the bow so the far end swings in gently on angled approaches.
+  const relative = pose.yaw - dock.rotationY
+  const angle = Math.atan(Math.cos(relative) / Math.sin(relative))
+  const fraction = Math.min(1, dt / Math.max(0.001, Math.abs(gap), 81.25 * Math.abs(angle)))
+  const pull = Math.sign(across) * gap * fraction
+  pose.x -= nx * pull
+  pose.z -= nz * pull
+  pose.yaw += angle * fraction
+}
 
 /**
  * Nearest hull sample within reach, in metres. A parcel restricts the search

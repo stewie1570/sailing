@@ -19,11 +19,25 @@ export function setAzimuth(angle: number) {
   bridge.az = wrap(angle)
 }
 
+// Shared circular travel and centre detent for the two touch sticks.
+function stickScale(vertical: number, horizontal: number) {
+  const radius = Math.hypot(vertical, horizontal)
+  return radius < 0.2 ? 0 : 1 / Math.max(1, radius)
+}
+
 export function stick(ahead: number, turn: number) {
-  // Limit both axes together. A small central detent makes a full stop easy on touch.
-  const radius = Math.hypot(ahead, turn)
-  dive.ahead = radius < 0.2 ? 0 : ahead / Math.max(1, radius)
-  dive.turn = radius < 0.2 ? 0 : turn / Math.max(1, radius)
+  const scale = stickScale(ahead, turn)
+  dive.ahead = scale ? ahead * scale : 0
+  dive.turn = scale ? turn * scale : 0
+}
+
+export function thrustStick(up: number, slide: number) {
+  // A slight vertical wobble during a sideways drag must not cancel depth hold.
+  if (Math.abs(up) < 0.065) up = 0
+  if (Math.abs(slide) < 0.065) slide = 0
+  const scale = stickScale(up, slide)
+  dive.up = scale ? up * scale : 0
+  dive.slide = scale ? slide * scale : 0
 }
 
 export function toggleDepth() {
@@ -35,7 +49,7 @@ export function toggleCourse() {
   dive.headingTarget = dive.headingTarget === null ? telemetry.yaw : null
 }
 
-type DiveAxis = 'ahead' | 'turn' | 'up' | 'ballast'
+type DiveAxis = 'ahead' | 'turn' | 'up' | 'slide' | 'ballast'
 const owned = new Set<DiveAxis>()
 const pressed = new Set<ProfileAction>()
 
@@ -97,9 +111,13 @@ export function driveExpedition(kind: ExpeditionKind, pads: readonly PadSample[]
     direct('ahead', read('ahead') - read('reverse'))
     direct('turn', read('turnStbd') - read('turnPort'))
     direct('up', read('ascend') - read('descend'))
+    direct('slide', read('slideStbd') - read('slidePort'))
     direct('ballast', read('flood') - read('blow'))
     if (read('hold')) dive.ballast = 0
-    if (read('neutral')) stick(0, 0)
+    if (read('neutral')) {
+      stick(0, 0)
+      thrustStick(0, 0)
+    }
     if (rising('depth')) toggleDepth()
     if (rising('course')) toggleCourse()
   }

@@ -92,14 +92,26 @@ describe('expedition helm assignments', () => {
     expect(bridge).toMatchObject({ port: 0, starboard: 0, rudder: 0, bow: 0, pod: 0 })
   })
 
+  it('adds slide to old Triton profiles without taking over a remapped key or axis', () => {
+    const used = { padId: pad.id, source: 'axis', index: 2, sign: 1 }
+    localStorage.setItem('sailing.controller.triton', JSON.stringify({ key: { depth: 'KeyQ' }, pad: { turnStbd: used } }))
+    const saved = loadProfile('triton')
+    expect(saved.key).toEqual({ depth: 'KeyQ', slideStbd: 'KeyE' })
+    expect(saved.pad.slidePort).toMatchObject({ index: 2, sign: -1 })
+    expect(saved.pad.slideStbd).toBeUndefined()
+    assignInput('triton', 'slidePort', 'key')
+    expect(loadProfile('triton').key.slidePort).toBeUndefined()
+  })
+
   it('tracks partial Triton inputs directly and centers them on release', () => {
-    const active = { ...pad, axes: [0.59, -0.59, 0, 0.59] }
+    const active = { ...pad, axes: [0.59, -0.59, -0.59, 0.59] }
     for (let i = 0; i < 60; i++) driveExpedition('triton', [active], frame)
     expect(dive.ahead).toBeCloseTo(0.5)
     expect(dive.turn).toBeCloseTo(0.5)
     expect(dive.up).toBeCloseTo(-0.5)
+    expect(dive.slide).toBeCloseTo(-0.5)
     driveExpedition('triton', [pad], frame)
-    expect(dive).toMatchObject({ ahead: 0, turn: 0, up: 0 })
+    expect(dive).toMatchObject({ ahead: 0, turn: 0, up: 0, slide: 0 })
   })
 
   it('toggles holds once per press and keeps other touch axes when the key is released', () => {

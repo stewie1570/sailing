@@ -142,8 +142,8 @@ Use **←/→** for the rudders, **Z/X** for bow thrust, **W/S** for pod power a
 **R/T** to rotate the pod. **Space** orders all stop. **1–4** select the outside,
 port, center and starboard views. When launch is clear, **G** deploys Triton.
 
-On Triton, use the arrow keys to drive and turn, **Space** to center the joystick,
-**W/S** to ascend or descend, **F/B** to flood or blow and **H** to hold ballast.
+On Triton, use the arrow keys to drive and turn, **Space** to center both joysticks,
+**W/S** to ascend or descend, **Q/E** to slide to port or starboard, **F/B** to flood or blow and **H** to hold ballast.
 **D** toggles depth hold and **C** toggles heading hold. On either vessel, **I/J/K/L**
 look around and **=** and **−** zoom in and out.
 
@@ -186,22 +186,22 @@ If that orbit meets the yacht, the view swings around the sub and stays with it.
 The outside camera still uses its own collision, so the lens stays off the yacht.
 Inside the cockpit the camera stays with Triton, and the sub's own collision is
 what stops the view.
-Eclipse's mooring lines are heavier than the ferry's.
+Eclipse ties up with two heavy lines forward and two aft. They draw the hull parallel to the dock.
 
 ### Triton dive controls
 
-- The joystick and vertical thrust lever follow the gamepad, keys or touch directly.
-  Release to return to neutral. The vertical lever drives both lift jets together.
+- Drag the blue **Lift & Slide** joystick up or down for lift, sideways to slide without turning,
+  or diagonally to combine the two. Release to return to neutral.
   Vertical speed is positive on ascent.
 - Zoom all the way in to see through the cockpit bubble. Look up and down stays inside that view until you zoom out. The dive lights switch on underwater.
-  The cockpit joystick and thrust lever follow your commands, even with the on-screen
+  The amber drive joystick and blue lift and slide joystick follow your commands, even with the on-screen
   controls collapsed. The instruments show ballast, active holds, depth and vertical speed.
 - **Flood** adds water, **Blow** removes it and **Hold** stops the transfer. The centre tick marks
   neutral trim at 125 kg. A little less ballast gives a passive rise.
 - **Hold depth** captures the current depth and uses thrust to compensate for drift. **Hold heading**
   captures the current course. Manual vertical or turn commands release the corresponding hold.
   The lakebed limits dives well before the reference depth.
-- On a standard gamepad steer and drive with the left stick. Use right stick Y for lift,
+- On a standard gamepad steer and drive with the left stick. Use the right stick for lift and sideways thrust,
   LB/RB to flood/blow while held, A for depth hold and B for heading hold.
 
 ### Launch and recovery
@@ -212,7 +212,7 @@ Eclipse's mooring lines are heavier than the ferry's.
    You take control of Triton once the hook is clear.
 2. Leave the highlighted circle or dive deeper than 1 m to enable pickup. The chart marks
    the pickup point about 13 m behind the stern.
-3. Surface inside the circle, center the joystick and release vertical thrust. Switch off
+3. Surface inside the circle, center both joysticks. Switch off
    any automatic holds that are applying thrust. Leave the ballast selector in any position
    that keeps Triton at the surface. Stay steady below 0.25 m/s (about 0.49 kn) for two
    seconds. Once the crane secures Triton on deck, the crew raises the anchor automatically
@@ -229,7 +229,7 @@ inertias and device offsets. These are original game panels and simplified shape
 | Dimensions | 162.5 m long, 143 m waterline, 22.4 m beam, 5.9 m draft | 4.55 × 3.6 × 2.4 m |
 | Mass | 11,600 t displacement | 11,000 kg at neutral trim |
 | Speed target | 21–25 kn | 3 kn |
-| Propulsion | Two 6.5 MW screws and rudders, 3.8 MW CO1400 pod, two 500 kW Brunvoll bow tunnels | Two horizontal and two vertical 12.5 kW thrusters |
+| Propulsion | Two 6.5 MW screws and rudders, 3.8 MW CO1400 pod, two 500 kW Brunvoll bow tunnels | Two horizontal and two vertical 12.5 kW thrusters, plus a simulated transverse jet |
 | Reference data | Blohm + Voss, 2010, 13,564 GT, diesel-electric, four roughly 6 MW generators | Six seats, 1,000 m depth limit, 4,000 kg main and 250 kg variable ballast, 45 kWh, 10+ h endurance |
 
 The ferry pods turn at 18°/s (10 seconds for a half turn), a simulation choice.
@@ -309,7 +309,7 @@ The trim model follows UK Sailmakers’ guides to [jib trim](https://www.uksailm
 
 The **motorboat** is a 25 ft centre console with a single steerable outboard. Use the on-screen lever and wheel, or ↑/↓ for throttle and ←/→ to steer. On a standard gamepad, steer with the left stick and use the right stick for throttle. Double-click the lever to return to neutral. At docking speed, turn the wheel first and give the engine a short burst. Full helm swings the outboard nearly perpendicular to the hull. In reverse the stern moves toward the selected side. Zoom in from astern to look through the windshield from the helm. In neutral you can still turn while coasting quickly, but the wheel has little effect as you slow down.
 
-The ferry is a double-ended hull with one bow pod and one stern pod; its bridge is a single panel, not the engine and sailing tabs. Each pod uses the same dial as Eclipse. Tap outside the slot and grip to aim at that point, or drag to turn by the angle you sweep. To change power, start the drag on the grip itself. Drag the grip into the shaded band around the white line to stop thrust without changing the angle. The cyan nose and propeller show the actual orientation as the pod turns toward the amber arrows. Reversing thrust leaves the icons in place. On a gamepad, the left stick controls the bow pod and the right stick controls the stern. Stick direction sets the angle and distance from centre sets power in active mode. Active throttles make each stick the lever, and centred is stop. Turn that off and the sticks walk the levers and leave them where you let go. The same switch is on the sailboat's engine levers. Zooming the camera onto the ferry puts you in the captain's chair. The cabin is drawn only from the outside, so from that seat you see the deck and the lake, and the view can turn a full circle. Zooming out steps just outside the hull and then further away. The ferry docks run along the shore opposite each harbour inlet. The sailboat and motorboat each carry one package. The ferry carries three cars.
+The ferry is a double-ended hull with one bow pod and one stern pod; its bridge is a single panel, not the engine and sailing tabs. Each pod uses the same dial as Eclipse. Tap outside the slot and grip to aim at that point, or drag to turn by the angle you sweep. To change power, start the drag on the grip itself. Drag the grip into the shaded band around the white line to stop thrust without changing the angle. The cyan nose and propeller show the actual orientation as the pod turns toward the amber arrows. Reversing thrust leaves the icons in place. On a gamepad, the left stick controls the bow pod and the right stick controls the stern. Stick direction sets the angle and distance from centre sets power in active mode. Active throttles make each stick the lever, and centred is stop. Turn that off and the sticks walk the levers and leave them where you let go. The same switch is on the sailboat's engine levers. Zooming the camera onto the ferry puts you in the captain's chair. The cabin is drawn only from the outside, so from that seat you see the deck and the lake, and the view can turn a full circle. Zooming out steps just outside the hull and then further away. The ferry docks run along the shore opposite each harbour inlet. The sailboat and motorboat each carry one teak crate. The ferry carries three cars.
 
 The small clock beside the speed shows lake time. Each new solo outing or hosted room starts at a random time of day. Each real minute advances the clock by one hour, so a full day takes **24 minutes**. The sun rises in the east at 06:00 and sets in the west at 18:00. Guests join at the host's time of day.
 

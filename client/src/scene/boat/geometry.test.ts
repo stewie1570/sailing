@@ -1,11 +1,39 @@
 import { Matrix4, Ray, Raycaster, Triangle, Vector3 } from 'three'
 import { expect, it } from 'vitest'
-import { buildMainsail, buildSailboat, buildSpin, buildWheel, poseMainsail, poseSpin, rigFrame, spinFrame } from './geometry'
+import { buildCrate, buildMainsail, buildSailboat, buildSpin, buildWheel, poseMainsail, poseSpin, rigFrame, spinFrame } from './geometry'
 import { SHEET_MAX, spinTrim } from './sail'
 import { OUTBOARD_LOCK } from './motorDynamics'
 import { MOTOR_Z } from './motorDynamics'
 import { buildMotorboat, buildOutboard, MOTOR_WHEEL } from './motorGeometry'
 import { hullShape } from './shapes'
+
+it('keeps the teak crate within the original cargo footprint with its base on deck', () => {
+  const crate = buildCrate()
+  expect(crate.geometry.index!.count / 3).toBeLessThan(150)
+  crate.geometry.computeBoundingBox()
+  const bounds = crate.geometry.boundingBox!
+  expect(bounds.min.y).toBeCloseTo(0)
+  expect(bounds.max.y).toBeCloseTo(0.96)
+  expect(bounds.getSize(new Vector3()).x).toBeCloseTo(1.25)
+  expect(bounds.getSize(new Vector3()).z).toBeCloseTo(1.15)
+  crate.geometry.dispose()
+  crate.material.dispose()
+})
+
+it('keeps all four crate walls closed across the plank seams and below the lid', () => {
+  const crate = buildCrate()
+  const ray = new Raycaster()
+  for (const side of [-1, 1]) {
+    for (const y of [0.2, 0.249, 0.403, 0.557, 0.711, 0.855]) {
+      ray.set(new Vector3(side, y, 0), new Vector3(-side, 0, 0))
+      expect(ray.intersectObject(crate).length).toBeGreaterThan(0)
+      ray.set(new Vector3(0, y, side), new Vector3(0, 0, -side))
+      expect(ray.intersectObject(crate).length).toBeGreaterThan(0)
+    }
+  }
+  crate.geometry.dispose()
+  crate.material.dispose()
+})
 
 it('covers the deck up to the hull on both sides', () => {
   const boat = buildSailboat()

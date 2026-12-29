@@ -112,7 +112,7 @@ function ProfileSetup({ kind, onClose }: { kind: ProfileKind; onClose: () => voi
       {kind === 'ferry' && <ActiveThrottles />}
       {kind !== 'ferry' && <p className="controller-help">{kind === 'eclipse'
         ? 'Hold to move each lever. Release to leave it in place. Use All stop for neutral.'
-        : 'Release movement controls to center the joystick and thrust lever.'}</p>}
+        : 'Release movement controls to center both joysticks.'}</p>}
       <button className="controller-match" onClick={() => setProfile(restoreInputs(kind, 'key'))}>Restore keyboard defaults</button>
       <button className="controller-match" onClick={() => setProfile(restoreInputs(kind, 'pad'))}>Restore controller defaults</button>
     </>}

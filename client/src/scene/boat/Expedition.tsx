@@ -14,7 +14,7 @@ import { aft, anchorYacht, launchClear, launchReady, recoveryReady, stepCradle }
 import { PickupMarker } from './PickupMarker'
 import { useSternRig } from './useSternRig'
 import { buildEclipseDrive } from './eclipseDrive'
-import { dockingTimer } from './docking'
+import { dockingTimer, haulAlongside } from './docking'
 import { actual, bridge, bridgeCamera, cradle, dive, resetExpedition, sub } from './expeditionControls'
 import { bridgeOrders, diveOrders, stepEclipse, stepTriton, subState } from './expeditionDynamics'
 import { buildEclipse, buildTriton, eclipseCameraShape, expeditionLights } from './expeditionGeometry'
@@ -87,8 +87,10 @@ export function Eclipse({ map, slot }: Props) {
     const dock = status?.state === 'moored' ? status.dock : null
     if (before === 'aboard') {
       yacht.stepHull(time, delta, follow.current, status, (p, dt) => {
-        if (dock) holdStill(p)
-        else stepEclipse(p, actual, bridge, dt, { time, wind })
+        if (dock) {
+          holdStill(p)
+          haulAlongside(p, dock, dt)
+        } else stepEclipse(p, actual, bridge, dt, { time, wind })
       })
       if (!afloat && yacht.wreckRef.current.phase === 'sail') resetExpedition()
       if (yacht.wreckRef.current.phase !== 'sail' || !launchReady(ship, powered)) {

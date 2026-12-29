@@ -4,7 +4,7 @@ import { AzimuthDial } from './AzimuthDial'
 import { ControllerButton } from './ControllerButton'
 import { ControllerSetup } from './ControllerSetup'
 import { useControllerLoop } from '../input/controller'
-import { actual, allStop, bridge, bridgeCamera, cradle, dive, setAzimuth, stick, sub, toggleCourse, toggleDepth } from '../scene/boat/expeditionControls'
+import { actual, allStop, bridge, bridgeCamera, cradle, dive, setAzimuth, stick, sub, thrustStick, toggleCourse, toggleDepth } from '../scene/boat/expeditionControls'
 import { HOLD_SECONDS, PICKUP_RADIUS } from '../scene/boat/cradle'
 import { triton } from '../scene/boat/expeditionDynamics'
 import { formatHeading, telemetry } from '../scene/boat/telemetry'
@@ -47,9 +47,9 @@ function Button({ x, y, w, label, onClick, active, fill = '#293d4b' }: {
   </g>
 }
 
-function Lever({ x, y, name, value, set, response, horizontal = false, span = 46, spring = false }: {
+function Lever({ x, y, name, value, set, response, horizontal = false, span = 46 }: {
   x: number; y: number; name: string; value: number; set: (n: number) => void
-  response: number; horizontal?: boolean; span?: number; spring?: boolean
+  response: number; horizontal?: boolean; span?: number
 }) {
   return <g transform={`translate(${x} ${y})`} role="slider" aria-label={name} tabIndex={0}
     aria-orientation={horizontal ? 'horizontal' : 'vertical'} aria-valuenow={Math.round(value * 100)}
@@ -61,18 +61,13 @@ function Lever({ x, y, name, value, set, response, horizontal = false, span = 46
         set(e.key === 'Home' ? 0 : limit(value + (up ? 0.1 : -0.1)))
       }
     }}
-    onKeyUp={() => { if (spring) set(0) }}
-    {...drag((dx, dy) => set(limit((horizontal ? dx : -dy) / span)), spring ? () => set(0) : undefined)}>
+    {...drag((dx, dy) => set(limit((horizontal ? dx : -dy) / span)))}>
     <g transform={horizontal ? 'rotate(90)' : undefined}>
       <rect x="-26" y={-span - 10} width="52" height={span * 2 + 20} fill="transparent" />
       <rect x="-7" y={-span} width="14" height={span * 2} rx="7" fill="#111820" stroke="#738391" />
       <path d="M-21 0H21" stroke="#aebfce" />
-      {spring ? <>
-        <line y2={-span * value} stroke="#bccad6" strokeWidth="7" />
-        <rect x="-19" y={-span * value - 9} width="38" height="18" rx="5" fill={readout} />
-        <rect x="-14" y={-span * value - 9} width="28" height="18" rx="2" fill="#354352" stroke="#bccad6" />
-      </> : <rect x="-15" y={-span * value - 10} width="30" height="20" rx="5" fill="#8d9dab" stroke="#c4d0da" />}
-      <circle cx={spring ? -25 : -20} cy={-span * response} r="3.5" fill={readout} />
+      <rect x="-15" y={-span * value - 10} width="30" height="20" rx="5" fill="#8d9dab" stroke="#c4d0da" />
+      <circle cx="-20" cy={-span * response} r="3.5" fill={readout} />
     </g>
   </g>
 }
@@ -131,22 +126,21 @@ function Bridge({ compact }: { compact: boolean }) {
   </>
 }
 
-function DivePanel() {
-  const reach = 33 / Math.max(1, Math.hypot(dive.ahead, dive.turn))
-  const x = dive.turn * reach, y = -dive.ahead * reach
-  return <>
-    <g fill="none" stroke="#495666">
-      <rect x="12" y="12" width="201" height="183" rx="8" />
-      <rect x="221" y="12" width="127" height="183" rx="8" />
-      <rect x="12" y="203" width="336" height="96" rx="8" />
-    </g>
-    <g fontWeight="bold">
-      <text x="112" y="30">HORIZONTAL MANEUVERING</text>
-      <text x="284" y="30">VERTICAL THRUST</text>
-      <text x="180" y="221">BALLAST CONTROL</text>
-    </g>
-    <g transform="translate(112 114)" role="group" aria-label="Horizontal joystick"
-      {...drag((x, y) => stick(-y / 39, x / 39), () => stick(0, 0))}>
+function DiveStick({ center, thrust = false }: { center: number; thrust?: boolean }) {
+  const vertical = thrust ? dive.up : dive.ahead
+  const horizontal = thrust ? dive.slide : dive.turn
+  const move = thrust ? thrustStick : stick
+  const reach = 33 / Math.max(1, Math.hypot(vertical, horizontal))
+  const x = horizontal * reach, y = -vertical * reach
+  return <g transform={`translate(${center} 114)`}>
+    <rect x="-82" y="-102" width="164" height="183" rx="8" fill="none" stroke="#495666" />
+    <text y="-84" fontWeight="bold">{thrust ? 'LIFT & SLIDE' : 'DRIVE & TURN'}</text>
+    <text y="-60">{thrust ? 'ASCEND' : 'FORWARD'}</text>
+    <text y="68">{thrust ? 'DESCEND' : 'REVERSE'}</text>
+    <text x="-66" y="4" fontSize="9" fill={port}>PORT</text>
+    <text x="66" y="4" fontSize="9" fill={stbd}>STBD</text>
+    <g role="group" aria-label={thrust ? 'Lift and slide joystick' : 'Horizontal joystick'}
+      {...drag((x, y) => move(-y / 39, x / 39), () => move(0, 0))}>
       <circle r="48" fill="#131c25" stroke="#758799" strokeWidth="2" />
       <path d="M0 -47 V47 M-47 0 H47" stroke="#647482" strokeDasharray="3 4" />
       <circle r="31" fill="#354352" stroke="#697b8b" />
@@ -154,14 +148,18 @@ function DivePanel() {
       <line x2={x} y2={y} stroke="#bccad6" strokeWidth="10" />
       <g transform={`translate(${x} ${y})`}>
         <circle r="20" fill="#354352" stroke="#bccad6" strokeWidth="3" />
-        <circle r="10" fill="#ffb342" />
+        <circle r="10" fill={thrust ? '#38bdf8' : '#ffb342'} />
       </g>
     </g>
-    <text x="112" y="54">FORWARD</text><text x="112" y="180">REVERSE</text>
-    <text x="37" y="108">TURN</text><text x="37" y="121" fill={port}>PORT</text>
-    <text x="184" y="108">TURN</text><text x="184" y="121" fill={stbd}>STBD</text>
-    <Lever x={285} y={114} name="Vertical thrust" value={dive.up} set={v => { dive.up = v }} response={sub.lift} spring />
-    <text x="285" y="56">ASCEND</text><text x="313" y="118">0</text><text x="285" y="179">DESCEND</text>
+  </g>
+}
+
+function DivePanel() {
+  return <>
+    <DiveStick center={94} />
+    <DiveStick center={266} thrust />
+    <rect x="12" y="203" width="336" height="96" rx="8" fill="none" stroke="#495666" />
+    <text x="180" y="221" fontWeight="bold">BALLAST CONTROL</text>
     <Button x={24} y={235} w={91} label="FLOOD" fill="#1d506e" active={dive.ballast === 1} onClick={() => { dive.ballast = 1 }} />
     <Button x={123} y={235} w={113} label="HOLD" active={!dive.ballast} onClick={() => { dive.ballast = 0 }} />
     <Button x={244} y={235} w={92} label="BLOW" fill="#206354" active={dive.ballast === -1} onClick={() => { dive.ballast = -1 }} />
@@ -206,7 +204,7 @@ function tenderHint() {
   }
   if (sub.depth > 0.1) return 'Surface inside the circle'
   if (dive.ahead || dive.turn) return 'Center joystick for pickup'
-  if (dive.up || Math.abs(sub.lift) >= 0.01) return 'Idle vertical thrust for pickup'
+  if (dive.up || dive.slide || Math.max(Math.abs(sub.lift), Math.abs(sub.slide)) >= 0.01) return 'Idle thrust for pickup'
   if (dive.headingTarget !== null && Math.max(Math.abs(sub.port), Math.abs(sub.starboard)) >= 0.01) return 'Release heading hold'
   return 'Stay still for pickup'
 }

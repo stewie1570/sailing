@@ -42,34 +42,38 @@ function makeDisplay() {
   label('REV', 246, 232)
   label('PORT', 44, 128, '#ff9b9b')
   label('STBD', 254, 128, '#86d5ae')
-  for (const radius of [78, 51]) {
-    ctx.beginPath()
-    ctx.arc(150, 128, radius, 0, 2 * Math.PI)
-    ctx.fillStyle = radius === 78 ? '#131c25' : '#354352'
-    ctx.fill()
-    ctx.strokeStyle = '#758799'
-    ctx.lineWidth = 3
-    ctx.stroke()
+  function socket(x: number) {
+    for (const radius of [78, 51]) {
+      ctx.beginPath()
+      ctx.arc(x, 128, radius, 0, 2 * Math.PI)
+      ctx.fillStyle = radius === 78 ? '#131c25' : '#354352'
+      ctx.fill()
+      ctx.strokeStyle = '#758799'
+      ctx.lineWidth = 3
+      ctx.stroke()
+    }
+    rect(x - 77, 127, 154, 2, '#758799')
+    rect(x - 1, 51, 2, 154, '#758799')
   }
-  rect(73, 127, 154, 2, '#758799')
-  rect(149, 51, 2, 154, '#758799')
-  label('ASCEND', 390, 22)
-  label('DESCEND', 390, 232)
-  rect(380, 48, 20, 160, '#536473')
-  rect(348, 126, 84, 4, white)
+  socket(150)
 
   let last = ''
   function update() {
     const depth = sub.depth.toFixed(1), speed = (-sub.down).toFixed(1)
-    const level = Math.round(sub.ballast), lift = Math.round(sub.lift * 74)
+    const level = Math.round(sub.ballast), lift = Math.round(sub.lift * 68), slide = Math.round(sub.slide * 68)
     const heading = dive.headingTarget === null ? 'HOLD HEADING' : 'HDG  ' + formatHeading(dive.headingTarget)
     const target = dive.depthTarget === null ? 'HOLD DEPTH' : 'DEPTH  ' + dive.depthTarget.toFixed(1) + ' m'
-    const key = [depth, speed, level, lift, heading, target, dive.ballast].join('/')
+    const key = [depth, speed, level, lift, slide, heading, target, dive.ballast].join('/')
     if (last === key) return
     last = key
     rect(490, 0, 662, 256, '#0b1724')
-    rect(322, 42, 22, 172, '#0b1724')
-    rect(324, 122 - lift, 16, 12, cyan)
+    rect(304, 0, 172, 256, '#0b1724')
+    socket(390)
+    label('ASCEND', 390, 22)
+    label('DESCEND', 390, 232)
+    label('◀', 328, 100, '#ff9b9b')
+    label('▶', 452, 100, '#86d5ae')
+    rect(384 + slide, 122 - lift, 12, 12, cyan)
     label('BALLAST', 571, 25)
     rect(652, 18, 336, 14, '#536473')
     rect(652, 18, 336 * level / triton.variable, 14, '#38bdf8')
@@ -107,7 +111,7 @@ export function TritonConsole() {
     if (!panel.visible || !cabin) return
     panel.matrix.multiplyMatrices(cabin.matrix, consoleFace)
     panel.matrixWorldNeedsUpdate = true
-    hardware.update(dive.turn, dive.ahead, dive.up)
+    hardware.update(dive.turn, dive.ahead, dive.up, dive.slide)
     if (clock.elapsedTime >= next.current) {
       display.update()
       next.current = clock.elapsedTime + 0.065
