@@ -32,6 +32,9 @@ export function stick(ahead: number, turn: number) {
 }
 
 export function thrustStick(up: number, slide: number) {
+  // A slight vertical wobble during a sideways drag must not cancel depth hold.
+  if (Math.abs(up) < 0.065) up = 0
+  if (Math.abs(slide) < 0.065) slide = 0
   const scale = stickScale(up, slide)
   dive.up = scale ? up * scale : 0
   dive.slide = scale ? slide * scale : 0
