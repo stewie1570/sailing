@@ -461,12 +461,13 @@ describe('motorboat challenges', () => {
   })
 
   function alongside(side: number): BoatSample {
-    const { ship } = getChallenge().pilot!
-    return { ...ship, x: ship.x + side * Math.cos(ship.yaw) * 15, engines: true, sails: false, moored: false }
+    const { ship, target } = getChallenge().pilot!
+    const offset = target === 'ferry' ? 8 : 15
+    return { ...ship, x: ship.x + side * Math.cos(ship.yaw) * offset, engines: true, sails: false, moored: false }
   }
 
-  it('keeps both legs of the package run for the first half of the draw', () => {
-    startChallenge(0, () => 0.499, WEST, 'motor')
+  it('keeps both legs of the package run for the first third of the draw', () => {
+    startChallenge(0, () => 0.333, WEST, 'motor')
     expect(getChallenge()).toMatchObject({ phase: 'pickup', cargo: 'dock', pilot: null })
     for (const phase of ['carry', 'done']) {
       const pose = stopped(alongsidePose(getChallenge().target!))
@@ -475,9 +476,15 @@ describe('motorboat challenges', () => {
     }
   })
 
-  it.each([[WEST, 'West Harbor', 1], [EAST, 'East Harbor', -1]] as const)(
-    'transfers underway near %o at %s on side %i after three continuous seconds', (at, name, side) => {
-      startChallenge(0, () => 0.5, at, 'motor')
+  it.each([
+    [1 / 3, 'eclipse', WEST, 'West Harbor', 1],
+    [0.666, 'eclipse', EAST, 'East Harbor', -1],
+    [2 / 3, 'ferry', WEST, 'West Harbor', -1],
+    [0.999, 'ferry', EAST, 'East Harbor', 1],
+  ] as const)(
+    'draw %f transfers to %s near %o at %s on side %i after three continuous seconds', (draw, target, at, name, side) => {
+      startChallenge(0, () => draw, at, 'motor')
+      expect(getChallenge().pilot?.target).toBe(target)
       expect(getChallenge()).toMatchObject({ phase: 'transfer', harborName: name, cargo: 'none', target: null })
       const pilot = getChallenge().pilot!
       const start = pilot.ship.z
@@ -510,8 +517,8 @@ describe('motorboat challenges', () => {
     expect(getChallenge().phase).toBe('transfer')
   })
 
-  it('ends the opportunity when Supriya docks, even during a hold', () => {
-    startChallenge(0, () => 0.9, EAST, 'motor')
+  it.each([0.5, 0.9])('ends the opportunity when the ship docks during a hold (draw %f)', draw => {
+    startChallenge(0, () => draw, EAST, 'motor')
     const pilot = getChallenge().pilot!
     const waiting = stopped({ ...EAST, yaw: 0 })
     for (let i = 0; i < 5000 && pilot.remaining > 0.05; i++) stepChallenge(waiting, 0.1)

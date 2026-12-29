@@ -15,7 +15,8 @@ import { WHEEL_LOCK } from './dynamics'
 import { buildPropeller, buildWheel, WHEEL_RADIUS } from './geometry'
 import { getHelm, updateHelm } from './helm'
 import { eclipseCameraShape, supriyaShape } from './expeditionGeometry'
-import { Pilot, Supriya } from './Supriya'
+import { ferryShape } from './ferryGeometry'
+import { Pilot, PilotShip } from './PilotShip'
 import { useHullMotion } from './useHullMotion'
 import { createOutboard, MOTOR_Z, OUTBOARD_LOCK, stepMotor } from './motorDynamics'
 import { buildMotorboat, buildOutboard, MOTOR_CARGO, MOTOR_LIGHTS, MOTOR_WHEEL } from './motorGeometry'
@@ -71,6 +72,7 @@ export function Motorboat({ map, slot = 0 }: { map: MapData; slot?: number }) {
   const { group, attitude, lines, rideWaves } = motion
   const motor = useRef(createOutboard())
   const { cargo, pilot, phase } = useChallenge()
+  const ferry = pilot?.target === 'ferry'
   const follow = useRef({ x: pose.x, y: 0, z: pose.z, yaw: pose.yaw })
   const camera = useThree(s => s.camera)
   const controls = useThree(s => s.controls) as { target: THREE.Vector3 } | null
@@ -120,7 +122,7 @@ export function Motorboat({ map, slot = 0 }: { map: MapData; slot?: number }) {
     const status = stepDocking(time, wreck.phase === 'sail' ? lines.docks : [], pose, throttle)
     const docking = stepHull(time, delta, follow.current, status, (body, step) => {
       stepMotor(body, drive, throttle, rudder, step, air, status?.state === 'moored')
-    }, undefined, pilot?.ship, supriyaShape)
+    }, undefined, pilot?.ship, ferry ? ferryShape() : supriyaShape)
     noteLocalShip({
       kind: 'motor', x: pose.x, z: pose.z, yaw: pose.yaw, speed: pose.speed, sway: pose.sway,
       rudder: drive.steering, port: 0, starboard: drive.rpm, sink: wreck.depth, ram: activeClaim(wreck, performance.now()),
@@ -151,14 +153,14 @@ export function Motorboat({ map, slot = 0 }: { map: MapData; slot?: number }) {
     publishChaseBody({
       x: pose.x, y, z: pose.z, yaw: pose.yaw, kind: 'motor', shape: world.shape, world,
       anchored: ship && {
-        x: ship.x, y: diveHeight(ship.x, ship.z, time), z: ship.z, yaw: ship.yaw, shape: eclipseCameraShape,
+        x: ship.x, y: diveHeight(ship.x, ship.z, time), z: ship.z, yaw: ship.yaw, shape: ferry ? ferryShape() : eclipseCameraShape,
       },
     })
   })
 
   return (
     <>
-      {pilot && <Supriya map={map} pilot={pilot} delivered={phase === 'done'} />}
+      {pilot && <PilotShip key={pilot.target} map={map} pilot={pilot} delivered={phase === 'done'} />}
       <group ref={group}>
         <group ref={attitude}>
           {model}

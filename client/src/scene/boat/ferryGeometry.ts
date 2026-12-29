@@ -289,7 +289,17 @@ export const FERRY_LIGHTS = {
   mast: new THREE.Vector3(2.5, HOUSE.y1 + 2.8, 1.6),
 }
 
-function addRails(g: Geo) {
+function addPilotLadder(g: Geo, side: number) {
+  const x = side * FERRY_BEAM / 2
+  const top = DECK + 1.07
+  for (const z of [-0.55, 0.55]) {
+    addBox(g, x, top / 2, z, 0.14, top, 0.14, LANE)
+    addBox(g, side * BEAM, DECK, z, 0.4, 0.12, 0.14, LANE)
+  }
+  for (let i = 1; i <= 7; i++) addBox(g, x, i * DECK / 7, 0, 0.15, 0.1, 1.1, LANE)
+}
+
+function addRails(g: Geo, pilotLadders: boolean) {
   for (const side of [1, -1]) {
     for (const z of RAIL_POSTS) {
       const p = railPost(z)
@@ -301,8 +311,15 @@ function addRails(g: Geo) {
       const bend = railPost(RAIL_POSTS[1])
       const y = bend.y + height
       addCylinderBetween(g, side * aft.x, y, aft.z, side * bend.x, y, bend.z, 0.045, RAIL, { sides: 4 })
-      addCylinderBetween(g, side * bend.x, y, bend.z, side * fore.x, y, fore.z, 0.045, RAIL, { sides: 4 })
+      if (pilotLadders) {
+        const x = side * FERRY_BEAM / 2
+        addCylinderBetween(g, side * bend.x, y, bend.z, x, y, -0.55, 0.045, RAIL, { sides: 4 })
+        addCylinderBetween(g, x, y, 0.55, side * fore.x, y, fore.z, 0.045, RAIL, { sides: 4 })
+      } else {
+        addCylinderBetween(g, side * bend.x, y, bend.z, side * fore.x, y, fore.z, 0.045, RAIL, { sides: 4 })
+      }
     }
+    if (pilotLadders) addPilotLadder(g, side)
     addLifebuoy(g, side * BEAM, DECK + 0.65, -7, side)
   }
 }
@@ -318,13 +335,13 @@ function addPodMounts(g: Geo) {
   }
 }
 
-export function buildFerry(): THREE.Mesh {
+export function buildFerry({ pilotLadders = false } = {}): THREE.Mesh {
   const g: Geo = { pos: [], col: [], idx: [] }
   addHull(g)
   addDeck(g)
   addRamps(g)
   addDressing(g)
-  addRails(g)
+  addRails(g, pilotLadders)
   addFender(g)
   addPodMounts(g)
   return toMesh(g, 'ferry')

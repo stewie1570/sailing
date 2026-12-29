@@ -1,6 +1,6 @@
 import type { BoatSample } from './boat/docking'
 import { rotateYaw, type Pose } from './boat/physics'
-import { MOTOR_BEAM } from './boat/vessel'
+import { FERRY_BEAM, MOTOR_BEAM } from './boat/vessel'
 import { yachtBerths, type ChartSize } from './harborLayout'
 
 export const HOLD_SECONDS = 3
@@ -12,6 +12,8 @@ const FINAL_APPROACH = 350
 const BRAKING_DISTANCE = 50
 
 export interface PilotRun {
+  target: 'eclipse' | 'ferry'
+  boardingFace: number
   harborName: string
   destination: { x: number; z: number }
   ship: Pose
@@ -20,20 +22,21 @@ export interface PilotRun {
   held: number
 }
 
-export function createPilotRun(map: ChartSize, at: Pick<Pose, 'x' | 'z'>): PilotRun {
+export function createPilotRun(map: ChartSize, at: Pick<Pose, 'x' | 'z'>, target: PilotRun['target']): PilotRun {
   const distance = (p: { x: number; z: number }) => Math.hypot(p.x - at.x, p.z - at.z)
   const [pier] = yachtBerths(map).sort((a, b) => distance(a) - distance(b))
   // Approach West from the south and East from the north. Keep both
-  // platforms clear of the breakwaters, then crab in parallel to the pier.
+  // boarding points clear of the breakwaters, then crab in parallel to the pier.
   const lake = pier.lake
-  const destination = { x: pier.x + lake * (pier.thickness / 2 + PLATFORM_FACE + 1), z: pier.z }
+  const boardingFace = target === 'ferry' ? FERRY_BEAM / 2 : PLATFORM_FACE
+  const destination = { x: pier.x + lake * (pier.thickness / 2 + boardingFace + 1), z: pier.z }
   const ship = {
     x: destination.x + lake * OFFSHORE, z: destination.z + lake * 900,
     yaw: lake === 1 ? Math.PI : 0, speed: CRUISE, sway: 0, yawRate: 0,
   }
   // A challenge can also be started out on the approach itself.
   if (distance(ship) < 100) ship.z -= lake * 200
-  return { harborName: pier.name, destination, ship, remaining: Math.abs(ship.z - pier.z), side: null, held: 0 }
+  return { target, boardingFace, harborName: pier.name, destination, ship, remaining: Math.abs(ship.z - pier.z), side: null, held: 0 }
 }
 
 function approach(run: PilotRun, dt: number) {
@@ -49,11 +52,11 @@ function approach(run: PilotRun, dt: number) {
   if (!run.remaining) ship.speed = 0
 }
 
-/** Compare velocities in the yacht's frame. Shore mooring would stop the outboard. */
-export function transferSide(ship: Pose, boat: BoatSample) {
+/** Compare velocities in the ship's frame. Shore mooring would stop the outboard. */
+function transferSide({ ship, boardingFace }: PilotRun, boat: BoatSample) {
   if (boat.moored || boat.speed <= 0 || ship.speed <= 0) return null
   const offset = rotateYaw(boat.x - ship.x, boat.z - ship.z, -ship.yaw)
-  const gap = Math.abs(offset.x) - MOTOR_BEAM / 2 - PLATFORM_FACE
+  const gap = Math.abs(offset.x) - MOTOR_BEAM / 2 - boardingFace
   if (gap < -0.35 || gap > 1.5 || Math.abs(offset.z) > PLATFORM_LENGTH / 2 - 1) return null
   const angle = boat.yaw - ship.yaw
   if (Math.cos(angle) < Math.cos(Math.PI / 12) || Math.abs(boat.yawRate) > 0.12) return null
@@ -64,7 +67,7 @@ export function transferSide(ship: Pose, boat: BoatSample) {
 
 export function stepPilotRun(run: PilotRun, boat: BoatSample, dt: number) {
   approach(run, dt)
-  const side = transferSide(run.ship, boat)
+  const side = transferSide(run, boat)
   if (!side || side !== run.side) run.held = 0
   run.side = side
   if (side) run.held += dt

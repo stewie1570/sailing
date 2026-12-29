@@ -116,11 +116,12 @@ from Eclipse. A dive may take you all the way across the lake.
 
 ### Motorboat challenges
 
-**Menu → Challenge** gives you an equal chance of a package delivery or a pilot drop-off.
-For a pilot drop-off, follow the moving gold mark to Supriya before she reaches the
-nearest yacht pier. Match her heading and speed beside either gold boarding platform
-amidships. Hold there for three continuous seconds. Falling behind, switching sides or
-stopping resets the countdown. If Supriya docks first, the transfer is missed.
+**Menu → Challenge** gives you a one-in-three chance of each mission — deliver a
+package, take a pilot to the superyacht Supriya, or take a pilot to a ferry.
+For either pilot drop-off, follow the moving gold mark to the ship. Match its heading
+and speed beside either gold platform on Supriya or either gold ladder on the ferry.
+Hold there for three continuous seconds. Falling behind, switching sides or stopping
+resets the countdown. If the ship docks first, the transfer is missed.
 
 ### Keyboard and controller settings
 

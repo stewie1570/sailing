@@ -301,8 +301,10 @@ export function startChallenge(
     publish()
     return true
   }
-  if (kind === 'motor' && rng() >= 0.5) {
-    run = { pilot: createPilotRun(chart, at), phase: 'transfer', startedAt: now, finishedAt: null }
+  const draw = kind === 'motor' ? rng() : 0
+  if (draw >= 1 / 3) {
+    const target = draw < 2 / 3 ? 'eclipse' : 'ferry'
+    run = { pilot: createPilotRun(chart, at, target), phase: 'transfer', startedAt: now, finishedAt: null }
     publish()
     return true
   }
