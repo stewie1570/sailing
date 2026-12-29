@@ -690,24 +690,38 @@ function toMesh(g: Geo, name = 'sailboat', doubleSide = false) {
   return mesh
 }
 
-/** Challenge cargo, built from the same two teak planks as the deck.
- * Origin at the bottom centre, with a recessed core behind the seams. */
+/** Challenge cargo. Lay the teak and dark seams in strips around the
+ * outside, keeping solid timber only for the rims and raised braces. */
 export function buildCrate() {
   const g: Geo = { pos: [], col: [], idx: [] }
-  addBox(g, 0, 0.48, 0, 1.12, 0.89, 1.02, WOOD)
-  for (let i = 0; i < 5; i++) {
-    const plank = i % 2 ? TEAK_DARK : TEAK
-    addBox(g, (i - 2) * 0.23, 0.94, 0, 0.222, 0.04, 1.06, plank)
-    for (const side of [-1, 1]) {
-      addBox(g, 0, 0.1 + i * 0.19, side * 0.52, 1.15, 0.18, 0.035, plank)
-      addBox(g, side * 0.57, 0.1 + i * 0.19, 0, 0.035, 0.18, 1.06, plank)
+  addBox(g, 0, 0.05, 0, 1.25, 0.1, 1.15, TEAK_DARK)
+  addBox(g, 0, 0.905, 0, 1.25, 0.09, 1.15, TEAK_DARK)
+
+  const ring = (y: number, color: RGB) => [
+    vert(g, 0.585, y, 0.535, color), vert(g, -0.585, y, 0.535, color),
+    vert(g, -0.585, y, -0.535, color), vert(g, 0.585, y, -0.535, color),
+  ]
+  // Five boards separated by four 1 cm seams. Each strip wraps all
+  // four walls, with a matching strip running across the lid.
+  const strip = (row: number, seam: boolean, color: RGB) => {
+    const y0 = 0.1 + row * 0.154 + (seam ? 0.144 : 0)
+    const y1 = y0 + (seam ? 0.01 : 0.144)
+    const lower = ring(y0, color), upper = ring(y1, color)
+    for (let k = 0; k < 4; k++) {
+      const next = (k + 1) % 4
+      quad(g, lower[k], upper[k], upper[next], lower[next])
     }
+
+    const x0 = -0.57 + row * 0.23 + (seam ? 0.22 : 0)
+    const x1 = x0 + (seam ? 0.01 : 0.22)
+    quad(g, vert(g, x0, 0.96, 0.53, color), vert(g, x1, 0.96, 0.53, color),
+      vert(g, x1, 0.96, -0.53, color), vert(g, x0, 0.96, -0.53, color))
+  }
+  for (let row = 0; row < 5; row++) {
+    strip(row, false, row % 2 ? TEAK_DARK : TEAK)
+    if (row < 4) strip(row, true, WOOD)
   }
   for (const side of [-1, 1]) {
-    for (const y of [0.05, 0.91]) {
-      addBox(g, 0, y, side * 0.55, 1.25, 0.1, 0.05, TEAK_DARK)
-      addBox(g, side * 0.6, y, 0, 0.05, 0.1, 1.05, TEAK_DARK)
-    }
     const first = g.pos.length
     addBox(g, 0, 0, side * 0.55, 1.32, 0.1, 0.045, TEAK)
     for (let i = first; i < g.pos.length; i += 3) {
