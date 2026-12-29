@@ -360,18 +360,18 @@ function readAction(id: ActionId, pads: readonly PadSample[]) {
 }
 
 /**
- * Active throttles copy the stick. The ahead binding's axis is the lever:
+ * Active throttles and motorboat steering copy the stick. The ahead binding's axis is the lever:
  * the end captured for "ahead" is full ahead, and the other end is full astern.
  * Buttons have no position, so those throttles keep nudging instead.
  */
 function activeLever(ahead: ActionId, astern: ActionId, pads: readonly PadSample[]) {
-  const aheadBinding = state.bindings.engine[ahead]
+  const aheadBinding = state.bindings[scopeOf(ahead)][ahead]
   if (aheadBinding?.source === 'axis') {
     const pad = padForBinding(aheadBinding, pads)
     if (!pad) return null
     return axisLever(pad.axes[aheadBinding.index] ?? 0, aheadBinding.sign)
   }
-  const asternBinding = state.bindings.engine[astern]
+  const asternBinding = state.bindings[scopeOf(astern)][astern]
   if (asternBinding?.source === 'axis') {
     const pad = padForBinding(asternBinding, pads)
     if (!pad) return null
@@ -462,13 +462,14 @@ function applyWheel(kind: WheelKind, pads: readonly PadSample[], dt: number, hel
     if (keyboard.moving.delete(control) && Math.abs(current) <= (engine ? NEUTRAL_RELEASE : RUDDER_RELEASE)) current = 0
     if (engine && mode !== 'engine') return current
     const input = readAction(ahead, pads) - readAction(astern, pads)
-    if (!engine) return rateStep(current, steerResponse(input), RATE.rudder, dt, -1, 1)
     const both = together ? readAction('bothAhead', pads) - readAction('bothAstern', pads) : 0
-    const buttonPressed = input !== 0 && (state.bindings.engine[input > 0 ? ahead : astern]?.source === 'button')
-    if (active && !both && !buttonPressed) {
+    const direction = input > 0 ? ahead : astern
+    const buttonPressed = input !== 0 && state.bindings[scopeOf(direction)][direction]?.source === 'button'
+    if (active && (engine || single) && !both && !buttonPressed) {
       const position = activeLever(ahead, astern, pads)
       if (position != null) return position
     }
+    if (!engine) return rateStep(current, steerResponse(input), RATE.rudder, dt, -1, 1)
     return rateStep(current, input + both, RATE.throttle, dt, -1, 1)
   }
   patch.rudder = axis('rudder', 'rudderStbd', 'rudderPort')

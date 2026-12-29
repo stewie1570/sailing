@@ -85,14 +85,18 @@ function ControllerLayouts({ pads }: { pads: PadSample[] }) {
   </>
 }
 
-function ActiveThrottles() {
+function ActiveThrottles({ motor = false }: { motor?: boolean }) {
   const { activeThrottles } = useController()
   return <label className="controller-active">
     <input type="checkbox" checked={activeThrottles} onChange={event => setActiveThrottles(event.target.checked)} />
-    <span><span className="controller-active-name">Active throttles</span>
-      <span className="controller-help">{activeThrottles
-        ? 'Stick position sets the lever. Center the stick to stop.'
-        : 'Sticks move the levers. Release a stick to leave its lever in place.'}</span>
+    <span><span className="controller-active-name">{motor ? 'Active throttle and steering' : 'Active throttles'}</span>
+      <span className="controller-help">{motor
+        ? activeThrottles
+          ? 'Throttle and steering follow the sticks. Release both to return to neutral and steer straight.'
+          : 'Sticks adjust throttle and steering. Release them to hold both settings.'
+        : activeThrottles
+          ? 'Stick position sets the lever. Center the stick to stop.'
+          : 'Sticks move the levers. Release a stick to leave its lever in place.'}</span>
     </span>
   </label>
 }
@@ -140,7 +144,7 @@ function WheelSetup({ kind, onClose }: { kind: WheelKind; onClose: () => void })
       <details className="controller-presets"><summary>Controller layout · {layout === 'default' ? 'Default' : layout}</summary>
         <ControllerLayouts pads={pads} />
       </details>
-      {mode === 'engine' && <ActiveThrottles />}
+      {mode === 'engine' && <ActiveThrottles motor={single} />}
       <button className="controller-match" onClick={() => setKeys(restoreWheelKeys(kind))}>Restore keyboard defaults</button>
     </>}
   />
