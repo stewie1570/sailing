@@ -1,8 +1,9 @@
 import { Vector3, type Mesh } from 'three'
 import { expect, it } from 'vitest'
+import { PLATFORM_FACE, PLATFORM_LENGTH } from '../pilotChallenge'
 import { hullSkinGap } from '../cameraClip'
 import { buildEclipseDrive } from './eclipseDrive'
-import { buildEclipse, buildTriton, eclipseCameraShape, eclipseShape, tritonShape } from './expeditionGeometry'
+import { buildEclipse, buildPilotDocks, buildTriton, eclipseCameraShape, eclipseShape, tritonShape } from './expeditionGeometry'
 import type { BoatShape } from './geometry'
 
 function outside(mesh: Mesh, shape: BoatShape, highest = Infinity) {
@@ -37,5 +38,23 @@ it('encloses the rendered sub, underwater hull and moving gear within a millimet
       mesh.geometry.dispose()
       mesh.material.dispose()
     }
+  }
+})
+
+it('draws both boarding platforms and their gold markers in two batches', () => {
+  const docks = buildPilotDocks()
+  expect(docks).toHaveLength(2)
+  const [deck, markers] = docks
+  expect(deck.material.type).toBe('MeshLambertMaterial')
+  expect(markers.material.type).toBe('MeshBasicMaterial')
+  deck.geometry.computeBoundingBox()
+  const bounds = deck.geometry.boundingBox!
+  expect(bounds.min.x).toBeCloseTo(-PLATFORM_FACE)
+  expect(bounds.max.x).toBeCloseTo(PLATFORM_FACE)
+  expect(bounds.max.z - bounds.min.z).toBeCloseTo(PLATFORM_LENGTH)
+  for (const mesh of docks) {
+    expect(mesh.geometry.attributes.color.count).toBe(mesh.geometry.attributes.position.count)
+    mesh.geometry.dispose()
+    mesh.material.dispose()
   }
 })

@@ -335,7 +335,8 @@ function addPodMounts(g: Geo) {
   }
 }
 
-export function buildFerry({ pilotLadders = false } = {}): THREE.Mesh {
+/** Only the player's ferry needs to hide its wheelhouse for the chair view. */
+export function buildFerry({ pilotLadders = false, wheelhouse = false } = {}): THREE.Mesh {
   const g: Geo = { pos: [], col: [], idx: [] }
   addHull(g)
   addDeck(g)
@@ -344,6 +345,7 @@ export function buildFerry({ pilotLadders = false } = {}): THREE.Mesh {
   addRails(g, pilotLadders)
   addFender(g)
   addPodMounts(g)
+  if (wheelhouse) addHouse(g)
   return toMesh(g, 'ferry')
 }
 

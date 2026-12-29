@@ -3,11 +3,11 @@ import { fileURLToPath } from 'node:url'
 import { inflateSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
 import { MapData, type MapTextures } from '../../map/mapData'
-import { createPilotRun, stepPilotRun } from '../pilotChallenge'
+import { createPilotRun, PLATFORM_FACE, stepPilotRun } from '../pilotChallenge'
 import { supriyaShape } from './expeditionGeometry'
 import { QUALITY_PRESETS } from '../quality'
 import { berthsFor, chartToWorld, dockBoxes, fingerBerths } from '../harborLayout'
-import { blocked, colliderWorld, hullOverlap } from './collision'
+import { blocked, colliderWorld, hullOverlap, hullPenetration } from './collision'
 import { dockingTimer, haulAlongside } from './docking'
 import { dockContact } from './dockContact'
 import { stepMotion } from './dynamics'
@@ -16,7 +16,8 @@ import { createOutboard, stepMotor } from './motorDynamics'
 import { bridgeOrders, diveOrders, stepEclipse, stepTriton, subState } from './expeditionDynamics'
 import { integrate, type Pose } from './physics'
 import { hullShape } from './shapes'
-import type { VesselKind } from './vessel'
+import { MOTOR_BEAM, type VesselKind } from './vessel'
+import { FERRY_HALF_BEAM } from './ferryGeometry'
 
 function decodeHeightmap(path: string) {
   const data = readFileSync(path)
@@ -145,6 +146,25 @@ describe('a hull already in the bottom', () => {
 })
 
 describe('contact on the shipped chart', () => {
+  it.each([
+    { name: 'Supriya', ship: supriyaShape, face: PLATFORM_FACE },
+    { name: 'ferry', ship: hullShape('ferry'), face: FERRY_HALF_BEAM },
+  ])('clears a small overlap alongside $name without searching the length of the ship', ({ ship, face }) => {
+    const motor = hullShape('motor')
+    const contact = face + MOTOR_BEAM / 2
+    for (const side of [-1, 1]) {
+      const pose: Pose = { x: side * (contact - 0.05), z: 0, yaw: 0, speed: 2.5, sway: 0, yawRate: 0 }
+      let probes = 0
+      integrate(pose, 1 / 30, (x, z, yaw) => {
+        probes++
+        return hullPenetration(motor, x, z, yaw, 0, 0, 0, 0, 0, 0.001, ship) > 0
+      }, () => {})
+      expect(pose.x * side).toBeCloseTo(contact + 0.07, 2)
+      expect(pose.z).toBeCloseTo(0)
+      expect(probes).toBeLessThan(100)
+    }
+  })
+
   it.each(['eclipse', 'ferry'] as const)('keeps the pilot target %s clear on both approaches', target => {
     const shape = target === 'ferry' ? hullShape(target) : supriyaShape
     const world = colliderWorld(map, preset.terrainSegments, preset.treeFraction, shape)

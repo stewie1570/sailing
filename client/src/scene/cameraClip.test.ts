@@ -1,5 +1,6 @@
 import { Line3, Matrix4, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
+import { ferryShape } from './boat/ferryGeometry'
 import { hullPenetration } from './boat/collision'
 import { MOTOR_PILOT, MOTOR_WHEEL, motorShape } from './boat/motorGeometry'
 import { eclipseCameraShape, eclipseShape, tritonShape } from './boat/expeditionGeometry'
@@ -11,6 +12,7 @@ import {
   CAMERA_MARGIN,
   CAMERA_NEAR_MAX,
   CAMERA_NEAR_MIN,
+  anchoredViewBlocked,
   cameraBlockedByAnchored,
   cameraInsideVessel,
   cameraNear,
@@ -32,6 +34,18 @@ function findInside() {
   }
   return null
 }
+
+it.each([
+  { name: 'Supriya', ship: eclipseCameraShape, x: 15 },
+  { name: 'ferry', ship: ferryShape(), x: 8 },
+])('detects a view through %s even with the lens clear of the ship', ({ ship, x }) => {
+  const anchored = { x: 0, y: 0, z: 0, yaw: 0, shape: ship }
+  const aim = { x, y: 1.15, z: 0 }
+  const camera = { x: -x, y: 1.5, z: -9.7 }
+  expect(cameraBlockedByAnchored(anchored, camera)).toBe(false)
+  expect(anchoredViewBlocked(anchored, camera, aim)).toBe(true)
+  expect(anchoredViewBlocked(anchored, { ...camera, x }, aim)).toBe(false)
+})
 
 it('keeps the Triton chase camera clear of the anchored stern during pickup', () => {
   const anchored = { x: 0, y: 0, z: 0, yaw: 0, shape: eclipseCameraShape }
