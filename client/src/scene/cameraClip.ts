@@ -259,7 +259,8 @@ export function resolveChaseCamera(query: ChaseQuery): ChasePose {
   const margin = query.margin ?? CAMERA_MARGIN
   const boxes = query.boxes ?? []
   const discs = query.discs ?? []
-  let point = { x: query.camera.x, y: query.camera.y, z: query.camera.z }
+  const initial = { x: query.camera.x, y: query.camera.y, z: query.camera.z }
+  let point = initial
   const target = query.target
   const hull = query.hull ?? null
   const allow = query.allowInsideHull === true
@@ -280,7 +281,7 @@ export function resolveChaseCamera(query: ChaseQuery): ChasePose {
     point = escapeHull(point, target, hull, margin)
     const outside = copy(point)
     point = relaxWorld(point, target, boxes, discs, query.groundAt, margin)
-    if (hullSkinGap(hull, point) < margin - 1e-3) point = outside
+    if (hullSkinGap(hull, point, margin) < margin - 1e-3) point = outside
   }
   const zoom = point
   const sheet = hull?.mainsheet
@@ -309,8 +310,8 @@ export function resolveChaseCamera(query: ChaseQuery): ChasePose {
     point = pose(clear(edge) ? edge : shortestEscape(zoom, target, clear, limit, aft))
     gap = mainsheetGap(sheet, point)
   }
-  // Escaping the driven hull can push the lens back into the anchored yacht.
-  if (query.anchored) {
+  // Corrections return a new point. Only a moved lens needs a second check.
+  if (query.anchored && point !== initial) {
     point = allow
       ? escapeAnchored(point, target, query.anchored, margin)
       : swingClearOfAnchored(point, target, query.anchored, margin)
@@ -438,9 +439,9 @@ function liftGround(point: Vec, groundAt: ((x: number, z: number) => number) | u
 }
 
 function escapeHull(point: Vec, target: Vec, hull: ChaseHull, margin: number) {
-  if (hullSkinGap(hull, point) >= margin) return point
+  if (hullSkinGap(hull, point, margin) >= margin) return point
   const limit = hull.shape.radius + margin + 8
-  return shortestEscape(point, target, (q) => hullSkinGap(hull, q) >= margin, limit, astern(hull))
+  return shortestEscape(point, target, (q) => hullSkinGap(hull, q, margin) >= margin, limit, astern(hull))
 }
 
 /** Widest above-water slice, used as the open-deck footprint of an anchored hull. */
@@ -472,7 +473,7 @@ function clearOfAnchored(
   margin: number,
   allowHigh: boolean,
 ) {
-  if (hullSkinGap(hull, point) < margin) return false
+  if (hullSkinGap(hull, point, margin) < margin) return false
   if (!overAnchoredDeck(hull, point, deck, margin)) return true
   return allowHigh && !!deck && toLocal(hull, point).y >= deck.y1 + margin
 }
@@ -499,7 +500,7 @@ function sightClearOfAnchored(point: Vec, target: Vec, hull: ChaseHull) {
       y: point.y + (target.y - point.y) * t,
       z: point.z + (target.z - point.z) * t,
     }
-    if (hullSkinGap(hull, sample) < 0) return false
+    if (hullSkinGap(hull, sample, 0) < 0) return false
   }
   return true
 }

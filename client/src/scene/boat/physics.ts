@@ -176,34 +176,10 @@ function bodyVelocity(yaw: number, vx: number, vz: number) {
   }
 }
 
-/** First open distance along a unit direction, or null when the ray stays inside. */
-function firstClear(
-  x: number,
-  z: number,
-  yaw: number,
-  dx: number,
-  dz: number,
-  hit: (x: number, z: number, yaw: number, probe?: boolean) => boolean,
-) {
-  const reach = SEARCH
-  let prev = 0
-  const stride = 1
-  for (let d = stride; d <= reach + 1e-6; d += stride) {
-    const at = Math.min(d, reach)
-    if (!hit(x + dx * at, z + dz * at, yaw, true)) {
-      let lo = prev
-      let hi = at
-      for (let i = 0; i < 8; i++) {
-        const mid = (lo + hi) * 0.5
-        if (hit(x + dx * mid, z + dz * mid, yaw, true)) lo = mid
-        else hi = mid
-      }
-      return hi
-    }
-    prev = at
-  }
-  return null
-}
+const escapeDirections = Array.from({ length: 16 }, (_, i) => {
+  const angle = (i / 16) * Math.PI * 2
+  return { nx: Math.cos(angle), nz: Math.sin(angle) }
+})
 
 /** Nearest open water from a pose that is already inside something. */
 function nearestClear(
@@ -212,16 +188,25 @@ function nearestClear(
   yaw: number,
   hit: (x: number, z: number, yaw: number, probe?: boolean) => boolean,
 ) {
-  let best: { dist: number; nx: number; nz: number } | null = null
-  for (let i = 0; i < 16; i++) {
-    const a = (i / 16) * Math.PI * 2
-    const dx = Math.cos(a)
-    const dz = Math.sin(a)
-    const dist = firstClear(x, z, yaw, dx, dz, hit)
-    if (dist == null) continue
-    if (!best || dist < best.dist) best = { dist, nx: dx, nz: dz }
+  // Search one metre at a time in every direction. Once a ring has an
+  // exit, no later ring can beat it, even along a much longer hull.
+  for (let d = 1; d <= SEARCH; d++) {
+    let best: { dist: number; nx: number; nz: number } | null = null
+    for (const { nx, nz } of escapeDirections) {
+      if (hit(x + nx * d, z + nz * d, yaw, true)) continue
+      let lo = d - 1
+      let hi = d
+      for (let i = 0; i < 8; i++) {
+        const mid = (lo + hi) * 0.5
+        if (hit(x + nx * mid, z + nz * mid, yaw, true)) lo = mid
+        else hi = mid
+        if (best && lo >= best.dist) break
+      }
+      if (!best || hi < best.dist) best = { dist: hi, nx, nz }
+    }
+    if (best) return best
   }
-  return best
+  return null
 }
 
 /** Outward normal at a pose that has just cleared a solid. */

@@ -284,14 +284,15 @@ function circleHitsSlice(slice: HullSlice, x: number, z: number, c: number, s: n
   return polyHitsCircle(slice.xz, lx, lz, r)
 }
 
-function boxGap(box: Box, x: number, z: number) {
+function withinBoxReach(box: Box, x: number, z: number, radius: number) {
   const dx = x - box.x
   const dz = z - box.z
-  const lx = dx * box.cos - dz * box.sin
-  const lz = dx * box.sin + dz * box.cos
-  const cx = Math.min(box.halfX, Math.max(-box.halfX, lx))
-  const cz = Math.min(box.halfZ, Math.max(-box.halfZ, lz))
-  return Math.hypot(lx - cx, lz - cz)
+  const gapX = Math.abs(dx * box.cos - dz * box.sin) - box.halfX
+  if (gapX > radius) return false
+  const gapZ = Math.abs(dx * box.sin + dz * box.cos) - box.halfZ
+  if (gapZ > radius) return false
+  // Only the corners need a distance check.
+  return gapX <= 0 || gapZ <= 0 || Math.hypot(gapX, gapZ) <= radius
 }
 
 function polyHitsAabb(n: number, hx: number, hz: number): boolean {
@@ -396,7 +397,7 @@ function sparSegment(spar: Spar, x: number, z: number, c: number, s: number, hea
 }
 
 function hitsBox(box: Box, shape: BoatShape, x: number, z: number, yaw: number, heave: number) {
-  if (boxGap(box, x, z) > shape.radius) return false
+  if (!withinBoxReach(box, x, z, shape.radius)) return false
   if (box.piles) {
     for (const pile of box.piles) if (hitsDisc(pile, shape, x, z, yaw, heave)) return true
   }
