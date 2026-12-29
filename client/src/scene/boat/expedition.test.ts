@@ -98,6 +98,21 @@ describe('Eclipse', () => {
 })
 
 describe('Triton', () => {
+  it.each([-1, 1])('slides %i without turning, changing depth or allowing pickup under thrust', slide => {
+    const p = { ...idle }, state = subState()
+    const order = { ...diveOrders(), slide, headingTarget: 0, depthTarget: 0 }
+    expect(recoveryReady(p, state, order)).toBe(false)
+    for (let i = 0; i < 20; i++) stepTriton(p, state, order, dt)
+    expect(p.x * slide).toBeLessThan(0)
+    expect(p).toMatchObject({ yaw: 0, z: 0 })
+    expect(state.depth).toBe(0)
+    expect(order).toMatchObject({ headingTarget: 0, depthTarget: 0 })
+    order.slide = 0
+    expect(recoveryReady(p, state, order)).toBe(false)
+    for (let i = 0; i < 20; i++) stepTriton(p, state, order, dt)
+    expect(recoveryReady(p, state, order)).toBe(true)
+  })
+
   it('slides against the anchored yacht at the surface and can still dive under it', () => {
     const yacht = (x: number, z: number, yaw: number, heave: number) =>
       hullPenetration(tritonShape, x, z, yaw, heave, 0, 0, 0, 0, 0.001, eclipseShape) > 0

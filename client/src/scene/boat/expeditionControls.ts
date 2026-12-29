@@ -35,7 +35,7 @@ export function toggleCourse() {
   dive.headingTarget = dive.headingTarget === null ? telemetry.yaw : null
 }
 
-type DiveAxis = 'ahead' | 'turn' | 'up' | 'ballast'
+type DiveAxis = 'ahead' | 'turn' | 'up' | 'slide' | 'ballast'
 const owned = new Set<DiveAxis>()
 const pressed = new Set<ProfileAction>()
 
@@ -97,9 +97,13 @@ export function driveExpedition(kind: ExpeditionKind, pads: readonly PadSample[]
     direct('ahead', read('ahead') - read('reverse'))
     direct('turn', read('turnStbd') - read('turnPort'))
     direct('up', read('ascend') - read('descend'))
+    direct('slide', read('slideStbd') - read('slidePort'))
     direct('ballast', read('flood') - read('blow'))
     if (read('hold')) dive.ballast = 0
-    if (read('neutral')) stick(0, 0)
+    if (read('neutral')) {
+      stick(0, 0)
+      dive.up = dive.slide = 0
+    }
     if (rising('depth')) toggleDepth()
     if (rising('course')) toggleCourse()
   }

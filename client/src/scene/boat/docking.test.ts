@@ -3,7 +3,7 @@ import { Matrix4, Vector3, type InstancedMesh } from 'three'
 import type { MapData } from '../../map/mapData'
 import { alongsidePose, besidePackage, dockPoint } from '../challenge'
 import { berthsFor, CHART_MPP, chartToWorld, dockBoxes, dockPiles, fingerBerths, linkspanBerths } from '../harborLayout'
-import { createDockingTimer, createFerryDockingTimer, createMotorDockingTimer } from './docking'
+import { dockingTimer, haulAlongside, createDockingTimer, createFerryDockingTimer, createMotorDockingTimer } from './docking'
 import { createOutboard, stepMotor } from './motorDynamics'
 import { stepMotion } from './dynamics'
 import { stepFerry } from './ferryDynamics'
@@ -184,6 +184,42 @@ describe('automatic mooring', () => {
     }
     lines.dispose()
   })
+})
+
+it('hauls Eclipse parallel on either rail with two bow and two stern lines', () => {
+  const lines = createMooringLines(chart, 'eclipse')
+  for (const dock of lines.docks.filter(d => d.yachtPier === 'berth')) {
+    const nx = Math.sin(dock.rotationY), nz = Math.cos(dock.rotationY)
+    for (const side of [-1, 1]) for (const heading of [-1, 1]) {
+      const tick = dockingTimer('eclipse')
+      const start = side * (dock.thickness / 2 + 11.2 + 2.8)
+      const yaw = dock.rotationY + heading * Math.PI / 2
+      const boat = { ...stopped, x: dock.x + start * nx, z: dock.z + start * nz, yaw: yaw + 0.03 }
+      expect(tick(0, [dock], boat, false, false)?.state).toBe('countdown')
+      const across = () => (boat.x - dock.x) * nx + (boat.z - dock.z) * nz
+      for (let i = 0; i < 90; i++) {
+        expect(tick(3.5 + i * 0.05, [dock], boat, false, false)?.state).toBe('moored')
+        lines.update(dock, boat, 0)
+        const before = across()
+        haulAlongside(boat, dock, 0.05)
+        expect(Math.abs(across() - before)).toBeLessThanOrEqual(0.051)
+      }
+      expect(boat.yaw).toBeCloseTo(yaw)
+      expect(side * across() - dock.thickness / 2).toBeCloseTo(11.24)
+      expect(lines.mesh.count).toBe(24)
+      const ends = []
+      for (let i = 0; i < lines.mesh.count; i += 6) {
+        const matrix = new Matrix4()
+        lines.mesh.getMatrixAt(i, matrix)
+        const start = new Vector3(0, -0.5, 0).applyMatrix4(matrix)
+        expect(Math.sign(start.x)).toBe(side * heading)
+        ends.push(Math.sign(start.z))
+      }
+      expect(ends.sort()).toEqual([-1, -1, 1, 1])
+      lines.update(null, boat, 0)
+    }
+  }
+  lines.dispose()
 })
 
 it('draws thicker mooring lines for Eclipse than for the ferry', () => {

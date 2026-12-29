@@ -47,32 +47,44 @@ function Button({ x, y, w, label, onClick, active, fill = '#293d4b' }: {
   </g>
 }
 
-function Lever({ x, y, name, value, set, response, horizontal = false, span = 46, spring = false }: {
+function Lever({ x, y, name, value, set, response, horizontal = false, span = 46, slide }: {
   x: number; y: number; name: string; value: number; set: (n: number) => void
-  response: number; horizontal?: boolean; span?: number; spring?: boolean
+  response: number; horizontal?: boolean; span?: number; slide?: { value: number; set: (n: number) => void }
 }) {
   return <g transform={`translate(${x} ${y})`} role="slider" aria-label={name} tabIndex={0}
     aria-orientation={horizontal ? 'horizontal' : 'vertical'} aria-valuenow={Math.round(value * 100)}
     aria-valuemin={-100} aria-valuemax={100}
     onKeyDown={e => {
+      if (slide && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+        e.preventDefault()
+        slide.set(e.key === 'ArrowRight' ? 1 : -1)
+        return
+      }
       const up = e.key === 'ArrowUp' || e.key === 'ArrowRight'
       if (up || e.key === 'ArrowDown' || e.key === 'ArrowLeft' || e.key === 'Home') {
         e.preventDefault()
         set(e.key === 'Home' ? 0 : limit(value + (up ? 0.1 : -0.1)))
       }
     }}
-    onKeyUp={() => { if (spring) set(0) }}
-    {...drag((dx, dy) => set(limit((horizontal ? dx : -dy) / span)), spring ? () => set(0) : undefined)}>
+    onKeyUp={e => {
+      if (!slide) return
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') slide.set(0)
+      if (e.key === 'ArrowUp' || e.key === 'ArrowDown') set(0)
+    }}
+    {...drag((dx, dy) => {
+      set(limit((horizontal ? dx : -dy) / span))
+      slide?.set(limit(dx / span))
+    }, slide ? () => { set(0); slide.set(0) } : undefined)}>
     <g transform={horizontal ? 'rotate(90)' : undefined}>
       <rect x="-26" y={-span - 10} width="52" height={span * 2 + 20} fill="transparent" />
       <rect x="-7" y={-span} width="14" height={span * 2} rx="7" fill="#111820" stroke="#738391" />
       <path d="M-21 0H21" stroke="#aebfce" />
-      {spring ? <>
-        <line y2={-span * value} stroke="#bccad6" strokeWidth="7" />
-        <rect x="-19" y={-span * value - 9} width="38" height="18" rx="5" fill={readout} />
-        <rect x="-14" y={-span * value - 9} width="28" height="18" rx="2" fill="#354352" stroke="#bccad6" />
+      {slide ? <>
+        <line x2={slide.value * 26} y2={-span * value} stroke="#bccad6" strokeWidth="7" />
+        <rect x={slide.value * 26 - 19} y={-span * value - 9} width="38" height="18" rx="5" fill={readout} />
+        <rect x={slide.value * 26 - 14} y={-span * value - 9} width="28" height="18" rx="2" fill="#354352" stroke="#bccad6" />
       </> : <rect x="-15" y={-span * value - 10} width="30" height="20" rx="5" fill="#8d9dab" stroke="#c4d0da" />}
-      <circle cx={spring ? -25 : -20} cy={-span * response} r="3.5" fill={readout} />
+      <circle cx={slide ? -25 : -20} cy={-span * response} r="3.5" fill={readout} />
     </g>
   </g>
 }
@@ -160,8 +172,9 @@ function DivePanel() {
     <text x="112" y="54">FORWARD</text><text x="112" y="180">REVERSE</text>
     <text x="37" y="108">TURN</text><text x="37" y="121" fill={port}>PORT</text>
     <text x="184" y="108">TURN</text><text x="184" y="121" fill={stbd}>STBD</text>
-    <Lever x={285} y={114} name="Vertical thrust" value={dive.up} set={v => { dive.up = v }} response={sub.lift} spring />
-    <text x="285" y="56">ASCEND</text><text x="313" y="118">0</text><text x="285" y="179">DESCEND</text>
+    <Lever x={285} y={114} name="Vertical and sideways thrust" value={dive.up} set={v => { dive.up = v }}
+      response={sub.lift} slide={{ value: dive.slide, set: v => { dive.slide = v } }} />
+    <text x="285" y="56">ASCEND</text>{!dive.slide && <text x="313" y="118">0</text>}<text x="285" y="179">DESCEND</text>
     <Button x={24} y={235} w={91} label="FLOOD" fill="#1d506e" active={dive.ballast === 1} onClick={() => { dive.ballast = 1 }} />
     <Button x={123} y={235} w={113} label="HOLD" active={!dive.ballast} onClick={() => { dive.ballast = 0 }} />
     <Button x={244} y={235} w={92} label="BLOW" fill="#206354" active={dive.ballast === -1} onClick={() => { dive.ballast = -1 }} />
@@ -206,7 +219,7 @@ function tenderHint() {
   }
   if (sub.depth > 0.1) return 'Surface inside the circle'
   if (dive.ahead || dive.turn) return 'Center joystick for pickup'
-  if (dive.up || Math.abs(sub.lift) >= 0.01) return 'Idle vertical thrust for pickup'
+  if (dive.up || dive.slide || Math.max(Math.abs(sub.lift), Math.abs(sub.slide)) >= 0.01) return 'Idle thrust for pickup'
   if (dive.headingTarget !== null && Math.max(Math.abs(sub.port), Math.abs(sub.starboard)) >= 0.01) return 'Release heading hold'
   return 'Stay still for pickup'
 }

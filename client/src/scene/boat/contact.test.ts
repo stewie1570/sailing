@@ -8,6 +8,7 @@ import { supriyaShape } from './expeditionGeometry'
 import { QUALITY_PRESETS } from '../quality'
 import { berthsFor, chartToWorld, dockBoxes, fingerBerths } from '../harborLayout'
 import { blocked, colliderWorld, hullOverlap } from './collision'
+import { dockingTimer, haulAlongside } from './docking'
 import { dockContact } from './dockContact'
 import { stepMotion } from './dynamics'
 import { stepFerry } from './ferryDynamics'
@@ -217,6 +218,26 @@ describe('contact on the shipped chart', () => {
     }
     expect(boat.x - impactX).toBeCloseTo(freeX - free.x, 2)
     expect(boat.yaw).toBeCloseTo(yaw, 5)
+  })
+
+  it('pulls Eclipse all the way alongside both T-heads without fouling the pier', () => {
+    const world = worldFor('eclipse')
+    const docks = dockBoxes(map)
+    const hit = (x: number, z: number, yaw: number) => blocked(world, x, z, yaw, 0)
+    for (const slip of berthsFor('eclipse')) {
+      const boat = { ...chartToWorld(map, slip.px, slip.py), yaw: slip.yaw, speed: 0, sway: 0, yawRate: 0 }
+      const tick = dockingTimer('eclipse')
+      tick(0, docks, boat, false, false)
+      const status = tick(4, docks, boat, false, false)
+      if (status?.state !== 'moored') throw new Error('Expected Eclipse to be tied up')
+      const pier = status.dock
+      const contact = dockContact('eclipse', world, () => 0)
+      for (let i = 0; i < 30; i++) {
+        integrate(boat, 0.05, hit, (p, dt) => haulAlongside(p, pier, dt), undefined, contact)
+        expect(hit(boat.x, boat.z, boat.yaw)).toBe(false)
+      }
+      expect(Math.abs(boat.x - pier.x) - pier.thickness / 2).toBeCloseTo(11.24)
+    }
   })
 
   it('lets Eclipse settle against the pier at a centimetre per second', () => {

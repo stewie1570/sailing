@@ -63,7 +63,9 @@ export const profileActions = {
     action('turnStbd', 'Maneuvering', 'Turn to starboard', 'ArrowRight', axis(0, 1)),
     action('ascend', 'Maneuvering', 'Ascend', 'KeyW', axis(3, -1)),
     action('descend', 'Maneuvering', 'Descend', 'KeyS', axis(3, 1)),
-    action('neutral', 'Maneuvering', 'Center joystick', 'Space'),
+    action('slidePort', 'Maneuvering', 'Slide to port', 'KeyQ', axis(2, -1)),
+    action('slideStbd', 'Maneuvering', 'Slide to starboard', 'KeyE', axis(2, 1)),
+    action('neutral', 'Maneuvering', 'Center joysticks', 'Space'),
     action('flood', 'Ballast', 'Flood', 'KeyF', button(4)),
     action('hold', 'Ballast', 'Hold ballast', 'KeyH'),
     action('blow', 'Ballast', 'Blow', 'KeyB', button(5)),
@@ -99,6 +101,16 @@ export function loadProfile(kind: ProfileKind) {
       for (const { id } of profileActions[kind]) {
         if (typeof saved.key[id] === 'string') profile.key[id] = saved.key[id]
         if (isBinding(saved.pad[id])) profile.pad[id] = saved.pad[id]
+      }
+      // Profiles saved before lateral thrust have no rows for it. Only
+      // fill free inputs, preserving remaps and later explicit unbindings.
+      if (kind === 'triton' && !saved.hasSlide) {
+        for (const { id, key, pad } of profileActions.triton) {
+          if (id !== 'slidePort' && id !== 'slideStbd') continue
+          if (!profile.key[id] && !Object.values(profile.key).includes(key)) profile.key[id] = key
+          if (pad && !profile.pad[id] && !Object.values(profile.pad).some(binding =>
+            sameBinding(pad, { ...binding, padId: DEFAULT_PAD_ID }))) profile.pad[id] = pad
+        }
       }
       return profile
     }
@@ -137,7 +149,7 @@ export function profileFor(kind: ProfileKind) {
 function save(kind: ProfileKind, profile: Profile) {
   profiles[kind] = profile
   try {
-    localStorage.setItem(storageKey(kind), JSON.stringify(profile))
+    localStorage.setItem(storageKey(kind), JSON.stringify(kind === 'triton' ? { ...profile, hasSlide: true } : profile))
   } catch { /* Keep the assignments for this session. */ }
   return profile
 }

@@ -34,16 +34,16 @@ describe('Triton dive view', () => {
     hull.material.dispose()
   })
 
-  it('pivots the joystick and thrust lever independently on the pilot-facing panel', () => {
+  it('pivots both joysticks independently on the pilot-facing panel', () => {
     const controls = buildTritonHardware()
     const { joystick, thrust } = controls
-    const stickBase = joystick.position.clone(), leverBase = thrust.position.clone()
+    const stickBase = joystick.position.clone(), thrustBase = thrust.position.clone()
     const tips = () => {
       joystick.updateMatrix()
       thrust.updateMatrix()
       return {
         grip: new Vector3(0, 0, 142).applyMatrix4(joystick.matrix).applyMatrix4(consoleFace),
-        handle: new Vector3(0, 0, 106).applyMatrix4(thrust.matrix).applyMatrix4(consoleFace),
+        handle: new Vector3(0, 0, 142).applyMatrix4(thrust.matrix).applyMatrix4(consoleFace),
       }
     }
     try {
@@ -53,6 +53,10 @@ describe('Triton dive view', () => {
       // Local negative X is starboard when looking toward the bow.
       expect(tips().grip.x).toBeLessThan(idle.grip.x)
       expect(tips().handle).toEqual(idle.handle)
+      controls.update(0, 0, 1, 1)
+      expect(tips().handle.x).toBeLessThan(idle.handle.x)
+      expect(tips().handle.y).toBeGreaterThan(idle.handle.y)
+      expect(tips().grip).toEqual(idle.grip)
       controls.update(0, 1, -1)
       expect(tips().grip.z).toBeGreaterThan(idle.grip.z)
       expect(tips().handle.y).toBeLessThan(idle.handle.y)
@@ -60,7 +64,7 @@ describe('Triton dive view', () => {
       expect(tips().grip.z).toBeLessThan(idle.grip.z)
       expect(tips().handle.y).toBeGreaterThan(idle.handle.y)
       expect(joystick.position).toEqual(stickBase)
-      expect(thrust.position).toEqual(leverBase)
+      expect(thrust.position).toEqual(thrustBase)
       controls.update(0, 0, 0)
       expect(tips()).toEqual(idle)
     } finally {

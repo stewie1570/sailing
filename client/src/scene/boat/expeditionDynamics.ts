@@ -30,7 +30,7 @@ type Bridge = ReturnType<typeof bridgeOrders>
 
 export function diveOrders() {
   return {
-    ahead: 0, turn: 0, up: 0, ballast: 0,
+    ahead: 0, turn: 0, up: 0, slide: 0, ballast: 0,
     depthTarget: null as number | null, headingTarget: null as number | null,
   }
 }
@@ -38,7 +38,7 @@ type Dive = ReturnType<typeof diveOrders>
 
 export function subState() {
   return {
-    port: 0, starboard: 0, lift: 0, ballast: triton.neutral,
+    port: 0, starboard: 0, lift: 0, slide: 0, ballast: triton.neutral,
     depth: 0, down: 0, integral: 0, landed: false,
     pitch: 0, roll: 0, pitchRate: 0, rollRate: 0,
   }
@@ -135,12 +135,16 @@ export function stepTriton(p: Pose, sub: SubState, order: Dive, dt: number, limi
   const mix = Math.max(1, Math.abs(order.ahead) + Math.abs(turn))
   sub.port = ramp(sub.port, (order.ahead + turn) / mix, 2.5 * dt)
   sub.starboard = ramp(sub.starboard, (order.ahead - turn) / mix, 2.5 * dt)
-  sub.lift = ramp(sub.lift, depthControl(sub, order, dt), 3 * dt)
+  const reach = Math.max(1, Math.hypot(order.up, order.slide))
+  sub.lift = ramp(sub.lift, depthControl(sub, order, dt) / reach, 3 * dt)
+  sub.slide = ramp(sub.slide, order.slide / reach, 3 * dt)
   sub.ballast = Math.max(0, Math.min(h.variable, sub.ballast + order.ballast * 25 * dt))
   const mass = h.mass + sub.ballast - h.neutral
   const f = { surge: 0, sway: 0, yaw: 0 }
   push(f, h.horizontalX, 0, h.thrust * sub.port, 0)
   push(f, -h.horizontalX, 0, h.thrust * sub.starboard, 0)
+  // The transverse jet acts through the centre of mass. Right is starboard (−X).
+  push(f, 0, 0, 0, -h.thrust * sub.slide)
   advance(p, f, h, mass, dt)
 
   // Depth positive down. Equal vertical jets straddle the CG, with no

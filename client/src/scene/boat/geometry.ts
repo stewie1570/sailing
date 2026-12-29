@@ -690,6 +690,35 @@ function toMesh(g: Geo, name = 'sailboat', doubleSide = false) {
   return mesh
 }
 
+/** Challenge cargo, built from the same two teak planks as the deck.
+ * Origin at the bottom centre, with a recessed core behind the seams. */
+export function buildCrate() {
+  const g: Geo = { pos: [], col: [], idx: [] }
+  addBox(g, 0, 0.48, 0, 1.12, 0.89, 1.02, WOOD)
+  for (let i = 0; i < 5; i++) {
+    const plank = i % 2 ? TEAK_DARK : TEAK
+    addBox(g, (i - 2) * 0.23, 0.94, 0, 0.222, 0.04, 1.06, plank)
+    for (const side of [-1, 1]) {
+      addBox(g, 0, 0.1 + i * 0.19, side * 0.52, 1.15, 0.18, 0.035, plank)
+      addBox(g, side * 0.57, 0.1 + i * 0.19, 0, 0.035, 0.18, 1.06, plank)
+    }
+  }
+  for (const side of [-1, 1]) {
+    for (const y of [0.05, 0.91]) {
+      addBox(g, 0, y, side * 0.55, 1.25, 0.1, 0.05, TEAK_DARK)
+      addBox(g, side * 0.6, y, 0, 0.05, 0.1, 1.05, TEAK_DARK)
+    }
+    const first = g.pos.length
+    addBox(g, 0, 0, side * 0.55, 1.32, 0.1, 0.045, TEAK)
+    for (let i = first; i < g.pos.length; i += 3) {
+      const x = g.pos[i], y = g.pos[i + 1]
+      g.pos[i] = 0.8 * x - 0.6 * y
+      g.pos[i + 1] = 0.48 + 0.6 * x + 0.8 * y
+    }
+  }
+  return toMesh(g, 'Teak crate')
+}
+
 /** Outer rim radius. The on-screen rudder slider is sized from this. */
 export const WHEEL_RADIUS = 0.33
 
