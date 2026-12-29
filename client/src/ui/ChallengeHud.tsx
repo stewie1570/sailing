@@ -61,10 +61,10 @@ function PilotBanner({ pilot, elapsed }: { pilot: PilotRun; elapsed: number }) {
     : `Match ${formatHeading(ship.yaw)} · ${formatKnots(ship.speed, ship.sway)}`
   return (
     <div className="hud challenge-banner yacht-challenge">
-      <div className="challenge-kicker">Pilot drop-off · Supriya</div>
+      <div className="challenge-kicker">Pilot drop-off · {pilot.target === 'ferry' ? 'Ferry' : 'Supriya'}</div>
       <strong>{side
         ? `${side === 1 ? 'Port' : 'Starboard'} · Hold for ${(Math.ceil((HOLD_SECONDS - held) * 10) / 10).toFixed(1)} s`
-        : `Stay alongside either gold dock for ${HOLD_SECONDS} s`}</strong>
+        : `Stay alongside either gold ${pilot.target === 'ferry' ? 'ladder' : 'dock'} for ${HOLD_SECONDS} s`}</strong>
       <div className="challenge-clock">{guide} · {formatDuration(elapsed)}</div>
     </div>
   )
@@ -97,6 +97,8 @@ export function ChallengeBanner() {
 export function ChallengeResult() {
   const challenge = useChallenge()
   const dialogRef = useRef<HTMLDivElement>(null)
+  const ferry = challenge.pilot?.target === 'ferry'
+  const ship = ferry ? 'the ferry' : 'Supriya'
   const missed = challenge.phase === 'missed'
   const open = challenge.finishedAt != null
   useEffect(() => {
@@ -116,13 +118,13 @@ export function ChallengeResult() {
         tabIndex={-1}
       >
         <p className="challenge-kicker">{missed ? 'Transfer missed' : 'Challenge complete'}</p>
-        <h2 id="challenge-title">{missed ? 'Supriya has docked' :
+        <h2 id="challenge-title">{missed ? `${ferry ? 'The ferry' : 'Supriya'} has docked` :
           challenge.pilot ? 'Pilot delivered' : yacht ? missions[yacht.mission].result :
           challenge.kind === 'ferry' ? 'Cars delivered' : 'Package delivered'}</h2>
         <p className="challenge-time">{took}</p>
         <p className="challenge-note">
-          {missed ? 'The pilot must board while Supriya is moving.' :
-            challenge.pilot ? `The pilot boarded Supriya on the way to ${challenge.harborName}.` :
+          {missed ? `The pilot must board while ${ship} is moving.` :
+            challenge.pilot ? `The pilot boarded ${ship} on the way to ${challenge.harborName}.` :
             yacht ? (yacht.mission === 'cruise'
             ? `Eclipse visited both yacht piers and finished at ${yacht.target.name}.`
             : 'Triton landed inside the marked area.')

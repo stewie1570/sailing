@@ -1,9 +1,9 @@
 import { distPointSeg, edgeCross } from './planGeometry'
-import type { Matrix4, Vector3 } from 'three'
+import { MathUtils, Matrix4, Vector3 } from 'three'
 import type { CameraBox, CameraDisc, ColliderWorld } from './boat/collision'
 import { CARGO_DECK, type BoatShape, type HullSlice, type Spar } from './boat/geometry'
 import { FERRY_CARGO } from './boat/ferryGeometry'
-import { MOTOR_CARGO, MOTOR_WHEEL } from './boat/motorGeometry'
+import { MOTOR_CARGO, MOTOR_PILOT, MOTOR_WHEEL } from './boat/motorGeometry'
 import { vesselView, type VesselKind } from './boat/vessel'
 import { carHalfLength, carHalfWidth, carLayout } from './carGeometry'
 
@@ -66,6 +66,8 @@ export interface ChaseHull {
   shape: BoatShape
   /** World-space winch, traveler and tackle on the local sloop. */
   mainsheet?: readonly Vec[]
+  /** Moving deck transform while the pilot is aboard the motorboat. */
+  pilotDeck?: Matrix4
 }
 
 export interface ChaseBody extends ChaseHull {
@@ -122,6 +124,7 @@ export function publishChaseBody(next: ChaseBody) {
   stored.kind = next.kind
   stored.shape = next.shape
   stored.mainsheet = next.mainsheet
+  stored.pilotDeck = next.pilotDeck
   stored.world = next.world
   stored.anchored = next.anchored
   stored.bridge = next.bridge
@@ -163,6 +166,34 @@ export function motorHelmView(local: Vec, wheelHeight: number) {
   // lens between the seat back and the T-top.
   const eye = Math.max(1.7, Math.min(2.12, local.y + 0.42 * zoom))
   return { x: MOTOR_WHEEL.x * zoom, eye: eye + heave * zoom, look: view.look + (0.51 + heave) * zoom }
+}
+
+const deckInverse = new Matrix4()
+const lens = new Vector3()
+
+/** Bend the zoom path sideways around the passenger. A view lined up
+ * directly behind the pilot rises over the cap instead of swapping sides. */
+function clearPilot(point: Vec, deck: Matrix4, margin: number) {
+  lens.copy(point).applyMatrix4(deckInverse.copy(deck).invert()).sub(MOTOR_PILOT)
+  const radius = 0.35 // shoulders and cap brim
+  const height = 1.8
+  const reach = radius + margin
+  const distance = Math.hypot(lens.x, lens.z)
+  const above = lens.y - height
+  if (distance >= reach + radius || above >= margin) return Math.max(distance - radius, above)
+
+  const bend = 1 - MathUtils.smoothstep(distance, radius, reach + radius)
+  lens.x += lens.x * bend * (1 - MathUtils.smoothstep(above, 0, margin))
+  // Leave room to dip under the T-top forward of the pilot.
+  const across = Math.hypot(lens.x, lens.z * 1.2)
+  const lift = 1 - MathUtils.smoothstep(across, reach, reach + 0.16)
+  lens.y += (height + margin - lens.y) * lift
+  const clearance = Math.max(Math.hypot(lens.x, lens.z) - radius, lens.y - height)
+  lens.add(MOTOR_PILOT).applyMatrix4(deck)
+  point.x = lens.x
+  point.y = lens.y
+  point.z = lens.z
+  return clearance
 }
 
 /** Near plane for a lens this far from the nearest solid. */
@@ -284,6 +315,7 @@ export function resolveChaseCamera(query: ChaseQuery): ChasePose {
       ? escapeAnchored(point, target, query.anchored, margin)
       : swingClearOfAnchored(point, target, query.anchored, margin)
   }
+  if (hull?.pilotDeck) gap = Math.min(gap, clearPilot(point, hull.pilotDeck, margin))
   if (query.anchored) gap = Math.min(gap, hullSkinGap(query.anchored, point))
   const clearance = Math.min(gap, measure(point, hull, boxes, discs, query.groundAt))
   return { x: point.x, y: point.y, z: point.z, clearance }

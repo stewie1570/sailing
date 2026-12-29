@@ -4,6 +4,7 @@ import type { MapData } from '../../map/mapData'
 import { useRunningLights } from '../navigationLights'
 import { PLATFORM_FACE, PLATFORM_LENGTH, type PilotRun } from '../pilotChallenge'
 import { buildEclipse, expeditionLights } from './expeditionGeometry'
+import { buildFerry, buildWheelhouse, FERRY_DECK_Y, FERRY_HALF_BEAM, FERRY_LIGHTS } from './ferryGeometry'
 import { buildPilot } from './motorGeometry'
 import { disposeMesh } from './meshParts'
 import { disposeNameSprite, makeNameSprite } from './nameSprite'
@@ -45,15 +46,18 @@ function PilotDock({ side }: { side: number }) {
   )
 }
 
-export function Supriya({ map, pilot, delivered }: { map: MapData; pilot: PilotRun; delivered: boolean }) {
-  const hull = useMemo(() => buildEclipse(), [])
-  const tag = useMemo(() => makeNameSprite('Supriya', 38, 28), [])
-  const lights = useRunningLights(hull, expeditionLights.eclipse)
-  const { group, attitude, rideWaves } = useHullMotion(map, 'eclipse')
+export function PilotShip({ map, pilot, delivered }: { map: MapData; pilot: PilotRun; delivered: boolean }) {
+  const ferry = pilot.target === 'ferry'
+  const hull = useMemo(() => ferry ? buildFerry({ pilotLadders: true }) : buildEclipse(), [ferry])
+  const house = useMemo(() => ferry ? buildWheelhouse() : null, [ferry])
+  const tag = useMemo(() => ferry ? makeNameSprite('Ferry', 8.4, 11) : makeNameSprite('Supriya', 38, 28), [ferry])
+  const lights = useRunningLights(hull, ferry ? FERRY_LIGHTS : expeditionLights.eclipse)
+  const { group, attitude, rideWaves } = useHullMotion(map, pilot.target)
   useEffect(() => () => {
     disposeMesh(hull)
+    if (house) disposeMesh(house)
     disposeNameSprite(tag)
-  }, [hull, tag])
+  }, [hull, house, tag])
   useFrame(({ clock }) => {
     rideWaves(pilot.ship, clock.elapsedTime, 0, null)
     lights(pilot.ship.speed ? 'power' : 'off')
@@ -62,10 +66,11 @@ export function Supriya({ map, pilot, delivered }: { map: MapData; pilot: PilotR
     <group ref={group}>
       <group ref={attitude}>
         <primitive object={hull} />
-        <PilotDock side={1} />
-        <PilotDock side={-1} />
+        {house ? <primitive object={house} /> : <><PilotDock side={1} /><PilotDock side={-1} /></>}
         {delivered && pilot.side && (
-          <group position={[pilot.side * (PLATFORM_FACE - 0.65), 0.8, -1.5]}>
+          <group position={ferry
+            ? [pilot.side * (FERRY_HALF_BEAM - 0.65), FERRY_DECK_Y, 0]
+            : [pilot.side * (PLATFORM_FACE - 0.65), 0.8, -1.5]}>
             <Pilot />
           </group>
         )}

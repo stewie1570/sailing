@@ -144,10 +144,11 @@ describe('a hull already in the bottom', () => {
 })
 
 describe('contact on the shipped chart', () => {
-  it('keeps Supriya clear of shore, buoys and piers on both approaches', () => {
-    const world = colliderWorld(map, preset.terrainSegments, preset.treeFraction, supriyaShape)
+  it.each(['eclipse', 'ferry'] as const)('keeps the pilot target %s clear on both approaches', target => {
+    const shape = target === 'ferry' ? hullShape(target) : supriyaShape
+    const world = colliderWorld(map, preset.terrainSegments, preset.treeFraction, shape)
     for (const at of map.harbors) {
-      const run = createPilotRun(map, at)
+      const run = createPilotRun(map, at, target)
       const boat = { ...run.ship, speed: 0, engines: false, sails: false, moored: true }
       for (let i = 0; i < 4100; i++) {
         const { x, z, yaw } = run.ship
