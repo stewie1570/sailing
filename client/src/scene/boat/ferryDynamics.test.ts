@@ -357,6 +357,15 @@ describe('submerged ferry pods', () => {
 })
 
 describe('ferry deck', () => {
+  it('includes the wheelhouse in the same draw for ferries seen from outside', () => {
+    const hull = buildFerry({ pilotLadders: true })
+    const house = buildWheelhouse()
+    const combined = buildFerry({ pilotLadders: true, wheelhouse: true })
+    expect(combined.geometry.index!.count).toBe(hull.geometry.index!.count + house.geometry.index!.count)
+    expect(combined.material).toBeInstanceOf(THREE.MeshLambertMaterial)
+    for (const mesh of [hull, house, combined]) disposeFerry(mesh)
+  })
+
   it('fits the original two static draws and geometry budget', () => {
     const meshes = [buildFerry(), buildWheelhouse()]
     let triangles = 0

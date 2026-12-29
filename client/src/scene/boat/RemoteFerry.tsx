@@ -9,7 +9,7 @@ import { createFerryDockingTimer } from './docking'
 import { POD_SCREW_OFFSET } from './wash'
 import { useHullMotion } from './useHullMotion'
 import { remoteShip, shipIsFresh, useRemoteShipIds, useShipKind } from '../../net/session'
-import { FERRY_LIGHTS, POD_Y, POD_Z, buildFerry, buildPod, buildPodScrew, buildWheelhouse } from './ferryGeometry'
+import { FERRY_LIGHTS, POD_Y, POD_Z, buildFerry, buildPod, buildPodScrew } from './ferryGeometry'
 import { RemoteExpedition } from './Expedition'
 import { expedition } from './vessel'
 import { RemoteMotorboat } from './Motorboat'
@@ -24,9 +24,8 @@ import { RemoteBoat } from './RemoteBoat'
 export function RemoteFerry({ playerId, map }: { playerId: string; map: MapData }) {
   const { group, attitude, lines, wash, rideWaves, setVisible } = useHullMotion(map, 'ferry')
   const stepDocking = useMemo(() => createFerryDockingTimer(), [])
-  const hull = useMemo(() => buildFerry(), [])
+  const hull = useMemo(() => buildFerry({ wheelhouse: true }), [])
   const showLights = useRunningLights(hull, FERRY_LIGHTS)
-  const house = useMemo(() => buildWheelhouse(), [])
   const bowPod = useMemo(() => buildPod(), [])
   const sternPod = useMemo(() => buildPod(), [])
   const bowScrew = useMemo(() => buildPodScrew(), [])
@@ -41,10 +40,10 @@ export function RemoteFerry({ playerId, map }: { playerId: string; map: MapData 
 
   useEffect(() => {
     return () => {
-      for (const mesh of [hull, house, bowPod, sternPod, bowScrew, sternScrew]) disposeMesh(mesh)
+      for (const mesh of [hull, bowPod, sternPod, bowScrew, sternScrew]) disposeMesh(mesh)
       disposeNameSprite(nameTag)
     }
-  }, [hull, house, bowPod, sternPod, bowScrew, sternScrew, nameTag])
+  }, [hull, bowPod, sternPod, bowScrew, sternScrew, nameTag])
 
   useFrame((state, delta) => {
     showLights('off')
@@ -83,7 +82,6 @@ export function RemoteFerry({ playerId, map }: { playerId: string; map: MapData 
       <primitive object={nameTag} />
       <group ref={attitude}>
         <primitive object={hull} />
-        <primitive object={house} />
         <group ref={bowRef} position={[0, POD_Y, POD_Z]}>
           <primitive object={bowPod} />
           <group ref={bowSpinRef} position={[0, 0, POD_SCREW_OFFSET]}>

@@ -1,4 +1,8 @@
-import { Vector3 } from 'three'
+import {
+  BoxGeometry, BufferAttribute, BufferGeometry, Color, CylinderGeometry, Mesh, MeshBasicMaterial,
+  MeshLambertMaterial, OctahedronGeometry, Vector3,
+} from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { PLATFORM_FACE, PLATFORM_LENGTH } from '../pilotChallenge'
 import { eclipse } from './expeditionDynamics'
 import { bubbleCenter, bubbleRadii, consoleFace } from './tritonView'
@@ -105,6 +109,36 @@ export const supriyaShape: BoatShape = {
   ...eclipseShape,
   slices: [...eclipseShape.slices, boxSlice(-PLATFORM_FACE, PLATFORM_FACE,
     -PLATFORM_LENGTH / 2, PLATFORM_LENGTH / 2, -0.3, 0.9)],
+}
+
+/** Both platforms move with Supriya. Batch by lighting, keeping the gold markers unlit. */
+export function buildPilotDocks() {
+  const platforms: BufferGeometry[] = []
+  const markers: BufferGeometry[] = []
+  function part(geometry: BufferGeometry, paint: number, x: number, y: number, z: number) {
+    const g = geometry.index ? geometry.toNonIndexed() : geometry
+    const color = new Color(paint)
+    const count = g.attributes.position.count
+    const colors = new BufferAttribute(new Float32Array(count * 3), 3)
+    for (let i = 0; i < count; i++) colors.setXYZ(i, color.r, color.g, color.b)
+    return g.setAttribute('color', colors).translate(x, y, z)
+  }
+  for (const side of [-1, 1]) {
+    const x = side * (PLATFORM_FACE - 1.25)
+    platforms.push(part(new BoxGeometry(2.5, 0.9, PLATFORM_LENGTH), 0x965e36, x, 0.35, 0))
+    platforms.push(part(new BoxGeometry(0.3, 2.6, 1.7), 0x19384c, x, 2.1, 0))
+    markers.push(part(new BoxGeometry(0.32, 0.76, PLATFORM_LENGTH + 0.02), 0xf5c242, x + side * 1.1, 0.52, 0))
+    for (const sign of [-1, 1]) {
+      markers.push(part(new CylinderGeometry(0.14, 0.14, 1.5, 8), 0xffe08a,
+        x + side, 1.55, sign * (PLATFORM_LENGTH / 2 - 0.25)))
+    }
+    markers.push(part(new OctahedronGeometry(0.48), 0xffda65, x + side * 0.16, 3.9, 0))
+  }
+  const deck = new Mesh(mergeGeometries(platforms), new MeshLambertMaterial({ vertexColors: true }))
+  const gold = new Mesh(mergeGeometries(markers), new MeshBasicMaterial({ vertexColors: true }))
+  deck.name = 'Pilot platforms'
+  gold.name = 'Pilot markers'
+  return [deck, gold]
 }
 
 function deckHouse(level: number): HullSlice {
