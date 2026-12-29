@@ -1,7 +1,7 @@
 import { Line3, Matrix4, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 import { hullPenetration } from './boat/collision'
-import { MOTOR_WHEEL, motorShape } from './boat/motorGeometry'
+import { MOTOR_PILOT, MOTOR_WHEEL, motorShape } from './boat/motorGeometry'
 import { eclipseCameraShape, eclipseShape, tritonShape } from './boat/expeditionGeometry'
 import { vesselView } from './boat/vessel'
 import type { CameraBox } from './boat/collision'
@@ -191,6 +191,44 @@ describe('motorboat helm zoom', () => {
     const lifted = motorHelmView(close, MOTOR_WHEEL.y + 0.1)!
     expect(lifted.eye - helm.eye).toBeCloseTo(0.1)
     expect(lifted.look - helm.look).toBeCloseTo(0.1)
+  })
+
+  it.each([0, -0.25, -0.4])('clears the pilot throughout a helm zoom at lateral slope %f', lateral => {
+    const motor = { ...hull, shape: motorShape(), pilotDeck: new Matrix4() }
+    let previous: Vector3 | undefined
+    for (let i = 0; i <= 100; i++) {
+      const z = -3.2 + (3.2 - back) * i / 100
+      const local = { x: -z * lateral, y: view.look - z * slope, z }
+      const helm = motorHelmView(local, MOTOR_WHEEL.y)
+      const camera = helm ? { x: local.x + helm.x, y: helm.eye, z } : local
+      const result = resolveChaseCamera({
+        camera, target: helm ? { x: helm.x, y: helm.look, z: 0 } : target,
+        hull: motor, allowInsideHull: !!helm,
+      })
+      const eye = new Vector3().copy(result)
+      const delta = eye.clone().sub(MOTOR_PILOT)
+      expect(Math.hypot(delta.x, delta.z) >= 0.64 || delta.y >= 1.8 + CAMERA_MARGIN - 1e-6).toBe(true)
+      if (!lateral && Math.abs(delta.z) < 0.05) {
+        expect(eye.x).toBeGreaterThan(camera.x)
+        expect(eye.y).toBeCloseTo(camera.y)
+      }
+      if (previous) expect(eye.distanceTo(previous)).toBeLessThan(0.25)
+      if (i === 100 && !lateral) expect(eye.distanceTo(camera)).toBeLessThan(1e-6)
+      previous = eye
+    }
+  })
+
+  it('follows the pitching deck and releases the camera when the pilot leaves', () => {
+    const deck = new Matrix4().makeRotationY(1.3).multiply(new Matrix4().makeRotationX(0.12))
+    deck.setPosition(100, 0.3, 200)
+    const camera = MOTOR_PILOT.clone().add(new Vector3(0.1, 1.5, 0)).applyMatrix4(deck)
+    const motor = { ...hull, x: 100, y: 0.3, z: 200, yaw: 1.3, shape: motorShape() }
+    const query = { camera, target, allowInsideHull: true }
+    const aboard = resolveChaseCamera({ ...query, hull: { ...motor, pilotDeck: deck } })
+    const local = new Vector3().copy(aboard).applyMatrix4(deck.clone().invert()).sub(MOTOR_PILOT)
+    expect(local.y).toBeCloseTo(1.8 + CAMERA_MARGIN)
+    const delivered = resolveChaseCamera({ ...query, hull: motor })
+    expect(camera.distanceTo(delivered)).toBeLessThan(1e-6)
   })
 
   it('keeps the ordinary guard for distant, side, bow and overhead views', () => {

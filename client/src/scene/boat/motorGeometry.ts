@@ -16,6 +16,7 @@ const BEAM = MOTOR_BEAM / 2
 const FLOOR = 0.34
 
 export const MOTOR_WHEEL = new THREE.Vector3(0.16, 1.28, -0.46)
+export const MOTOR_PILOT = new THREE.Vector3(-0.55, FLOOR, -2.2)
 export const MOTOR_CARGO = { x: 0, y: 0.68, z: 2.22 }
 export const MOTOR_LEADS = [-1, 1].flatMap(side => [
   new THREE.Vector3(side * 1.12, 0.7, -3.25),

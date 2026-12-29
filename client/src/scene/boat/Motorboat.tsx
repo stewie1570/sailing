@@ -19,7 +19,7 @@ import { ferryShape } from './ferryGeometry'
 import { Pilot, PilotShip } from './PilotShip'
 import { useHullMotion } from './useHullMotion'
 import { createOutboard, MOTOR_Z, OUTBOARD_LOCK, stepMotor } from './motorDynamics'
-import { buildMotorboat, buildOutboard, MOTOR_CARGO, MOTOR_LIGHTS, MOTOR_WHEEL } from './motorGeometry'
+import { buildMotorboat, buildOutboard, MOTOR_CARGO, MOTOR_LIGHTS, MOTOR_PILOT, MOTOR_WHEEL } from './motorGeometry'
 import { chaseYaw, diveHeight } from './physics'
 import { activeClaim, freshWreck } from './ram'
 import { publishWheel, publishWheelWorld } from './telemetry'
@@ -72,6 +72,7 @@ export function Motorboat({ map, slot = 0 }: { map: MapData; slot?: number }) {
   const { group, attitude, lines, rideWaves } = motion
   const motor = useRef(createOutboard())
   const { cargo, pilot, phase } = useChallenge()
+  const pilotAboard = !!pilot && phase !== 'done'
   const ferry = pilot?.target === 'ferry'
   const follow = useRef({ x: pose.x, y: 0, z: pose.z, yaw: pose.yaw })
   const camera = useThree(s => s.camera)
@@ -152,6 +153,7 @@ export function Motorboat({ map, slot = 0 }: { map: MapData; slot?: number }) {
     const ship = pilot?.ship
     publishChaseBody({
       x: pose.x, y, z: pose.z, yaw: pose.yaw, kind: 'motor', shape: world.shape, world,
+      pilotDeck: pilotAboard ? deck.matrixWorld : undefined,
       anchored: ship && {
         x: ship.x, y: diveHeight(ship.x, ship.z, time), z: ship.z, yaw: ship.yaw, shape: ferry ? ferryShape() : eclipseCameraShape,
       },
@@ -164,7 +166,7 @@ export function Motorboat({ map, slot = 0 }: { map: MapData; slot?: number }) {
       <group ref={group}>
         <group ref={attitude}>
           {model}
-          {pilot && phase !== 'done' && <group position={[-0.55, 0.34, -2.2]}><Pilot /></group>}
+          {pilotAboard && <group position={MOTOR_PILOT}><Pilot /></group>}
           {cargo === 'deck' && <group position={[MOTOR_CARGO.x, MOTOR_CARGO.y + 0.04, MOTOR_CARGO.z]}><Crate /></group>}
         </group>
         <primitive object={lines.mesh} />
