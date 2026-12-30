@@ -6,8 +6,11 @@ WORKDIR /src/client
 COPY client/package.json client/package-lock.json ./
 RUN npm ci
 COPY client/ ./
+COPY docker/game-version.mjs /src/game-version.mjs
 ARG GAME_VERSION
-RUN npm run build
+ARG RENDER_GIT_COMMIT
+ARG RENDER_GIT_REPO_SLUG
+RUN version="$(node /src/game-version.mjs)" && GAME_VERSION="$version" npm run build
 
 FROM mcr.microsoft.com/dotnet/sdk:9.0 AS server
 WORKDIR /src
