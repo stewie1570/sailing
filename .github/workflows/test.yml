@@ -25,6 +25,7 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: client/package-lock.json
+      - run: node --test docker/game-version.test.mjs
       - run: npm ci
         working-directory: client
       - run: npm test
@@ -41,11 +42,12 @@ jobs:
           python -m pip install playwright
           python -m playwright install chromium --only-shell
           python tools/test_offline.py
+      # Render reads the version from the artifact name for a successful branch push.
       - uses: actions/upload-artifact@v4
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.event_name == 'push' && github.ref_type == 'branch'
         with:
           name: sailing-${{ steps.version.outputs.version }}
-          path: server/Sailing.Server/wwwroot/
+          path: ${{ github.ref == 'refs/heads/main' && 'server/Sailing.Server/wwwroot/' || 'server/Sailing.Server/wwwroot/version.txt' }}
           if-no-files-found: error
 
   tag:

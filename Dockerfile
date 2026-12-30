@@ -10,6 +10,7 @@ COPY docker/game-version.mjs /src/game-version.mjs
 ARG GAME_VERSION
 ARG RENDER_GIT_COMMIT
 ARG RENDER_GIT_REPO_SLUG
+ARG RENDER_GIT_BRANCH
 RUN version="$(node /src/game-version.mjs)" && GAME_VERSION="$version" npm run build
 
 FROM mcr.microsoft.com/dotnet/sdk:9.0 AS server
