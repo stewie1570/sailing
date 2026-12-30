@@ -79,9 +79,18 @@ The menu, release tag and build artifact use `vMAJOR.MINOR.PATCH.BUILD`, for exa
   `GAME_VERSION` or exact tag use the build time in Unix milliseconds for the last
   number. This keeps independent branch deployments distinct even on fresh machines.
   The version stays fixed when the game is downloaded, restarted or played offline.
-- Docker excludes Git metadata. Without a build argument, the image uses
-  `v1.0.0.<build time>`. To match a specific release's patch and build numbers,
-  pass its tag to Docker from a tagged checkout as shown below.
+- On Render, set **Settings → Auto-Deploy → After CI Checks Pass** so the tag job
+  finishes before the build. The Dockerfile looks up the exact commit's release
+  tag on GitHub. For an untagged branch, it reads the version from the artifact
+  name of the successful **push** run for that branch and commit. The separate
+  pull request run tests a merge and has its own build number. Branch pushes
+  upload only `version.txt`. Missing or expired builds and failed lookups use
+  `v1.0.0.<build time>`.
+- For manual deploys, wait for the push workflow to pass first. If a build ran
+  too early, choose **Clear build cache & deploy** after CI finishes. Compare
+  `/app/wwwroot/version.txt` in Render Shell with the version in the menu.
+- Docker excludes Git metadata. To set the version explicitly from a tagged
+  checkout, pass `GAME_VERSION` as shown below. This overrides the Render lookup.
 
 ```bash
 export GAME_VERSION="$(git describe --tags --exact-match --match 'v[0-9]*.*.*.*')"

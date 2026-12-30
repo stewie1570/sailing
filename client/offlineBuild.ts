@@ -30,16 +30,18 @@ function version() {
 }
 
 export function offlineBuild(): Plugin {
+  let gameVersion: string
   return {
     name: 'sailing-offline',
     apply: 'build',
     config() {
-      const gameVersion = version()
+      gameVersion = version()
       console.log('Building Sailing ' + gameVersion)
       return { define: { 'import.meta.env.GAME_VERSION': JSON.stringify(gameVersion) } }
     },
     writeBundle({ dir }) {
       if (!dir) throw new Error('Missing client output directory')
+      writeFileSync(join(dir, 'version.txt'), gameVersion + '\n')
       // Include public/ (especially map data) as well as every emitted chunk.
       const assets: Record<string, string> = {}
       for (const file of readdirSync(dir, { recursive: true, withFileTypes: true })) {
