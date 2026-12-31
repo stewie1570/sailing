@@ -1162,19 +1162,20 @@ html:-webkit-full-screen {
     min-width: 0;
   }
 }
-/* Expand is 10% under half the width and 7% under half the height, so the chart labels clear the rudder. */
+/* Limit the panel width to its height. The chart below the title can be narrower still. */
 .navmap.wide {
-  width: min(45vw, calc((100vw - max(12px, env(safe-area-inset-left)) - 12px) * 0.9));
+  width: min(46.5vh, 45vw, calc((100vw - max(12px, env(safe-area-inset-left)) - 12px) * 0.9));
   height: min(46.5vh, calc((100dvh - max(12px, env(safe-area-inset-bottom)) - 12px) * 0.93));
-  min-width: min(45vw, calc((100vw - 24px) * 0.9));
-  min-height: min(46.5vh, calc((100dvh - 24px) * 0.93));
   display: flex;
   flex-direction: column;
   z-index: 8;
 }
 .navmap.wide .navmap-scroll {
-  flex: 1 1 auto;
-  width: 100%;
+  flex: 1 1 0;
+  align-self: center;
+  aspect-ratio: 1;
+  width: auto;
+  max-width: 100%;
   height: auto;
   min-height: 0;
 }
