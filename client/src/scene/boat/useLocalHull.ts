@@ -7,7 +7,7 @@ import { type ColliderWorld, blocked, colliderWorld, hitsTerrain, hullClearance,
 import type { BoatShape } from './geometry'
 import { dockContact } from './dockContact'
 import type { DockingStatus } from './docking'
-import { clearDiveCeiling, diveHeight, integrate, spawnPose, type Pose } from './physics'
+import { clearDiveCeiling, diveHeight, integrate, type Pose } from './physics'
 import {
   beginSink, clearWreck, decideRam, freshWreck, holdStill, noteClaim,
   RESPAWN_SAFE_MS, resumeBerth, stepWreck, type RamContact,
@@ -17,14 +17,13 @@ import { publishTelemetry } from './telemetry'
 import type { VesselKind } from './vessel'
 
 /** Each local hull supplies its own drive step. All use the same contact and respawn rules. */
-export function useLocalHull(map: MapData, slot: number, kind: VesselKind, shared?: ColliderWorld) {
+export function useLocalHull(map: MapData, origin: Pose, kind: VesselKind, shared?: ColliderWorld) {
   const quality = useQuality()
   const preset = QUALITY_PRESETS[quality]
   const world = useMemo(
     () => shared ? { ...shared, shape: hullShape(kind) } : colliderWorld(map, preset.terrainSegments, preset.treeFraction, hullShape(kind)),
     [map, preset.terrainSegments, preset.treeFraction, kind, shared],
   )
-  const origin = useMemo(() => spawnPose(map, slot, kind), [map, slot, kind])
   const pose = useMemo<Pose>(() => ({ ...origin }), [origin])
   const wreckRef = useRef(freshWreck())
   const fleetRef = useRef<(RamContact & { heave: number; kind: string; sunk: number })[]>([])

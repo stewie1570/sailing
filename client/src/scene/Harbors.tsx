@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import * as THREE from 'three'
 import type { MapData } from '../map/mapData'
-import { BEACON_COLUMN, BEACON_LAMP, BEACONS, ROOF_CONE_RADIUS, ROOF_PAD, chartToWorld, type DockBox, type DockPile, pileBase, roofHeight, townBuildings, type DeckSeam, type TownBuilding } from './harborLayout'
+import { BEACON_COLUMN, BEACON_LAMP, BEACONS, ROOF_CONE_RADIUS, ROOF_PAD, chartToWorld, type DockBox, type DockPile, pileBase, pileGeometry, roofHeight, townBuildings, type DeckSeam, type TownBuilding } from './harborLayout'
 import { QUALITY_PRESETS, useQuality } from './quality'
 import { buildTerrain } from './terrainGrid'
 import { makePlankTexture, plankVertexShader } from './planks'
@@ -126,9 +126,7 @@ export function Harbors({ map, docks, posts }: { map: MapData; docks: DockBox[];
     const roofGeo = gableGeometry()
     const beaconGeo = new THREE.CylinderGeometry(BEACON_COLUMN.radiusTop, BEACON_COLUMN.radiusBottom, 1, 10, 1)
     beaconGeo.translate(0, 0.5, 0)
-    // One six-sided cylinder from the lakebed to each post cap.
-    const pileGeo = new THREE.CylinderGeometry(0.94, 1, 1, 6, 1, false)
-    pileGeo.translate(0, 0.5, 0)
+    const pileGeo = pileGeometry()
     const planks = makePlankTexture()
 
     for (const box of docks) {

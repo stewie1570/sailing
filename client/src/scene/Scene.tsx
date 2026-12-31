@@ -3,8 +3,8 @@ import { OrbitControls } from '@react-three/drei'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
-import { loadMapData, type MapData } from '../map/mapData'
-import { leaveGame, useMySlot } from '../net/session'
+import { loadMapData } from '../map/mapData'
+import { eachFreshShip, leaveGame, mySlot } from '../net/session'
 import { Eclipse } from './boat/Expedition'
 import { Motorboat } from './boat/Motorboat'
 import { Boat } from './boat/Boat'
@@ -13,7 +13,8 @@ import { RemoteFleet } from './boat/RemoteFerry'
 import { bindChallengeChart } from './challenge'
 import { ChallengeDirector, ChallengeMarkers } from './ChallengeView'
 import { helmHardware, WHEEL_RADIUS } from './boat/geometry'
-import { chaseOffset, MOTION, spawnPose } from './boat/physics'
+import { chaseOffset, MOTION, type Pose } from './boat/physics'
+import { spawnPose, type GameStart } from './spawn'
 import { stepWind } from './boat/wind'
 import { useVessel, vesselView } from './boat/vessel'
 import { cameraControlGain, helmLookLocal, helmMinDistance } from './cameraDrive'
@@ -168,12 +169,9 @@ function WindClock() {
   return null
 }
 
-function World({ map }: { map: MapData }) {
+function World({ map, spawn }: GameStart) {
   const docks = useMemo(() => dockBoxes(map), [map])
   const posts = useMemo(() => dockPiles(docks), [docks])
-  // Keep the initial berth for the camera and the hull even if the roster changes.
-  const assignedSlot = useMySlot()
-  const [slot] = useState(assignedSlot)
   const pilot = useVessel()
   // The expedition stays mounted at its original berth through both handoffs.
   const vessel = pilot === 'triton' ? 'eclipse' : pilot
@@ -189,7 +187,6 @@ function World({ map }: { map: MapData }) {
 
   // Start just astern of the boat, close enough to read the hull. The boat keeps this
   // offset, and the view yaws with the helm about a second behind.
-  const spawn = useMemo(() => spawnPose(map, slot, vessel), [map, slot, vessel])
   const target = useMemo(() => new THREE.Vector3(spawn.x, view.look, spawn.z), [spawn, view.look])
 
   const camera = useThree((s) => s.camera)
@@ -233,7 +230,7 @@ function World({ map }: { map: MapData }) {
       <NightLights posts={posts}>
         <Harbors map={map} docks={docks} posts={posts} />
         <Water map={map}>
-          <PlayerBoat map={map} slot={slot} />
+          <PlayerBoat map={map} spawn={spawn} />
           <RemoteFleet map={map} />
         </Water>
       </NightLights>
@@ -266,14 +263,22 @@ function World({ map }: { map: MapData }) {
 
 export function Scene({ onReady }: { onReady?: () => void }) {
   const quality = useQuality()
-  const [map, setMap] = useState<MapData | null>(null)
+  const [start, setStart] = useState<GameStart | null>(null)
 
   useEffect(() => {
     let cancelled = false
     loadMapData(QUALITY_PRESETS[quality].anisotropy).then((map) => {
       if (cancelled) return
+      // Draw once per game. The camera, hull and wreck recovery share this start.
+      const fleet: Pick<Pose, 'x' | 'z'>[] = []
+      eachFreshShip(ship => fleet.push(ship))
+      const spawn = spawnPose(map, mySlot(), fleet)
+      if (!spawn) {
+        void leaveGame('No clear starting position on the lake. Try again later.')
+        return
+      }
       bindChallengeChart(map)
-      setMap(map)
+      setStart({ map, spawn })
       onReady?.()
     }, () => {
       if (!cancelled) void leaveGame('Couldn’t load the lake. Check your connection and try again.')
@@ -308,7 +313,7 @@ export function Scene({ onReady }: { onReady?: () => void }) {
       <FrameCap />
       <PerfMonitor />
       <Suspense fallback={null}>
-        {map && <World map={map} />}
+        {start && <World {...start} />}
       </Suspense>
     </Canvas>
   )

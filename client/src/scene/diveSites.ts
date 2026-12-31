@@ -1,5 +1,5 @@
 import { DROP_DISTANCE } from './boat/cradle'
-import { SPAWN_CHART, type Pose } from './boat/physics'
+import type { Pose } from './boat/physics'
 import { harborPieces, type ChartSize } from './harborLayout'
 
 export const LAUNCH_RADIUS = 120
@@ -56,14 +56,15 @@ export function diveSites(map: YachtChart): readonly Point[] {
     }
   }
 
-  // Flood from open water at the fleet's starting area. Sheltered pockets
-  // separated by land or a channel too tight for Eclipse stay out of the draw.
+  // Flood from known open water off West Harbor. Sheltered pockets separated
+  // by land or a channel too tight for Eclipse stay out of the draw.
+  const openWater = [178, 268]
   let start = -1
   let nearest = Infinity
   for (let index = 0; index < cells.length; index++) {
     if (cells[index]) continue
-    const dx = (index % cols) * stride - SPAWN_CHART[0]
-    const dz = Math.floor(index / cols) * stride - SPAWN_CHART[1]
+    const dx = (index % cols) * stride - openWater[0]
+    const dz = Math.floor(index / cols) * stride - openWater[1]
     const distance = dx * dx + dz * dz
     if (distance < nearest) {
       start = index

@@ -2,7 +2,7 @@ import { HubConnectionBuilder, HubConnectionState, type HubConnection } from '@m
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { resetWind } from '../scene/boat/wind'
 import type { ShipVisual } from './protocol'
-import { hostGame, joinGame, leaveGame, myPlayerId, noteLocalShip, sailAlone, sendHail, sessionSnapshot } from './session'
+import { hostGame, joinGame, leaveGame, myPlayerId, mySlot, noteLocalShip, sailAlone, sendHail, sessionSnapshot } from './session'
 
 const idle: ShipVisual = {
   x: 0, z: 0, yaw: 0, rudder: 0, port: 0, starboard: 0, speed: 0, sway: 0, sink: 0, ram: '',
@@ -40,6 +40,7 @@ afterEach(async () => {
 
 it('publishes only to occupied rooms and refreshes unchanged ship and wind samples', async () => {
   await hostGame('Skipper')
+  expect(mySlot()).toBe(0)
   noteLocalShip(idle)
   vi.advanceTimersByTime(1000)
   expect(send).not.toHaveBeenCalled()
@@ -73,6 +74,7 @@ it('sends rounded changes on the next tick, including a detached tender and a st
 it('retries a failed send and refreshes the guest pose on joins and reconnects', async () => {
   await joinGame('Guest', 'ABCD')
   events.Room({ code: 'ABCD', seats: [{ playerId: myPlayerId(), slot: 1 }] })
+  expect(mySlot()).toBe(1)
   noteLocalShip(idle)
   send.mockRejectedValueOnce(new Error('offline'))
   await vi.advanceTimersByTimeAsync(300)
@@ -95,6 +97,7 @@ it('keeps the menu usable offline without starting a socket', async () => {
   expect(start).not.toHaveBeenCalled()
   sailAlone('Sam')
   expect(sessionSnapshot()).toMatchObject({ role: 'solo', error: null })
+  expect(mySlot()).toBeUndefined()
 })
 
 it('times out a silent negotiation and ignores late completion after launching solo', async () => {

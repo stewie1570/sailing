@@ -3,15 +3,18 @@ import { fileURLToPath } from 'node:url'
 import { inflateSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
 import { MapData, type MapTextures } from '../map/mapData'
+import { MAX_SAILORS } from '../net/protocol'
+import { spawnPose } from './spawn'
 import { dockingTimer } from './boat/docking'
 import { aft, launchClear } from './boat/cradle'
 import { blocked, colliderWorld, solidsNear } from './boat/collision'
 import { hullShape } from './boat/shapes'
+import { FERRY_LOA } from './boat/vessel'
 import { chooseYachtRun, diveSites, LAUNCH_RADIUS } from './yachtChallenge'
-import { dockPoint } from './challenge'
+import { berthReachable, besidePackage, dockPoint } from './challenge'
 import { QUALITY_PRESETS } from './quality'
 import { buildTerrain, terrainMeshHeight } from './terrainGrid'
-import { CHART_MPP, berthsFor, berthFits, inHarbor, pileBase, chartToWorld, dockBoxes, dockPiles, houseSeat, townBuildings, type DockBox } from './harborLayout'
+import { CHART_MPP, berthsFor, berthFits, inHarbor, linkspanBerths, pileBase, pileGeometry, chartToWorld, dockBoxes, dockPiles, houseSeat, townBuildings, type DockBox } from './harborLayout'
 
 const chart = { width: 1024, height: 768, metersPerPixel: CHART_MPP } as MapData
 
@@ -82,7 +85,7 @@ describe('dock seams', () => {
         }
       }
     }
-    expect(shoreJoins).toBe(6) // Four marina walks and two yacht pier heads.
+    expect(shoreJoins).toBe(8) // Five marina walks and three yacht pier heads.
     expect(crossings).toBeGreaterThan(10)
     expect(moleJoins).toBeGreaterThan(0)
   })
@@ -103,7 +106,7 @@ describe('dock piles', () => {
     return Math.abs(lx) + radius <= box.length / 2 + 0.02 && Math.abs(lz) + radius <= box.thickness / 2 + 0.02
   }
 
-  it('omits only the ramp-facing row on the ferry quays and their extensions in both harbours', () => {
+  it('omits only the ramp-facing row on the ferry quays and their extensions in all harbours', () => {
     const full: DockBox[] = boxes.map((box) => ({ ...box, ferryTerminal: undefined }))
     const expected = dockPiles(full).filter(({ dock, x, z }) => {
       const terminal = boxes[full.indexOf(dock)].ferryTerminal
@@ -116,8 +119,8 @@ describe('dock piles', () => {
 
   it('stays on the deck, clear of the slip, and small enough to instance once', () => {
     expect(piles.length).toBeGreaterThan(80)
-    // Six-sided cylinder, caps included: 24 triangles. One draw for the lot.
-    expect(piles.length * 24).toBeLessThan(22_000)
+    const triangles = pileGeometry().drawRange.count / 3
+    expect(piles.length * triangles).toBeLessThan(22_000)
     for (const pile of piles) {
       expect(wood.some((box) => inside(box, pile.x, pile.z, pile.radius))).toBe(true)
       expect(pile.y).toBeGreaterThan(0.7)
@@ -267,7 +270,7 @@ describe('marinas on the shipped chart', () => {
   it('connects every sail finger to a deck that reaches dry ground at every resolution', () => {
     const wood = dockBoxes(map).filter(d => d.kind !== 'mole' && !d.ferryTerminal && !d.yachtPier)
     const walks = wood.filter(d => d.kind === 'deck' && d.seam === 1)
-    expect(walks).toHaveLength(4)
+    expect(walks).toHaveLength(5)
     for (const preset of Object.values(QUALITY_PRESETS)) {
       const grid = buildTerrain(map, ...preset.terrainSegments)
       for (const walk of walks) {
@@ -282,7 +285,33 @@ describe('marinas on the shipped chart', () => {
     }
   })
 
-  it('draws sites across the whole lake from either yacht pier', () => {
+  it('randomizes solo and room starts in connected water with room for every hull', () => {
+    const preset = QUALITY_PRESETS.low
+    const world = colliderWorld(map, preset.terrainSegments, preset.treeFraction)
+    const slots = Array.from({ length: MAX_SAILORS }, (_, i) => i)
+    const first = slots.map(slot => spawnPose(map, slot, [], () => 0)!)
+    for (const slot of [undefined, ...slots]) {
+      const a = spawnPose(map, slot, [], () => 0)!
+      const b = spawnPose(map, slot, [], () => 0.999)!
+      expect(a).not.toEqual(b)
+      for (const pose of [a, b]) {
+        expect(pose).toMatchObject({ speed: 0, sway: 0, yawRate: 0 })
+        expect(map.isLand(pose.x, pose.z)).toBe(false)
+        for (const kind of ['motor', 'sail', 'ferry', 'eclipse', 'triton'] as const) {
+          expect(blocked(world, pose.x, pose.z, pose.yaw, 0, hullShape(kind))).toBe(false)
+        }
+        if (slot === undefined) continue
+        for (const other of slots) {
+          if (slot === other) continue
+          expect(Math.hypot(pose.x - first[other].x, pose.z - first[other].z)).toBeGreaterThanOrEqual(200)
+        }
+      }
+    }
+    const alternate = spawnPose(map, 1, [first[1]], () => 0)!
+    expect(Math.hypot(alternate.x - first[1].x, alternate.z - first[1].z)).toBeGreaterThanOrEqual(200)
+  })
+
+  it('draws sites across the whole lake from every yacht pier', () => {
     const sites = diveSites(map)
     expect(sites.length).toBeGreaterThan(1000)
     for (const pier of dockBoxes(map).filter(d => d.yachtPier === 'berth')) {
@@ -325,8 +354,8 @@ describe('marinas on the shipped chart', () => {
     const docks = dockBoxes(map)
     const piers = docks.filter(d => d.yachtPier === 'berth')
     const slips = berthsFor('eclipse')
-    expect(piers).toHaveLength(2)
-    expect(slips).toHaveLength(2)
+    expect(piers).toHaveLength(3)
+    expect(slips).toHaveLength(3)
     for (const preset of Object.values(QUALITY_PRESETS)) {
       const world = colliderWorld(map, preset.terrainSegments, preset.treeFraction, hullShape('triton'))
       for (const [i, pier] of piers.entries()) {
@@ -368,7 +397,7 @@ describe('marinas on the shipped chart', () => {
 
   it('lands each ferry quay on shore', () => {
     const grid = buildTerrain(map, ...QUALITY_PRESETS.low.terrainSegments)
-    for (const harbor of [0, 1]) {
+    for (const harbor of map.harbors.keys()) {
       const quays = dockBoxes(map).filter(d => d.kind === 'deck' && d.ferryTerminal?.harbor === harbor)
       const quay = quays.reduce((a, b) => a.length > b.length ? a : b)
       let highest = -Infinity
@@ -392,6 +421,27 @@ describe('marinas on the shipped chart', () => {
         const x = origin.x + travel * Math.sin(berth.yaw)
         const z = origin.z + travel * Math.cos(berth.yaw)
         expect(blocked(world, x, z, berth.yaw, 0, shape), `${berth.id} at ${distance} m`).toBe(false)
+      }
+    }
+  })
+
+  it('lets ferries back out from each Island Harbor landing into open water', () => {
+    const landings = linkspanBerths(map).filter(berth => berth.name === 'Island Harbor')
+    expect(landings).toHaveLength(3)
+    const docks = dockBoxes(map)
+    for (const { terrainSegments, treeFraction } of Object.values(QUALITY_PRESETS)) {
+      const world = colliderWorld(map, terrainSegments, treeFraction, hullShape('ferry'))
+      for (const berth of landings) {
+        expect(berthReachable(berth, map, 'quay')).toBe(true)
+        const center = dockPoint(berth, 0, berth.thickness / 2 + FERRY_LOA / 2 + 0.8)
+        const pose = { ...center, yaw: Math.PI / 2, speed: 0, sway: 0, yawRate: 0 }
+        const tick = dockingTimer('ferry')
+        tick(0, docks, pose, false, false)
+        expect(tick(4, docks, pose, false, false)?.state).toBe('moored')
+        expect(besidePackage(berth, { ...pose, moored: true, engines: false, sails: false }, 'ferry')).toBe(true)
+        for (let distance = 0; distance <= 350; distance += 5) {
+          expect(blocked(world, pose.x - distance, pose.z, pose.yaw, 0), `landing at ${pose.z}, ${distance} m astern`).toBe(false)
+        }
       }
     }
   })

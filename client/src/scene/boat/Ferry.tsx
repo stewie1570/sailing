@@ -3,7 +3,6 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useRunningLights } from '../navigationLights'
-import type { MapData } from '../../map/mapData'
 import { createFerryDockingTimer } from './docking'
 import { POD_SCREW_OFFSET } from './wash'
 import { useHullMotion } from './useHullMotion'
@@ -22,6 +21,7 @@ import {
   rotateYaw,
 } from './physics'
 import { activeClaim, freshWreck } from './ram'
+import type { GameStart } from '../spawn'
 import { useLocalHull } from './useLocalHull'
 import { vesselView } from './vessel'
 import { getWind } from './wind'
@@ -38,7 +38,7 @@ type OrbitLike = {
  * wheel and the twin screws are not on this hull, and this frame does not
  * step them. Another sailor is a published pose and a static outline.
  */
-export function Ferry({ map, slot = 0 }: { map: MapData; slot?: number }) {
+export function Ferry({ map, spawn }: GameStart) {
   const cargoOnDeck = useChallenge().cargo === 'deck'
   const { group, attitude, lines, wash, rideWaves } = useHullMotion(map, 'ferry')
   const stepDocking = useMemo(() => createFerryDockingTimer(), [])
@@ -50,7 +50,7 @@ export function Ferry({ map, slot = 0 }: { map: MapData; slot?: number }) {
   const bowScrew = useMemo(() => buildPodScrew(), [])
   const sternScrew = useMemo(() => buildPodScrew(), [])
   const view = vesselView('ferry')
-  const { pose, world, wreckRef, stepHull } = useLocalHull(map, slot, 'ferry')
+  const { pose, world, wreckRef, stepHull } = useLocalHull(map, spawn, 'ferry')
   const bowRef = useRef<THREE.Group>(null)
   const sternRef = useRef<THREE.Group>(null)
   const bowSpinRef = useRef<THREE.Group>(null)

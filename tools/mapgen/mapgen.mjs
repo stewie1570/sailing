@@ -41,6 +41,7 @@ const UI_RECTS = [
 const HARBORS = [
   { name: 'West Harbor', px: [90, 236] },
   { name: 'East Harbor', px: [878, 524] },
+  { name: 'Island Harbor', px: [345, 385] },
 ];
 
 // ---------------------------------------------------------------- load

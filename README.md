@@ -120,7 +120,7 @@ from Eclipse. A dive may take you all the way across the lake.
   mark before stopping can save a long swim. Land on the lakebed inside the gold
   ring (12 m radius) to finish. The timer stops on landing. You can recover Triton
   at the turquoise stern circle afterwards.
-- **Short cruise** — Tie up at the nearer yacht pier, then at the other harbor's yacht
+- **Short cruise** — Tie up at the nearest yacht pier, then at another harbor's yacht
   pier. The next pier lights up when your lines go on.
 
 ### Motorboat challenges
@@ -183,7 +183,7 @@ look around and **=** and **−** zoom in and out.
 
 The **Mid** and **Near** chart views mark a 224 m yacht pier in gold outside each
 harbor's northern breakwater. Approach the lake side, parallel to the long face.
-At West Harbor use the east face. At East Harbor use the west face. Idle all propulsion
+At West Harbor use the east face. At East Harbor and Island Harbor use the west face. Idle all propulsion
 and stay within 2.4 m of the face at less than 0.2 m/s for 3.5 seconds to tie up.
 
 The pod and rudders keep their angles when Triton launches. Look forward from
@@ -339,6 +339,11 @@ When a suitable dock is within reach, **dockable** appears in orange below the s
 - **Ferry** — Approach a ferry terminal bow or stern first, or lie alongside a terminal wall. Centre both pod levers and slow to about 0.4 knots or less. To load or unload cars, bring a ramp up to the marked landing.
 
 Keep the boat in range with little turn for the **3.5-second countdown**. The lines go on automatically, and cargo can then move. Leaving range, speeding up or turning too quickly resets the countdown. Applying thrust or raising a sail resets the countdown or casts off if already tied up.
+
+Each new game starts your boat in a random stretch of open water with room to turn.
+In multiplayer, each seat draws from a separate set of starting positions.
+Island Harbor, on the west side of the largest island, has 12 regular slips, three
+ferry landings and a superyacht pier.
 
 Choose **Single player** for solo sailing and lessons or **Multiplayer** to host or join a room. Switching tabs keeps your boat, name and room code.
 

@@ -8,10 +8,10 @@ import { getVessel, type VesselKind } from './boat/vessel'
 import { fingerBerths, linkspanBerths, type Berth } from './harborLayout'
 
 /**
- * A delivery run between the two harbours. Pickup is a random dock in the
+ * A delivery run between harbours. Pickup is a random dock in the
  * harbour the boat is nearest: a finger for a sloop, a linkspan for a ferry.
- * Mooring beside the cargo puts it on deck. The run then points at the
- * other harbour. Mooring at the destination sets the cargo down and
+ * Mooring beside the cargo puts it on deck. The run then points at
+ * another harbour. Mooring at the destination sets the cargo down and
  * freezes the clock. A finger whose deck is on the shore is left out,
  * and so is any dock with no open side.
  * A linkspan may sit on the beach; it stays in the draw when the boat can
@@ -235,8 +235,7 @@ export function besidePackage(berth: Berth, pose: BoatSample, kind: VesselKind =
   return Number.isFinite(dockGap(berth, pose, kind, parcel))
 }
 
-function pickBerth(berths: readonly Berth[], harbor: number, rng: () => number) {
-  const pool = berths.filter((berth) => berth.harbor === harbor)
+function pickBerth(pool: readonly Berth[], rng: () => number) {
   if (pool.length === 0) return null
   const i = Math.min(pool.length - 1, Math.max(0, Math.floor(rng() * pool.length)))
   return pool[i]
@@ -310,9 +309,9 @@ export function startChallenge(
   }
   const chartBerths = kind === 'ferry' ? ferryBerths : sailBerths
   if (!chartBerths || chartBerths.length === 0) return false
-  // The nearer harbour, even when the other basin is the only one left in the list.
+  // If the nearest harbour is closed, decline the run instead of moving pickup.
   const harbor = harborNear(chartBerths, at.x, at.z)
-  const pickup = pickBerth(chartBerths, harbor, rng)
+  const pickup = pickBerth(chartBerths.filter(berth => berth.harbor === harbor), rng)
   if (!pickup) return false
   run = {
     phase: 'pickup',
@@ -356,7 +355,8 @@ export function stepChallenge(pose: BoatSample, dt: number, now = performance.no
   if (run.dwell < DWELL) return
   run.dwell = 0
   if (run.phase === 'pickup') {
-    const delivery = pickBerth(run.berths, 1 - run.pickup.harbor, run.rng)
+    const from = run.pickup.harbor
+    const delivery = pickBerth(run.berths.filter(berth => berth.harbor !== from), run.rng)
     if (!delivery) return
     run.delivery = delivery
     run.phase = 'carry'

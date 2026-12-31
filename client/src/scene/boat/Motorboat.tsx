@@ -23,6 +23,7 @@ import { buildMotorboat, buildOutboard, MOTOR_CARGO, MOTOR_LIGHTS, MOTOR_PILOT, 
 import { chaseYaw, diveHeight } from './physics'
 import { activeClaim, freshWreck } from './ram'
 import { publishWheel, publishWheelWorld } from './telemetry'
+import type { GameStart } from '../spawn'
 import { useLocalHull } from './useLocalHull'
 import { useRemotePose } from './useRemotePose'
 import { PROP_Z } from './wash'
@@ -66,8 +67,8 @@ function useMotorModel(map: MapData) {
   return { animate, model, lights, stepDocking, motion }
 }
 
-export function Motorboat({ map, slot = 0 }: { map: MapData; slot?: number }) {
-  const { pose, world, wreckRef, stepHull } = useLocalHull(map, slot, 'motor')
+export function Motorboat({ map, spawn }: GameStart) {
+  const { pose, world, wreckRef, stepHull } = useLocalHull(map, spawn, 'motor')
   const { animate, model, lights, stepDocking, motion } = useMotorModel(map)
   const { group, attitude, lines, rideWaves } = motion
   const motor = useRef(createOutboard())

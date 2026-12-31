@@ -7,12 +7,12 @@ export const HOLD_SECONDS = 3
 export const PLATFORM_LENGTH = 14
 export const PLATFORM_FACE = 13 // metres from Supriya's centreline
 const CRUISE = 2.5
-const OFFSHORE = 55
 const FINAL_APPROACH = 350
 const BRAKING_DISTANCE = 50
 
 export interface PilotRun {
   target: 'eclipse' | 'ferry'
+  offshore: number
   boardingFace: number
   harborName: string
   destination: { x: number; z: number }
@@ -25,18 +25,17 @@ export interface PilotRun {
 export function createPilotRun(map: ChartSize, at: Pick<Pose, 'x' | 'z'>, target: PilotRun['target']): PilotRun {
   const distance = (p: { x: number; z: number }) => Math.hypot(p.x - at.x, p.z - at.z)
   const [pier] = yachtBerths(map).sort((a, b) => distance(a) - distance(b))
-  // Approach West from the south and East from the north. Keep both
-  // boarding points clear of the breakwaters, then crab in parallel to the pier.
-  const lake = pier.lake
+  // Approach east-facing piers from the south and west-facing ones from the north.
+  const { lake, offshore } = pier
   const boardingFace = target === 'ferry' ? FERRY_BEAM / 2 : PLATFORM_FACE
   const destination = { x: pier.x + lake * (pier.thickness / 2 + boardingFace + 1), z: pier.z }
   const ship = {
-    x: destination.x + lake * OFFSHORE, z: destination.z + lake * 900,
+    x: destination.x + lake * offshore, z: destination.z + lake * 900,
     yaw: lake === 1 ? Math.PI : 0, speed: CRUISE, sway: 0, yawRate: 0,
   }
   // A challenge can also be started out on the approach itself.
   if (distance(ship) < 100) ship.z -= lake * 200
-  return { target, boardingFace, harborName: pier.name, destination, ship, remaining: Math.abs(ship.z - pier.z), side: null, held: 0 }
+  return { target, offshore, boardingFace, harborName: pier.name, destination, ship, remaining: Math.abs(ship.z - pier.z), side: null, held: 0 }
 }
 
 function approach(run: PilotRun, dt: number) {
@@ -47,8 +46,8 @@ function approach(run: PilotRun, dt: number) {
   run.remaining = Math.max(0, run.remaining - ship.speed * dt)
   const t = Math.min(1, run.remaining / FINAL_APPROACH)
   ship.z = destination.z + lake * run.remaining
-  ship.x = destination.x + lake * OFFSHORE * t * t * (3 - 2 * t)
-  ship.sway = OFFSHORE * 6 * t * (1 - t) * ship.speed / FINAL_APPROACH
+  ship.x = destination.x + lake * run.offshore * t * t * (3 - 2 * t)
+  ship.sway = run.offshore * 6 * t * (1 - t) * ship.speed / FINAL_APPROACH
   if (!run.remaining) ship.speed = 0
 }
 
