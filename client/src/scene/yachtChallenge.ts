@@ -27,7 +27,8 @@ export function chooseYachtRun(map: YachtChart, at: Point, rng: () => number): Y
   const distance = (p: Point) => Math.hypot(p.x - at.x, p.z - at.z)
   const mission = MISSIONS[Math.floor(rng() * MISSIONS.length)]
   if (mission === 'cruise') {
-    const [target, destination] = yachtBerths(map).sort((a, b) => distance(a) - distance(b))
+    const [target, ...others] = yachtBerths(map).sort((a, b) => distance(a) - distance(b))
+    const destination = others[Math.floor(rng() * others.length)]
     return { mission, phase: 'departure', target, destination, site: null }
   }
   // Keep a sailing leg, then give every remaining site the same chance.

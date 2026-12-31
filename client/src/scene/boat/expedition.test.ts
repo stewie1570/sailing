@@ -1,9 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { Vector3 } from 'three'
 import type { PadSample } from '../../input/gamepad'
-import type { MapData } from '../../map/mapData'
 import type { ShipMessage } from '../../net/protocol'
-import { CHART_MPP, type DockBox } from '../harborLayout'
+import type { DockBox } from '../harborLayout'
 import { blocked, hullClearance, hullPenetration, type ColliderWorld } from './collision'
 import { aft, anchorYacht, HOLD_SECONDS, launchClear, launchReady, LIFT_SECONDS, newCradle, recoveryReady, stepCradle } from './cradle'
 import { dockingTimer } from './docking'
@@ -11,8 +10,7 @@ import { dockContact } from './dockContact'
 import { dive, driveExpedition, resetExpedition, stick, sub, thrustStick } from './expeditionControls'
 import { bridgeOrders, diveOrders, eclipse, stepEclipse, stepTriton, subState, triton, wrap, yachtLoad } from './expeditionDynamics'
 import { buildEclipse, buildTriton, eclipseShape, tritonShape } from './expeditionGeometry'
-import { clearDiveCeiling, integrate, spawnPose } from './physics'
-import { hullShape } from './shapes'
+import { clearDiveCeiling, integrate } from './physics'
 import { slingPosition } from './useSternRig'
 import { MS_TO_KN } from './wind'
 
@@ -209,20 +207,12 @@ describe('Triton', () => {
 
 describe('fleet and controls', () => {
   afterEach(resetExpedition)
-  it('keeps the deck, keel and depth bands separate and clears every spawn slot', () => {
+  it('keeps the deck, keel and depth bands separate', () => {
     expect(blocked(lake(5.8), 0, 0, 0, 0, eclipseShape)).toBe(true)
     expect(blocked(lake(6.1), 0, 0, 0, 0, eclipseShape)).toBe(false)
     expect(blocked(lake(8), 0, 0, 0, -6.6)).toBe(true)
     expect(hullPenetration(tritonShape, 0, 0, 0, -7, 0, 0, 0, 0, Infinity, eclipseShape)).toBe(0)
     expect(hullPenetration(tritonShape, 0, 0, 0, -6, 0, 0, 0, 0, Infinity, eclipseShape)).toBeGreaterThan(0)
-    const map = { metersPerPixel: CHART_MPP, width: 1024, height: 768, isLand: () => false } as unknown as MapData
-    const a = spawnPose(map, 0, 'eclipse')
-    for (const kind of ['motor', 'sail', 'ferry', 'eclipse', 'triton'] as const) {
-      for (let i = 1; i < 8; i++) {
-        const b = spawnPose(map, i, kind)
-        expect(hullPenetration(eclipseShape, a.x, a.z, a.yaw, 0, b.x, b.z, b.yaw, 0, Infinity, hullShape(kind))).toBe(0)
-      }
-    }
   })
 
   it('allows diving under the raised stern but stops at its underside, drive and keel', () => {

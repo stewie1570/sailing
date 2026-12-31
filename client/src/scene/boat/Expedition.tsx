@@ -22,13 +22,12 @@ import { chaseOffset, chaseYaw, rotateYaw } from './physics'
 import { activeClaim, holdStill, resumeBerth } from './ram'
 import { enginesRunning, publishTelemetry } from './telemetry'
 import { useHullMotion } from './useHullMotion'
+import type { GameStart } from '../spawn'
 import { useLocalHull } from './useLocalHull'
 import { useRemotePose } from './useRemotePose'
 import { pilotExpedition, useVessel, vesselView, type ExpeditionKind } from './vessel'
 import { waveMotion } from './waves'
 import { getWind } from './wind'
-
-type Props = { map: MapData; slot: number }
 
 function useModel(map: MapData, kind: ExpeditionKind) {
   const motion = useHullMotion(map, kind)
@@ -48,9 +47,10 @@ function useModel(map: MapData, kind: ExpeditionKind) {
 
 const bare = { hoist: 0, boom: 0, jibHoist: 0, clew: 0, vane: 0, luff: 0, jibLuff: 0, spinHoist: 0, spinLuff: 0 }
 
-export function Eclipse({ map, slot }: Props) {
-  const yacht = useLocalHull(map, slot, 'eclipse')
-  const tender = useLocalHull(map, slot, 'triton', yacht.world)
+export function Eclipse({ map, spawn }: GameStart) {
+  const yacht = useLocalHull(map, spawn, 'eclipse')
+  const tenderStart = useMemo(() => ({ ...spawn, ...aft(spawn) }), [spawn])
+  const tender = useLocalHull(map, tenderStart, 'triton', yacht.world)
   const { group, model, timer, lines, wash, rideWaves, lights, attitude, drive } = useModel(map, 'eclipse')
   const rig = useSternRig()
   const away = useVessel() === 'triton'

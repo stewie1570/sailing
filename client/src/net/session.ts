@@ -131,11 +131,9 @@ export function useSession(): SessionState {
   )
 }
 
-/** Spawn index for this device. Captured when the lake mounts; later roster edits must not move the hull. */
-export function useMySlot(): number {
-  const session = useSession()
-  if (session.role !== 'guest') return 0
-  return session.roster.find((seat) => seat.playerId === session.playerId)?.slot ?? 0
+/** Solo sailors have the lake to themselves. Hosts and guests have assigned seats. */
+export function mySlot(): number | undefined {
+  return state.roster.find(seat => seat.playerId === state.playerId)?.slot
 }
 
 const ships = new Map<string, RemoteShip>()

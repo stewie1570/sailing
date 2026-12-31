@@ -165,7 +165,7 @@ describe('contact on the shipped chart', () => {
     }
   })
 
-  it.each(['eclipse', 'ferry'] as const)('keeps the pilot target %s clear on both approaches', target => {
+  it.each(['eclipse', 'ferry'] as const)('keeps the pilot target %s clear on every approach', target => {
     const shape = target === 'ferry' ? hullShape(target) : supriyaShape
     const world = colliderWorld(map, preset.terrainSegments, preset.treeFraction, shape)
     for (const at of map.harbors) {
@@ -240,7 +240,7 @@ describe('contact on the shipped chart', () => {
     expect(boat.yaw).toBeCloseTo(yaw, 5)
   })
 
-  it('pulls Eclipse all the way alongside both T-heads without fouling the pier', () => {
+  it('pulls Eclipse alongside every T-head without fouling the pier', () => {
     const world = worldFor('eclipse')
     const docks = dockBoxes(map)
     const hit = (x: number, z: number, yaw: number) => blocked(world, x, z, yaw, 0)

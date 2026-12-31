@@ -31,6 +31,7 @@ const CHART = {
   harbors: [
     { name: 'West Harbor', x: -3277.5, z: -1149.5 },
     { name: 'East Harbor', x: 2842.6, z: 1087.3 },
+    { name: 'Island Harbor', x: -1297, z: 7.8 },
   ],
 }
 
@@ -64,9 +65,10 @@ function bowOn(berth: Berth, side: 1 | -1): BoatSample {
 describe('finger berths', () => {
   const berths = fingerBerths(CHART)
 
-  it('has slips in both harbours', () => {
+  it('has slips in all harbours', () => {
     expect(berths.filter((berth) => berth.harbor === 0).length).toBeGreaterThan(4)
     expect(berths.filter((berth) => berth.harbor === 1).length).toBeGreaterThan(4)
+    expect(berths.filter((berth) => berth.harbor === 2).length).toBeGreaterThan(4)
     expect(berths[0]?.name).toBe('West Harbor')
     expect(berths.find((berth) => berth.harbor === 1)?.name).toBe('East Harbor')
   })
@@ -225,18 +227,18 @@ describe('challenge run', () => {
     expect(getChallenge().target?.name).toBe('East Harbor')
   })
 
-  it('starts in the nearer harbour and delivers to the other', () => {
+  it('can deliver from the nearest harbour to Island Harbor', () => {
     const berths = fingerBerths(CHART)
     expect(nearestHarbor(berths, WEST.x, WEST.z, CHART.harbors)).toBe(0)
     expect(nearestHarbor(berths, EAST.x, EAST.z, CHART.harbors)).toBe(1)
-    expect(nearestHarbor(berths, 0, 0)).toBe(1)
+    expect(nearestHarbor(berths, 0, 0)).toBe(2)
 
     startChallenge(0, () => 0.9, EAST)
     expect(getChallenge().target?.harbor).toBe(1)
     const pose = stopped(alongsidePose(getChallenge().target!, 1))
     for (let i = 0; i < 12; i++) stepChallenge(pose, 0.1, 1_000)
     expect(getChallenge().phase).toBe('carry')
-    expect(getChallenge().target?.harbor).toBe(0)
+    expect(getChallenge().target?.name).toBe('Island Harbor')
   })
 
   it('starts the transfer dwell only after the sloop takes lines', () => {
@@ -284,6 +286,7 @@ describe('ferry linkspans', () => {
   it('has a landing in each harbour', () => {
     expect(berths.filter((berth) => berth.harbor === 0).length).toBeGreaterThanOrEqual(3)
     expect(berths.filter((berth) => berth.harbor === 1).length).toBeGreaterThanOrEqual(3)
+    expect(berths.filter((berth) => berth.harbor === 2).length).toBeGreaterThanOrEqual(2)
   })
 
   it('requires lines, a stopped bow against the linkspan and no thrust', () => {
@@ -335,6 +338,17 @@ describe('ferry linkspans', () => {
     expect(getChallenge().phase).toBe('idle')
     resetChallenge()
     bindChallengeChart(CHART)
+  })
+
+  it('can pick up cars on the island and deliver them to the mainland', () => {
+    resetChallenge()
+    bindChallengeChart(CHART)
+    expect(startChallenge(0, () => 0.5, CHART.harbors[2], 'ferry')).toBe(true)
+    expect(getChallenge().target?.name).toBe('Island Harbor')
+    const pose = bowIn(getChallenge().target!)
+    for (let i = 0; i < 12; i++) stepChallenge(pose, 0.1, 1_000)
+    expect(getChallenge()).toMatchObject({ phase: 'carry', target: { name: 'East Harbor' } })
+    resetChallenge()
   })
 
   it('carries the cars from one harbour to the other', () => {
@@ -426,10 +440,11 @@ describe('Eclipse challenges', () => {
     },
   )
 
-  it.each([0, 1])('requires the near yacht pier first from side %i, then the other', first => {
+  it.each([[0, 1, 0.9], [1, 0, 0.9], [2, 0, 0.1], [0, 2, 0.1]])('visits yacht pier %i then %i', (first, second, roll) => {
     const frame = sample()
-    const near = piers[first], other = piers[1 - first]
-    startChallenge(0, () => 0.9, near, 'eclipse')
+    const near = piers[first], other = piers[second]
+    const rolls = [0.9, roll]
+    startChallenge(0, () => rolls.shift()!, near, 'eclipse')
     expect(getChallenge()).toMatchObject({ phase: 'departure', target: { x: near.x }, cargo: 'none' })
     for (const dock of [null, other, docks.find(d => d.yachtPier === 'access')!]) {
       stepYachtChallenge({ ...frame, dock })

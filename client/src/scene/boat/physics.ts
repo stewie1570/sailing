@@ -1,11 +1,3 @@
-import type { VesselKind } from './vessel'
-import type { MapData } from '../../map/mapData'
-import { chartToWorld } from '../harborLayout'
-
-/** Open water just outside West Harbor, bow pointing at the entrance. */
-export const SPAWN_CHART: readonly [number, number] = [178, 268]
-export const SPAWN_YAW = -Math.PI / 2
-
 export interface Pose {
   x: number
   z: number
@@ -22,29 +14,6 @@ export const MOTION = {
   /** Short steps so a slow frame cannot skip through an 8 m finger. */
   maxStep: 0.05,
   maxFrame: 0.1,
-}
-
-/** Metres of beam between boats in a room, so the fleet does not spawn inside one hull. */
-const FLEET_GAP = 22
-
-export function spawnPose(map: MapData, slot = 0, kind?: VesselKind): Pose {
-  const p = chartToWorld(map, SPAWN_CHART[0], SPAWN_CHART[1])
-  // Deep water east of the fleet. Leave room for a launch astern
-  // and separate adjacent 22.4 m beams, even with all eight seats.
-  if (kind === 'eclipse' || kind === 'triton') {
-    return { x: p.x + (kind === 'eclipse' ? 150 : 238), z: p.z + 34 * slot,
-      yaw: SPAWN_YAW, speed: 0, sway: 0, yawRate: 0 }
-  }
-  let z = p.z
-  // Line the room up along the beam, south of the harbor mouth, and step over any shore.
-  for (let n = 0; n < slot; n++) {
-    let guard = 0
-    do {
-      z += FLEET_GAP
-      guard++
-    } while (guard < 12 && map.isLand(p.x, z))
-  }
-  return { x: p.x, z, yaw: SPAWN_YAW, speed: 0, sway: 0, yawRate: 0 }
 }
 
 /** Camera offset behind the bow, in world metres, for a given yaw. */

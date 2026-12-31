@@ -70,6 +70,21 @@ const MARINAS: { segments: Segment[]; combs: Comb[]; beacon: [number, number]; b
       { x0: 846, y0: 547, x1: 882, y1: 547, shore: { end: 'finish', y: 565 }, spacing: 4.6, length: 5.4, inset: 3.8, sides: [1, -1] },
     ],
   },
+  {
+    // The west shore of the large central island. Keep the middle of the
+    // basin open for ferries to back out and turn toward the entrance.
+    basin: [345, 385],
+    beacon: [342, 370],
+    segments: [
+      { x0: 376, y0: 365, x1: 342, y1: 365, thickness: 28, kind: 'mole' },
+      { x0: 342, y0: 365, x1: 342, y1: 371, thickness: 26, kind: 'mole' },
+      { x0: 380, y0: 396, x1: 385, y1: 421, thickness: 26, kind: 'mole' },
+      { x0: 385, y0: 421, x1: 338, y1: 421, thickness: 28, kind: 'mole' },
+    ],
+    combs: [
+      { x0: 335, y0: 405, x1: 372, y1: 405, shore: { end: 'finish', y: 390 }, spacing: 4.4, length: 5.2, inset: 5, sides: [1, -1] },
+    ],
+  },
 ]
 
 // Follow the full breakwaters so fenders stay out while alongside.
@@ -82,6 +97,8 @@ export const HARBOR_LIMITS = [
   ],
   // East entrance runs from the hook to the south quay.
   [[816, 498], [904, 498], [914, 508], [914, 556], [904, 566], [844, 568], [828, 516]],
+  // Island Harbor opens west between the beacon and the south arm.
+  [[342, 365], [376, 365], [385, 421], [338, 421], [342, 371]],
 ] as const
 
 function insidePolygon(x: number, y: number, poly: readonly (readonly [number, number])[]) {
@@ -124,7 +141,7 @@ export interface HarborPiece {
   /** Metres across the piece. */
   thickness: number
   kind: Kind
-  /** Index into the marina list. 0 is west, 1 is east, matching the chart harbors. */
+  /** Index into the marina list. Matches the order of the chart harbors. */
   harbor: number
   /** A sail finger a sloop can lie against. Linkspan wings are not slips. */
   slip?: 'sail'
@@ -223,6 +240,7 @@ const FERRY_WALL = 8
 const QUAY_LIPS: { id: string; from: number; to: number; extra: number }[] = [
   { id: 'west', from: -80, to: -22, extra: 10 },
   { id: 'east', from: 132, to: 156, extra: 10 },
+  { id: 'island', from: -39, to: 39, extra: 16 },
 ]
 
 function quayLip(id: string, along: number, pad = 0) {
@@ -234,9 +252,8 @@ function quayLip(id: string, along: number, pad = 0) {
 }
 
 /**
- * The quay runs along the shore opposite the inlet: the town shore on the
- * west side of West Harbor, and the town shore on the east side of East
- * Harbor. The ferry approaches from the water inside the basin.
+ * Each quay runs along the shore opposite the inlet. The ferry
+ * approaches from the water inside the basin.
  */
 const TERMINALS: Terminal[] = [
   {
@@ -263,6 +280,20 @@ const TERMINALS: Terminal[] = [
     bx: 0.0739,
     by: 0.9973,
     count: 15,
+    clearWidth: FERRY_CLEAR_W,
+    clearLength: FERRY_CLEAR_L,
+    wall: FERRY_WALL,
+  },
+  {
+    id: 'island',
+    harbor: 2,
+    x: 363.5,
+    y: 386,
+    ax: -1,
+    ay: 0,
+    bx: 0,
+    by: 1,
+    count: 3,
     clearWidth: FERRY_CLEAR_W,
     clearLength: FERRY_CLEAR_L,
     wall: FERRY_WALL,
@@ -327,10 +358,12 @@ function terminalPieces(terminal: Terminal, mpp: number): HarborPiece[] {
 }
 
 // T-head piers run north-south in deep water outside the north arms.
-// The access walks land on the breakwaters, clear of both buoyed approaches.
+// The access walks land on the breakwaters, clear of the buoyed approaches.
 const YACHT_PIERS = [
-  { x: 149, y: 213, arm: 133, lake: 1 },
-  { x: 796, y: 504, arm: 820, lake: -1 },
+  { x: 149, y: 213, arm: 133, lake: 1, offshore: 55 },
+  { x: 796, y: 504, arm: 820, lake: -1, offshore: 55 },
+  // The pilot ship must pass west of the small island north of this pier.
+  { x: 330, y: 365, arm: 342, lake: -1, offshore: 155 },
 ]
 const PIER_LENGTH = 224
 const PIER_WIDTH = 14
@@ -516,11 +549,12 @@ function pieceBerth(seg: HarborPiece, map: ChartSize, lengthBonus: number): Bert
 
 /** Only the long T-heads count for a cruise, never their access walks. */
 export function yachtBerths(map: ChartSize) {
-  const out: (Berth & { lake: number })[] = []
+  const out: (Berth & { lake: number; offshore: number })[] = []
   for (const seg of harborPieces(map.metersPerPixel)) {
     if (seg.yachtPier !== 'berth') continue
     const berth = pieceBerth(seg, map, 0)
-    if (berth) out.push({ ...berth, lake: YACHT_PIERS[berth.harbor].lake })
+    const { lake, offshore } = YACHT_PIERS[seg.harbor]
+    if (berth) out.push({ ...berth, lake, offshore })
   }
   return out
 }
@@ -538,7 +572,7 @@ export function fingerBerths(map: ChartSize): Berth[] {
 
 /**
  * The linkspan head of each ferry slip. The hull noses up to this face.
- * One per pocket, so a challenge can pick a single berth in either basin.
+ * One per pocket, so a challenge can pick a single berth in any basin.
  */
 export function linkspanBerths(map: ChartSize): Berth[] {
   const out: Berth[] = []
@@ -621,6 +655,13 @@ export function pileBase(pile: DockPile, terrain: Terrain) {
   return Math.min(pile.dock.y, terrainMeshHeight(terrain, pile.x, pile.z) - 0.65)
 }
 
+/** The bottom cap (last cylinder group) is buried in the lakebed. */
+export function pileGeometry() {
+  const geometry = new THREE.CylinderGeometry(0.94, 1, 1, 6, 1)
+  geometry.setDrawRange(0, geometry.groups[2].start)
+  return geometry.translate(0, 0.5, 0)
+}
+
 const PILE_SPACING = 16
 const PILE_END_INSET = 2.4
 /** Planks left between the biggest post and the dock face. */
@@ -690,8 +731,8 @@ export function dockPiles(boxes: readonly DockBox[]): DockPile[] {
     const gaps = usable < PILE_SPACING ? 0 : Math.round(usable / PILE_SPACING)
     const c = Math.cos(box.rotationY)
     const s = Math.sin(box.rotationY)
-    // Project the approach onto the quay's local +Z. The two harbours face
-    // opposite ways. Keep the back row and both rows along each side wall.
+    // Project the approach onto the quay's local +Z. Quays face
+    // different ways. Keep the back row and both rows along each side wall.
     const terminal = box.ferryTerminal
     const rampSide = terminal && box.kind === 'deck' ? terminal.ax * s + terminal.ay * c : 0
     const deckTop = box.y + box.height

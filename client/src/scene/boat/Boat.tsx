@@ -4,7 +4,6 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { useRunningLights } from '../navigationLights'
-import type { MapData } from '../../map/mapData'
 import { applyCameraNudge, chaseAim, DECK_LOOK, helmLookLocal, stepChaseCamera, type ChaseLook } from '../cameraDrive'
 import { clearChaseBody, publishChaseBody } from '../cameraClip'
 import { inHarbor } from '../harborLayout'
@@ -47,6 +46,7 @@ import { getBoom, getClew, getHoist, getJibHoist, getPoleSide, getSpinHalf, getS
 import { getWind, getWindDebug } from './wind'
 import { noteLocalShip } from '../../net/session'
 import { activeClaim, freshWreck } from './ram'
+import type { GameStart } from '../spawn'
 import { useLocalHull } from './useLocalHull'
 import { enginesRunning, publishWheel, publishWheelWorld, telemetry } from './telemetry'
 
@@ -72,7 +72,7 @@ function chaseLookFor(phone: boolean, wheel: { x: number; y: number; z: number }
  * of the mesh about the bow axis, so the chase view stays level and the
  * waterline the collision uses does not move. The wash stays on the lake.
  */
-export function Boat({ map, slot = 0 }: { map: MapData; slot?: number }) {
+export function Boat({ map, spawn }: GameStart) {
   const cargoOnDeck = useChallenge().cargo === 'deck'
   const hull = useMemo(() => buildSailboat(), [])
   const showLights = useRunningLights(hull, SLOOP_LIGHTS)
@@ -94,7 +94,7 @@ export function Boat({ map, slot = 0 }: { map: MapData; slot?: number }) {
   const portProp = useMemo(() => buildPropeller(), [])
   const stbdProp = useMemo(() => buildPropeller(), [])
   const hardware = useMemo(() => helmHardware(), [])
-  const { pose, world, wreckRef, stepHull } = useLocalHull(map, slot, 'sail')
+  const { pose, world, wreckRef, stepHull } = useLocalHull(map, spawn, 'sail')
   const shafts = useRef({ port: 0, starboard: 0 })
   const heel = useRef(0)
   const wheelRef = useRef<THREE.Group>(null)
