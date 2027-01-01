@@ -210,21 +210,28 @@ describe('challenge run', () => {
     expect(getChallenge().target).toBeNull()
   })
 
-  it('picks a random finger in the nearer harbour', () => {
-    const chosen = new Set<string>()
-    for (const roll of [0, 0.33, 0.66, 0.95]) {
-      resetChallenge()
-      expect(startChallenge(0, () => roll, WEST)).toBe(true)
-      const target = getChallenge().target
-      expect(target?.harbor).toBe(0)
-      expect(target?.name).toBe('West Harbor')
-      chosen.add(`${target?.x.toFixed(1)},${target?.z.toFixed(1)}`)
+  it('picks the nearest parcel dock regardless of the random draw', () => {
+    for (const berth of fingerBerths(CHART)) {
+      const at = alongsidePose(berth)
+      expect(startChallenge(0, () => 0.9, at, 'sail')).toBe(true)
+      expect(getChallenge().target).toEqual(berth)
     }
-    expect(chosen.size).toBeGreaterThan(1)
-    resetChallenge()
-    expect(startChallenge(0, () => 0.2, EAST)).toBe(true)
-    expect(getChallenge().target?.harbor).toBe(1)
-    expect(getChallenge().target?.name).toBe('East Harbor')
+  })
+
+  it.each([
+    [0, 1, 2],
+    [1, 0, 2],
+    [2, 0, 1],
+  ])('splits sail deliveries from harbour %i evenly between the other harbours', (from, first, second) => {
+    for (const roll of [0, 0.499999, 0.5, 0.999999]) {
+      const draws = [roll, 0.25]
+      expect(startChallenge(0, () => draws.shift()!, CHART.harbors[from], 'sail')).toBe(true)
+      expect(getChallenge().target?.harbor).toBe(from)
+      const pose = stopped(alongsidePose(getChallenge().target!))
+      for (let i = 0; i < 12; i++) stepChallenge(pose, 0.1, 1_000)
+      expect(getChallenge().phase).toBe('carry')
+      expect(getChallenge().target?.harbor).toBe(roll < 0.5 ? first : second)
+    }
   })
 
   it('can deliver from the nearest harbour to Island Harbor', () => {
