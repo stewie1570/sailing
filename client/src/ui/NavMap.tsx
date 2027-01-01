@@ -79,7 +79,7 @@ function fitSheet(
  * Until you scroll, Mid and Near stay centred on the boat. A shared room also
  * plots the other boats. Hover one for her speed and whether she is under
  * engine, sail, or both. On a tablet or desktop, Expand grows the chart to a
- * little under half the screen in both width and height. Phones have no
+ * little under half the screen height, at most square. Phones have no
  * Expand control; the chart already fills the space above the scale row.
  */
 export function NavMap() {
@@ -369,7 +369,7 @@ export function NavMap() {
         if (p.x < -4 || p.y < -4 || p.x > cssW + 4 || p.y > cssH + 4) continue
         ctx.beginPath()
         ctx.arc(p.x, p.y, buoyRadius(chartSpan), 0, Math.PI * 2)
-        ctx.fillStyle = b.type === 'port' ? '#e5484d' : '#3ddc84'
+        ctx.fillStyle = b.type === 'starboard' ? '#e5484d' : '#3ddc84'
         ctx.fill()
       }
 

@@ -8,8 +8,8 @@ import { getVessel, type VesselKind } from './boat/vessel'
 import { fingerBerths, linkspanBerths, type Berth } from './harborLayout'
 
 /**
- * A delivery run between harbours. Pickup is a random dock in the
- * harbour the boat is nearest: a finger for a sloop, a linkspan for a ferry.
+ * A delivery run starts in the nearest harbour. A sloop picks up at the
+ * nearest parcel dock there. Motorboats and ferries draw a random dock.
  * Mooring beside the cargo puts it on deck. The run then points at
  * another harbour. Mooring at the destination sets the cargo down and
  * freezes the clock. A finger whose deck is on the shore is left out,
@@ -235,7 +235,21 @@ export function besidePackage(berth: Berth, pose: BoatSample, kind: VesselKind =
   return Number.isFinite(dockGap(berth, pose, kind, parcel))
 }
 
-function pickBerth(pool: readonly Berth[], rng: () => number) {
+function nearestPickup(berths: readonly Berth[], at: { x: number; z: number }) {
+  let closest: Berth | null = null
+  let distance = Infinity
+  for (const berth of berths) {
+    const parcel = packageWorld(berth)
+    const d = Math.hypot(parcel.x - at.x, parcel.z - at.z)
+    if (d < distance) {
+      closest = berth
+      distance = d
+    }
+  }
+  return closest
+}
+
+function pickRandom<T>(pool: readonly T[], rng: () => number) {
   if (pool.length === 0) return null
   const i = Math.min(pool.length - 1, Math.max(0, Math.floor(rng() * pool.length)))
   return pool[i]
@@ -311,7 +325,8 @@ export function startChallenge(
   if (!chartBerths || chartBerths.length === 0) return false
   // If the nearest harbour is closed, decline the run instead of moving pickup.
   const harbor = harborNear(chartBerths, at.x, at.z)
-  const pickup = pickBerth(chartBerths.filter(berth => berth.harbor === harbor), rng)
+  const local = chartBerths.filter(berth => berth.harbor === harbor)
+  const pickup = kind === 'sail' ? nearestPickup(local, at) : pickRandom(local, rng)
   if (!pickup) return false
   run = {
     phase: 'pickup',
@@ -356,7 +371,14 @@ export function stepChallenge(pose: BoatSample, dt: number, now = performance.no
   run.dwell = 0
   if (run.phase === 'pickup') {
     const from = run.pickup.harbor
-    const delivery = pickBerth(run.berths.filter(berth => berth.harbor !== from), run.rng)
+    let destinations = run.berths.filter(berth => berth.harbor !== from)
+    if (run.kind === 'sail') {
+      // Draw the harbour first so a larger marina gets no extra chances.
+      const harbors = [...new Set(destinations.map(berth => berth.harbor))]
+      const harbor = pickRandom(harbors, run.rng)
+      destinations = destinations.filter(berth => berth.harbor === harbor)
+    }
+    const delivery = pickRandom(destinations, run.rng)
     if (!delivery) return
     run.delivery = delivery
     run.phase = 'carry'
