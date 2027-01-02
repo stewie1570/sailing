@@ -14,11 +14,13 @@ jobs:
         with:
           fetch-depth: 0
       - id: version
-        name: Determine patch from main and build from the workflow run
+        name: Determine game version
         run: |
-          main=origin/main
-          if [[ "$GITHUB_REF" == refs/heads/main ]]; then main=$GITHUB_SHA; fi
-          version=$(tools/version.sh "$main" "$GITHUB_RUN_NUMBER")
+          if [[ "$GITHUB_REF" == refs/heads/main ]]; then
+            version=$(tools/version.sh "$GITHUB_SHA" --release)
+          else
+            version=$(tools/version.sh origin/main "$GITHUB_RUN_NUMBER")
+          fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@v4
         with:
