@@ -1,3 +1,4 @@
+import { soundFrame } from '../../audio/sound'
 import { disposeMesh } from './meshParts'
 import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
@@ -40,7 +41,7 @@ type OrbitLike = {
  */
 export function Ferry({ map, spawn }: GameStart) {
   const cargoOnDeck = useChallenge().cargo === 'deck'
-  const { group, attitude, lines, wash, rideWaves } = useHullMotion(map, 'ferry')
+  const { group, attitude, lines, wash, rideWaves, waveRef } = useHullMotion(map, 'ferry')
   const stepDocking = useMemo(() => createFerryDockingTimer(), [])
   const hull = useMemo(() => buildFerry(), [])
   const showLights = useRunningLights(hull, FERRY_LIGHTS)
@@ -227,6 +228,10 @@ export function Ferry({ map, spawn }: GameStart) {
     const dock = docking?.state === 'moored' ? docking.dock : null
     wash.pods(pose, time, bowAim, command.bowThrust, sternAim, command.sternThrust)
     const y = rideWaves(pose, time, wreck.depth, dock)
+    soundFrame({
+      kind: 'ferry', time, pose, wave: waveRef.current, wreck: wreck.phase !== 'sail',
+      first: command.bowThrust, second: command.sternThrust,
+    })
     const orbit = controls as OrbitLike | null
     if (orbit?.target) {
       const nudged = consumeCameraNudge()

@@ -1,3 +1,4 @@
+import { soundFrame } from '../../audio/sound'
 import { disposeMesh } from './meshParts'
 import { disposeNameSprite, makeNameSprite, retitle } from './nameSprite'
 import { useFrame, useThree } from '@react-three/fiber'
@@ -51,7 +52,7 @@ export function Eclipse({ map, spawn }: GameStart) {
   const yacht = useLocalHull(map, spawn, 'eclipse')
   const tenderStart = useMemo(() => ({ ...spawn, ...aft(spawn) }), [spawn])
   const tender = useLocalHull(map, tenderStart, 'triton', yacht.world)
-  const { group, model, timer, lines, wash, rideWaves, lights, attitude, drive } = useModel(map, 'eclipse')
+  const { group, model, timer, lines, wash, rideWaves, waveRef, lights, attitude, drive } = useModel(map, 'eclipse')
   const rig = useSternRig()
   const away = useVessel() === 'triton'
   const camera = useThree(s => s.camera)
@@ -85,6 +86,7 @@ export function Eclipse({ map, spawn }: GameStart) {
       enginesRunning(actual.port, actual.starboard) || enginesRunning(actual.bow, actual.pod)
     const status = timer(time, afloat ? lines.docks : [], ship, powered, false)
     const dock = status?.state === 'moored' ? status.dock : null
+    let tenderWave: ReturnType<typeof waveMotion> | undefined
     if (before === 'aboard') {
       yacht.stepHull(time, delta, follow.current, status, (p, dt) => {
         if (dock) {
@@ -119,9 +121,9 @@ export function Eclipse({ map, spawn }: GameStart) {
         }
       }
     } else if (before === 'away') {
-      const wave = sub.depth < 2 ? waveMotion('triton', boat, time, wind, -map.heightAt(boat.x, boat.z)) : undefined
+      tenderWave = sub.depth < 2 ? waveMotion('triton', boat, time, wind, -map.heightAt(boat.x, boat.z)) : undefined
       const sinking = tender.wreckRef.current.phase !== 'sail'
-      tender.stepHull(time, delta, follow.current, null, (p, dt) => stepTriton(p, sub, dive, dt, undefined, wave), sub, ship)
+      tender.stepHull(time, delta, follow.current, null, (p, dt) => stepTriton(p, sub, dive, dt, undefined, tenderWave), sub, ship)
       if (sinking && tender.wreckRef.current.phase === 'sail') {
         Object.assign(dive, diveOrders())
         Object.assign(sub, subState())
@@ -161,6 +163,19 @@ export function Eclipse({ map, spawn }: GameStart) {
     drive?.update(delta, actual.port, actual.starboard, actual.rudder, actual.az, actual.pod, actual.bow)
     wash.yacht(ship, time, actual.port, actual.starboard, actual.az, actual.pod, actual.bow)
     const surface = rideWaves(ship, time, wreck.depth, dock)
+    if (diving) {
+      soundFrame({
+        kind: 'triton', time, pose: boat, wave: tenderWave, wreck: subWreck.phase !== 'sail', depth: sub.depth,
+        first: Math.max(Math.abs(sub.port), Math.abs(sub.slide)),
+        second: Math.max(Math.abs(sub.starboard), Math.abs(sub.lift)),
+      })
+    } else {
+      soundFrame({
+        kind: 'eclipse', time, pose: ship, wave: waveRef.current, wreck: wreck.phase !== 'sail',
+        first: Math.max(Math.abs(actual.port), Math.abs(actual.bow)),
+        second: Math.max(Math.abs(actual.starboard), Math.abs(actual.pod)),
+      })
+    }
     lights(!afloat || dock ? 'off' : cradle.anchor ? 'anchor' : 'power')
     rig.update(attitude.current, ship.yaw, payload, time)
 

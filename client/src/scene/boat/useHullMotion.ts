@@ -15,6 +15,7 @@ import { getWind } from './wind'
 export function useHullMotion(map: MapData, kind: VesselKind) {
   const group = useRef<Group>(null)
   const attitude = useRef<Group>(null)
+  const waveRef = useRef<ReturnType<typeof waveMotion> | undefined>(undefined)
   const wake = useHullWake(kind)
   const lines = useMooringLines(map, kind)
 
@@ -33,6 +34,7 @@ export function useHullMotion(map: MapData, kind: VesselKind) {
       return y
     }
     const wave = waveMotion(kind, pose, time, getWind(), -map.heightAt(pose.x, pose.z), sailDamping)
+    waveRef.current = wave
     const afloat = Math.max(0, 1 - sink / 3)
     deck.position.y = wave.heave * afloat
     deck.rotation.set(wave.pitch * afloat, 0, heel + wave.roll * afloat)
@@ -46,5 +48,5 @@ export function useHullMotion(map: MapData, kind: VesselKind) {
     if (group.current) group.current.visible = visible
   }
 
-  return { group, attitude, lines, rideWaves, setVisible, wash: wake.wash }
+  return { group, attitude, lines, rideWaves, waveRef, setVisible, wash: wake.wash }
 }

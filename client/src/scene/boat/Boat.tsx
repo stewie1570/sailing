@@ -1,3 +1,5 @@
+import { sailFlutter } from '../../audio/hull'
+import { soundFrame } from '../../audio/sound'
 import { disposeMesh } from './meshParts'
 import { PHONE_HELM } from '../../ui/useMediaQuery'
 import { useFrame, useThree } from '@react-three/fiber'
@@ -76,7 +78,7 @@ export function Boat({ map, spawn }: GameStart) {
   const cargoOnDeck = useChallenge().cargo === 'deck'
   const hull = useMemo(() => buildSailboat(), [])
   const showLights = useRunningLights(hull, SLOOP_LIGHTS)
-  const { group, attitude, lines, wash, rideWaves } = useHullMotion(map, 'sail')
+  const { group, attitude, lines, wash, rideWaves, waveRef } = useHullMotion(map, 'sail')
   const stepDocking = useMemo(() => createDockingTimer(), [])
   const fenders = useMemo(() => buildFenders(), [])
   const [fendersHung, setFendersHung] = useState(false)
@@ -292,6 +294,10 @@ export function Boat({ map, spawn }: GameStart) {
     const dock = docking?.state === 'moored' ? docking.dock : null
     wash.screws(pose, time, rpm.port, rpm.starboard, rudder)
     const y = rideWaves(pose, time, wreck.depth, dock, heel.current, response.rollDamping)
+    soundFrame({
+      kind: 'sail', time, pose, wave: waveRef.current, wreck: wreck.phase !== 'sail',
+      first: rpm.port, second: rpm.starboard, flutter: sailFlutter(trim, flap),
+    })
     // Hung only inside a basin. The mesh is not part of the collider, so this is only a draw flag.
     const hung = inHarbor(map, pose.x, pose.z)
     if (hung !== fendersHung) setFendersHung(hung)

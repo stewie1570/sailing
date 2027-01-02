@@ -107,6 +107,7 @@ export function integrate(
   advance: (pose: Pose, dt: number) => void,
   embed?: (x: number, z: number, yaw: number) => HullEmbed,
   dock?: DockContact,
+  onImpact?: (closing: number) => void,
 ) {
   let remaining = Math.min(Math.max(dt, 0), MOTION.maxFrame)
   let impacts = 0
@@ -124,7 +125,7 @@ export function integrate(
     const endYaw = pose.yaw
     // A second hit in the same frame is a corner. Separate, but don't add another rebound on top.
     const soft = impacts > 0
-    if (!settle(pose, prevX, prevZ, prevYaw, endX, endZ, endYaw, impact, hit, embed, soft, dock)) return
+    if (!settle(pose, prevX, prevZ, prevYaw, endX, endZ, endYaw, impact, hit, embed, soft, dock, onImpact)) return
     impacts++
     if (impacts >= 3) return
   }
@@ -255,7 +256,7 @@ function resolveDockContact(
   pose.speed += impulse * normal.speed
   pose.sway += impulse * normal.sway
   pose.yawRate += impulse * arm / dock.inertiaPerMass
-  return { nx, nz }
+  return { nx, nz, closing }
 }
 
 /** Reflect the closing speed off an outward normal. A light touch only sheds the inward part. */
@@ -272,7 +273,7 @@ function rebound(yaw: number, speed: number, sway: number, nx: number, nz: numbe
   const tz = (vz - kept * nz) * TANGENT_KEEP
   vx = kept * nx + tx
   vz = kept * nz + tz
-  return { ...bodyVelocity(yaw, vx, vz), hard }
+  return { ...bodyVelocity(yaw, vx, vz), hard, closing: -into }
 }
 
 function applyRebound(pose: Pose, speed: number, sway: number, yawRate: number, nx: number, nz: number, soft: boolean) {
@@ -280,6 +281,7 @@ function applyRebound(pose: Pose, speed: number, sway: number, yawRate: number, 
   pose.speed = bounced.speed
   pose.sway = bounced.sway
   if (bounced.hard) pose.yawRate = yawRate * 0.5
+  return bounced.closing
 }
 
 /**
@@ -382,6 +384,7 @@ function settle(
   embed: ((x: number, z: number, yaw: number) => HullEmbed) | undefined,
   soft: boolean,
   dock?: DockContact,
+  onImpact?: (closing: number) => void,
 ) {
   if (!hit(prevX, prevZ, prevYaw, true)) {
     let lo = 0
@@ -403,6 +406,7 @@ function settle(
       const normal = obstacle && resolveDockContact(pose, dock, obstacle, dx, dz, soft)
       if (normal) {
         standOff(pose, normal.nx, normal.nz, hit, 0.003)
+        if (normal.closing > 0) onImpact?.(normal.closing)
         return true
       }
     }
@@ -421,7 +425,8 @@ function settle(
     if (!hit(pose.x, pose.z, pose.yaw, true)) {
       const normal = contactNormal(pose.x, pose.z, pose.yaw, endX - pose.x, endZ - pose.z, hit)
       standOff(pose, normal.nx, normal.nz, hit)
-      applyRebound(pose, impact.speed, impact.sway, impact.yawRate, normal.nx, normal.nz, soft)
+      const closing = applyRebound(pose, impact.speed, impact.sway, impact.yawRate, normal.nx, normal.nz, soft)
+      if (closing > 0) onImpact?.(closing)
       return true
     }
   }

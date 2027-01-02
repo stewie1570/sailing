@@ -1,3 +1,5 @@
+import { mix, setMix } from '../audio/sound'
+import { Modal } from './Modal'
 import { useEffect, useRef, useState } from 'react'
 import { leaveGame, useSession } from '../net/session'
 import { resetChallenge, startChallenge } from '../scene/challenge'
@@ -13,7 +15,36 @@ import { formatTime, gameMinutes } from '../scene/dayClock'
 import { subscribeRenderFrame } from '../scene/framePacing'
 import { canFullscreen, enterFullscreen, exitFullscreen, fullscreenElement, watchGameFullscreen } from './fullscreen'
 
+function SoundSettings({ close }: { close: () => void }) {
+  const [levels, setLevels] = useState(mix)
+  function change(next: typeof mix) {
+    setMix(next)
+    setLevels(next)
+  }
+
+  return (
+    <Modal title="Sound" onClose={close} onCancel={close} onKeyDown={e => e.stopPropagation()}>
+      <div className="sound-settings">
+        <label>
+          <input type="checkbox" checked={levels.muted}
+            onChange={e => change({ ...levels, muted: e.target.checked })} />
+          Mute all sounds
+        </label>
+        {(['engines', 'sails', 'water', 'impacts'] as const).map(channel => (
+          <label key={channel}>
+            <span>{channel}</span>
+            <input type="range" min="0" max="100" value={levels[channel]} disabled={levels.muted}
+              onChange={e => change({ ...levels, [channel]: e.target.valueAsNumber })} />
+            <span aria-hidden="true">{levels[channel]}%</span>
+          </label>
+        ))}
+      </div>
+    </Modal>
+  )
+}
+
 function SimMenu() {
+  const [sound, setSound] = useState(false)
   const vessel = useVessel()
   const [open, setOpen] = useState(false)
   const [fullscreen, setFullscreen] = useState(() => !!fullscreenElement())
@@ -53,6 +84,7 @@ function SimMenu() {
         <span />
         <span />
       </button>
+      {sound && <SoundSettings close={() => setSound(false)} />}
       {open && (
         <div className="sim-menu-list" id="sim-menu-list" role="menu">
           <button
@@ -76,6 +108,12 @@ function SimMenu() {
           >
             Challenge
           </button>}
+          <button type="button" role="menuitem" aria-haspopup="dialog" onClick={() => {
+            setOpen(false)
+            setSound(true)
+          }}>
+            Sound
+          </button>
           {fullscreenOk && (
             <button
               type="button"
