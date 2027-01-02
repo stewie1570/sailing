@@ -1,4 +1,5 @@
 import { WATERLINE } from '../scene/boat/drift'
+import type { RigForce } from '../scene/boat/sail'
 import type { VesselKind } from '../scene/boat/vessel'
 
 // Relative pitch at low power, pitch rise to full power, and how much
@@ -10,6 +11,17 @@ export const profiles = {
   eclipse: { engine: 'diesel',   low: 0.56, rise: 0.32, water: 0.28 },
   triton:  { engine: 'electric', low: 1.1,  rise: 1.1,  water: 0.55 },
 } as const
+
+/** Match the mainsail animation's wind factor. A furled spinnaker can
+ * still report full luff, so only count cloth visible above deck. */
+export function sailFlutter({ main, jib, spin }: RigForce, mainLuff: number) {
+  const cloth = Math.hypot(
+    main.hoist * mainLuff,
+    jib.hoist > 0.02 ? jib.hoist * jib.luff : 0,
+    spin.hoist > 0.02 ? spin.hoist * spin.luff : 0,
+  )
+  return Math.min(1, cloth) * Math.sqrt(Math.min(1, main.aws / 12))
+}
 
 export interface Wave {
   heave: number

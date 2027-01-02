@@ -30,7 +30,7 @@ function SoundSettings({ close }: { close: () => void }) {
             onChange={e => change({ ...levels, muted: e.target.checked })} />
           Mute all sounds
         </label>
-        {(['engines', 'water', 'impacts'] as const).map(channel => (
+        {(['engines', 'sails', 'water', 'impacts'] as const).map(channel => (
           <label key={channel}>
             <span>{channel}</span>
             <input type="range" min="0" max="100" value={levels[channel]} disabled={levels.muted}

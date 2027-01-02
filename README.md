@@ -255,17 +255,19 @@ passenger loading are reference data only.
 ## Sound
 
 Open **Menu → Sound** while underway to mute the game or set the volume of engines,
-water and impacts separately. The browser remembers the settings on this device.
+sails, water and impacts separately. The browser remembers the settings on this device.
 
 The boat you control supplies the sound. Listen for the bow meeting the water as it
 rises out of a trough, especially on the motorboat. The wake builds with speed,
 while motor pitch follows shaft speed or thruster power. A glancing touch against
-a dock makes a lighter knock than a head-on strike.
+a dock makes a lighter knock than a head-on strike. On the sailboat, listen for
+the mainsail, jib or spinnaker flapping as it loses pressure. The sound grows
+with apparent wind and the amount of loose cloth, then fades as the sail fills.
 
-The eight original effects in [client/public/sounds](client/public/sounds) were
+The nine original effects in [client/public/sounds](client/public/sounds) were
 generated with OpenAI Sound, trimmed and mixed to mono at 24 kHz. The loops have
-crossfaded seams. The offline installation includes all eight clips (about 1.4 MB).
-Web Audio reuses decoded buffers and plays at most four loops and four short effects
+crossfaded seams. The offline installation includes all nine clips (about 1.7 MB).
+Web Audio reuses decoded buffers and plays at most five loops and four short effects
 at once. The mixer suspends in hidden tabs and closes on mute or exit.
 
 ## Engine choice: three.js (via react-three-fiber)

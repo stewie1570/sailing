@@ -1,9 +1,41 @@
 import { describe, expect, it } from 'vitest'
 import { integrate, type DockContact } from '../scene/boat/physics'
+import { readRig } from '../scene/boat/sail'
 import type { VesselKind } from '../scene/boat/vessel'
 import { waveMotion } from '../scene/boat/waves'
 import { MS_TO_KN } from '../scene/boat/wind'
-import { bowSlap, impactGate } from './hull'
+import { bowSlap, impactGate, sailFlutter } from './hull'
+
+describe('sail sounds', () => {
+  function rig() {
+    return readRig({ yaw: 0, speed: 0, sway: 0 }, { blowYaw: Math.PI, speed: 12 })
+  }
+
+  it('ignores furled and drawing sails even with a collapsed spinnaker', () => {
+    const trim = rig()
+    trim.spin.luff = 1
+    trim.spin.hoist = 0.02
+    trim.main.hoist = trim.jib.hoist = 1
+    trim.jib.luff = 0
+    expect(sailFlutter(trim, 0)).toBe(0)
+  })
+
+  it('follows each sail and scales flutter with exposed cloth and apparent wind', () => {
+    const trim = rig()
+    trim.main.hoist = 0.5
+    expect(sailFlutter(trim, 1)).toBeCloseTo(0.5)
+    trim.jib.hoist = 1
+    trim.jib.luff = 0.3
+    expect(sailFlutter(trim, 0)).toBeCloseTo(0.3)
+    trim.jib.hoist = 0
+    trim.spin.hoist = trim.spin.luff = 1
+    expect(sailFlutter(trim, 0)).toBe(1)
+    trim.main.aws = 3
+    expect(sailFlutter(trim, 0)).toBe(0.5)
+    trim.main.aws = 0
+    expect(sailFlutter(trim, 1)).toBe(0)
+  })
+})
 
 describe('hull sounds', () => {
   it('plays once when the bow rises out of a trough, ignoring pauses and respawns', () => {

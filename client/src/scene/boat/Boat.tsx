@@ -1,3 +1,4 @@
+import { sailFlutter } from '../../audio/hull'
 import { soundFrame } from '../../audio/sound'
 import { disposeMesh } from './meshParts'
 import { PHONE_HELM } from '../../ui/useMediaQuery'
@@ -295,7 +296,7 @@ export function Boat({ map, spawn }: GameStart) {
     const y = rideWaves(pose, time, wreck.depth, dock, heel.current, response.rollDamping)
     soundFrame({
       kind: 'sail', time, pose, wave: waveRef.current, wreck: wreck.phase !== 'sail',
-      first: rpm.port, second: rpm.starboard,
+      first: rpm.port, second: rpm.starboard, flutter: sailFlutter(trim, flap),
     })
     // Hung only inside a basin. The mesh is not part of the collider, so this is only a draw flag.
     const hung = inHarbor(map, pose.x, pose.z)

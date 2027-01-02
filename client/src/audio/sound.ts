@@ -2,14 +2,14 @@ import type { Pose } from '../scene/boat/physics'
 import type { VesselKind } from '../scene/boat/vessel'
 import { bowSlap, impactGate, profiles, type Wave } from './hull'
 
-const defaults = { muted: false, engines: 70, water: 70, impacts: 75 }
+const defaults = { muted: false, engines: 70, sails: 70, water: 70, impacts: 75 }
 type Mix = typeof defaults
 const key = 'sailing.sound'
 
 function loadMix(): Mix {
   try {
-    const saved = JSON.parse(localStorage.getItem(key) ?? 'null')
-    if (typeof saved?.muted === 'boolean' && [saved.engines, saved.water, saved.impacts]
+    const saved = { sails: defaults.sails, ...JSON.parse(localStorage.getItem(key) ?? 'null') }
+    if (typeof saved?.muted === 'boolean' && [saved.engines, saved.sails, saved.water, saved.impacts]
       .every(v => Number.isFinite(v) && v >= 0 && v <= 100)) return saved
   } catch { /* Storage may be disabled. */ }
   return defaults
@@ -48,7 +48,7 @@ export function stopSound() {
   player = undefined
 }
 
-type Clip = typeof profiles[VesselKind]['engine'] | 'wash' | 'wake' | 'slap' | 'bump'
+type Clip = typeof profiles[VesselKind]['engine'] | 'luff' | 'wash' | 'wake' | 'slap' | 'bump'
 
 function createPlayer(context: AudioContext) {
   const buffers = new Map<Clip, AudioBuffer>()
@@ -98,6 +98,7 @@ function createPlayer(context: AudioContext) {
   }
 
   const wash = loop('wash'), wake = loop('wake')
+  const sails = loop('luff')
   const impact = impactGate()
   let lastSlap = -Infinity
   let shots = 0
@@ -133,14 +134,16 @@ function createPlayer(context: AudioContext) {
 
   let vessel: ReturnType<typeof engines> | undefined
   let lastTime = -Infinity
-  function update({ kind, time, pose, wave, first, second = 0, depth = 0, wreck }: SoundFrame) {
+  function update({ kind, time, pose, wave, first, second = 0, flutter = 0, depth = 0, wreck }: SoundFrame) {
     if (context.state !== 'running') return
     if (vessel?.kind !== kind) {
       vessel?.stop()
       vessel = engines(kind)
+      if (kind === 'sail') void load('luff')
     } else if (time >= lastTime && time - lastTime < 0.05) return
     lastTime = time
     vessel.update(wreck ? 0 : first, wreck ? 0 : second)
+    sails.update(wreck ? 0 : mix.sails * 0.0034 * flutter, 0.8 + 0.4 * flutter)
     const surface = wreck ? 0 : Math.max(0, 1 - depth / 2)
     const water = surface * mix.water * 0.01
     const speed = Math.min(1, Math.hypot(pose.speed, pose.sway) / 7)
@@ -163,6 +166,7 @@ interface SoundFrame {
   wave?: Wave
   first: number
   second?: number
+  flutter?: number
   depth?: number
   wreck: boolean
 }
