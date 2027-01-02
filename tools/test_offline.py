@@ -100,9 +100,24 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as playwright:
     page.get_by_text("Reconnect to check for updates", exact=False).wait_for()
     solo.click()
     assert page.get_by_role("alert").count() == 0
+    # Verify actual decoded playback from the offline cache without needing speakers.
+    page.evaluate("""() => {
+        window.soundLoops = 0
+        const start = AudioBufferSourceNode.prototype.start
+        AudioBufferSourceNode.prototype.start = function (...args) {
+            if (this.loop && this.buffer?.length) window.soundLoops++
+            return start.apply(this, args)
+        }
+    }""")
     page.get_by_text("Sail alone", exact=True).click()
     page.locator(".hud-bottom").filter(has_not_text="Loading chart").wait_for(state="attached")
     page.locator("canvas").first.wait_for()
+    page.wait_for_function("window.soundLoops > 0")
+    page.get_by_role("button", name="Menu", exact=True).click()
+    page.get_by_role("menuitem", name="Sound").click()
+    page.get_by_role("slider", name="Water").fill("35")
+    page.get_by_label("Mute all sounds").check()
+    page.get_by_role("button", name="Done").click()
     assert not errors, errors
     print("Sailed offline after failed update")
 
@@ -131,6 +146,10 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as playwright:
     context.set_offline(False)
     page.get_by_text("Sail alone", exact=True).click()
     page.locator(".hud-bottom").filter(has_not_text="Loading chart").wait_for(state="attached")
+    page.get_by_role("button", name="Menu", exact=True).click()
+    page.get_by_role("menuitem", name="Sound").click()
+    assert page.get_by_label("Mute all sounds").is_checked()
+    assert page.get_by_role("slider", name="Water").input_value() == "35"
     assert page.evaluate("async () => !!(await caches.match('/map/heightmap.png'))")
     assert not errors, errors
     print("Recovered a missing map asset after reconnecting")

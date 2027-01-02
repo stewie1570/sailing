@@ -1,3 +1,4 @@
+import { hullImpact } from '../../audio/sound'
 import { useMemo, useRef } from 'react'
 import type { MapData } from '../../map/mapData'
 import { MAX_SAILORS } from '../../net/protocol'
@@ -125,6 +126,7 @@ export function useLocalHull(map: MapData, origin: Pose, kind: VesselKind, share
           if (dive.depth > before && hitsTerrain(world.terrain, world.shape, x, z, yaw, height(x, z))) {
             dive.landed = true
           }
+          hullImpact(Math.abs(dive.down))
           dive.depth = before
           dive.down = 0
         }
@@ -132,6 +134,7 @@ export function useLocalHull(map: MapData, origin: Pose, kind: VesselKind, share
       integrate(pose, delta, hit, drive,
         (x, z, yaw) => hullOverlap(world, x, z, yaw, height(x, z)),
         kind === 'motor' && !docking ? undefined : dockContact(kind, world, height, hitsYacht),
+        hullImpact,
       )
       if (fleetCount > 0) {
         const here = diveHeight(pose.x, pose.z, time, dive?.depth)
@@ -147,6 +150,7 @@ export function useLocalHull(map: MapData, origin: Pose, kind: VesselKind, share
           ),
         )
         if (decision.sink) {
+          hullImpact(3)
           beginSink(wreck, map.heightAt(pose.x, pose.z) + (dive?.depth ?? 0))
           holdStill(pose)
         } else if (decision.claim) {

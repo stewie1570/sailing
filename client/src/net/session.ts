@@ -1,3 +1,4 @@
+import { startSound, stopSound } from '../audio/sound'
 import * as signalR from '@microsoft/signalr'
 import { useSyncExternalStore } from 'react'
 import { resetHelm } from '../scene/boat/helm'
@@ -419,6 +420,7 @@ async function shutdown() {
 }
 
 function resetMatch(notice: string | null, error: string | null = null) {
+  stopSound()
   endGameFullscreen()
   hostSeats = []
   localShip.fresh = false
@@ -838,6 +840,7 @@ async function connect(token: number): Promise<signalR.HubConnection> {
 }
 
 function prepareBoat() {
+  startSound()
   restoreGameFullscreen()
   localShip.fresh = false
   telemetry.ready = false

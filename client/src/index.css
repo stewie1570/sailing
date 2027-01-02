@@ -2418,6 +2418,18 @@ html:-webkit-full-screen {
   }
 }
 
+.sound-settings label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+.sound-settings input { accent-color: #77c8c5; cursor: pointer; }
+.sound-settings input[type="range"] { min-width: 0; flex: 1; height: 36px; }
+.sound-settings span:first-child { width: 4.2em; text-transform: capitalize; }
+.sound-settings span:last-child { width: 3em; text-align: right; }
 .sim-menu { position: relative; }
 .quality button.hamburger {
   display: inline-flex;

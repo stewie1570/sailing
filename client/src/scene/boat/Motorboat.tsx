@@ -1,3 +1,4 @@
+import { soundFrame } from '../../audio/sound'
 import { disposeMesh } from './meshParts'
 import { disposeNameSprite, makeNameSprite, retitle } from './nameSprite'
 import { useFrame, useThree } from '@react-three/fiber'
@@ -70,7 +71,7 @@ function useMotorModel(map: MapData) {
 export function Motorboat({ map, spawn }: GameStart) {
   const { pose, world, wreckRef, stepHull } = useLocalHull(map, spawn, 'motor')
   const { animate, model, lights, stepDocking, motion } = useMotorModel(map)
-  const { group, attitude, lines, rideWaves } = motion
+  const { group, attitude, lines, rideWaves, waveRef } = motion
   const motor = useRef(createOutboard())
   const { cargo, pilot, phase } = useChallenge()
   const pilotAboard = !!pilot && phase !== 'done'
@@ -133,6 +134,10 @@ export function Motorboat({ map, spawn }: GameStart) {
     const dock = docking?.state === 'moored' ? docking.dock : null
     motion.wash.outboard(pose, time, drive.rpm, drive.steering)
     const y = rideWaves(pose, time, wreck.depth, dock)
+    soundFrame({
+      kind: 'motor', time, pose, wave: waveRef.current, wreck: wreck.phase !== 'sail',
+      first: drive.rpm,
+    })
     lights(dock || wreck.phase !== 'sail' ? 'off' : 'power')
     animate(Math.min(delta, 0.1), drive.rpm, drive.steering)
     const deck = attitude.current
