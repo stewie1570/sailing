@@ -66,14 +66,18 @@ the game returns to the menu.
 ### Version numbers
 
 The menu, release tag and build artifact use `vMAJOR.MINOR.PATCH.BUILD`, for example
-`v1.0.3.382`. The major and minor numbers start at 1 and 0.
+`v1.0.3.0`. The major and minor numbers start at 1 and 0.
 
 - **Patch** counts integrations into `main` since PR #100. The first-parent history counts
   merge commits and GitHub squash titles ending in `(#123)` once each. Direct pushes,
   branch builds and PR test merges leave it unchanged. Use merge commits or keep the
   standard squash title so Git can identify the integration.
-- **Build** is the GitHub Actions workflow run number across pushes and PRs. Each new
-  run increments it. Retrying the same run retains its number. Successful pushes to
+- **Build** on `main` starts at zero for each new patch. Each subsequent direct commit
+  adds one, even when several commits arrive in one push. For example, a merge,
+  a direct fix and another merge produce `v1.0.3.0`, `v1.0.3.1` and `v1.0.4.0`.
+  Branch and PR builds keep the GitHub Actions run number so Render can match
+  branch artifacts to runs. Retries of a main commit keep the same version.
+  Successful pushes to
   `main` upload the built `wwwroot` and publish the matching Git tag.
 - A clean checkout of a release uses its exact Git tag. Builds without an explicit
   `GAME_VERSION` or exact tag use the build time in Unix milliseconds for the last
